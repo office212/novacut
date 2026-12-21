@@ -6,17 +6,36 @@ set -u
 dir="$1"
 status=0
 adb wait-for-device
+# Wait until Android has fully booted and settled before launching anything.
+for _ in $(seq 1 60); do
+  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break
+  sleep 2
+done
+sleep 15
 AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
 for apk in "$dir"/*.apk; do
   name=$(basename "$apk" .apk)
   pkg=$("$AAPT2" dump badging "$apk" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
   echo "::group::$name ($pkg)"
   adb install -r -g "$apk" || { echo "::error::$name failed to install"; status=1; echo "::endgroup::"; continue; }
-  adb logcat -c
-  adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null
-  sleep 12
+  # Launch; retry only when the emulator itself failed to start the process
+  # (e.g. "Zygote fork() failed"), never when the app threw an exception.
+  for attempt in 1 2 3; do
+    adb logcat -c
+    adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null
+    sleep 12
+    adb logcat -d > "$dir/$name.log"
+    if grep -q "FATAL EXCEPTION" "$dir/$name.log" || adb shell pidof "$pkg" > /dev/null; then
+      break
+    fi
+    if grep -q "Failure starting process $pkg" "$dir/$name.log"; then
+      echo "::warning::Emulator could not start $pkg (attempt $attempt); retrying"
+      sleep 10
+      continue
+    fi
+    break
+  done
   adb exec-out screencap -p > "$dir/$name.png"
-  adb logcat -d > "$dir/$name.log"
   if grep -q "FATAL EXCEPTION" "$dir/$name.log" || ! adb shell pidof "$pkg" > /dev/null; then
     echo "::error::$name crashed or is not running"
     grep -A 25 "FATAL EXCEPTION" "$dir/$name.log" | head -40

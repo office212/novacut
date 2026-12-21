@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -84,6 +84,10 @@ jobs:
           rm -f "$RUNNER_TEMP/novacut.jks"
           cp android-native/app/build/outputs/apk/release/app-release.apk "dist/NovaCut-Pro-$TAG.apk"
           cp android-web/app/build/outputs/apk/release/app-release.apk "dist/NovaCut-Web-$TAG.apk"
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          CERT=$("$APKSIGNER" verify --print-certs "dist/NovaCut-Pro-$TAG.apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          echo "Signing certificate SHA-256: $CERT"
+          printf '\n### Verify the APKs\n\nSigning certificate SHA-256: `%s`\n' "$CERT" >> dist/notes.md
           if [ -z "$KEYSTORE_BASE64" ]; then
             printf '\n> [!NOTE]\n> These APKs are signed with a temporary key. Before installing a later version, export your projects, then uninstall this one.\n' >> dist/notes.md
           fi
