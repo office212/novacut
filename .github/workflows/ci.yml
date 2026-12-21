@@ -70,7 +70,7 @@ jobs:
           disable-animations: true
           script: |
             bash tools/android-smoke-test.sh apks
-            python3 tools/android-screens.py apks/screens || true
+            python3 tools/android-screens.py apks/screens
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -79,5 +79,5 @@ jobs:
             apks/*.apk
             apks/*.png
             apks/*.log
-            apks/screens/*.png
+            apks/screens/*
           retention-days: 14

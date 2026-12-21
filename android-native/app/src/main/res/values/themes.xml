@@ -37,4 +37,9 @@
     <style name="SplashTheme" parent="Theme.NovaCut">
         <item name="android:windowBackground">@drawable/splash_bg</item>
     </style>
+
+    <style name="NovaCut.SheetAnimation" parent="">
+        <item name="android:windowEnterAnimation">@anim/sheet_in</item>
+        <item name="android:windowExitAnimation">@anim/sheet_out</item>
+    </style>
 </resources>

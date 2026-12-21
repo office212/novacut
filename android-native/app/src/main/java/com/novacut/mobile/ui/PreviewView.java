@@ -28,7 +28,6 @@ import com.novacut.mobile.render.TimelineRenderer;
  * - Magnetic Center Alignment Crosshairs (cyan dashed guides at X=50%, Y=50%)
  * - Rule-of-Thirds & Social Safe-Zone Grid overlay toggle
  * - Live A/B Split-Screen Color Grading Comparison curtain (draggable split ratio)
- * - Live Stereo dB Audio Level VU Meter (L/R bars) during playback
  * - Optional seamless Loop Playback mode
  */
 public class PreviewView extends View
@@ -65,8 +64,6 @@ public class PreviewView extends View
     private final Paint handleStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint badgeBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint badgeTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint vuBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint vuBarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF videoRect = new RectF();
     private final RectF tempRect = new RectF();
 
@@ -148,8 +145,6 @@ public class PreviewView extends View
         badgeTextPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
         badgeTextPaint.setTextAlign(Paint.Align.CENTER);
 
-        vuBgPaint.setStyle(Paint.Style.FILL);
-        vuBgPaint.setColor(0xCC090D16);
     }
 
     public void setSelectedOverlay(String textId, String shapeId) {
@@ -550,8 +545,6 @@ public class PreviewView extends View
             // Subtle monitor frame border
             canvas.drawRect(videoRect, borderPaint);
 
-            // Live Stereo VU Meter along right edge of monitor
-            drawStereoVuMeter(canvas, vw, vh, nowMs, d);
         } catch (Exception ignored) {
         }
     }
@@ -597,62 +590,4 @@ public class PreviewView extends View
         }
     }
 
-    private void drawStereoVuMeter(Canvas canvas, int vw, int vh, long nowMs, float d) {
-        float meterW = 12f * d;
-        float meterH = Math.min(vh * 0.65f, 150f * d);
-        if (meterH < 40f * d) return;
-        float mx = vw - meterW - 6f * d;
-        float my = (vh - meterH) / 2f;
-
-        tempRect.set(mx, my, mx + meterW, my + meterH);
-        canvas.drawRoundRect(tempRect, 5f * d, 5f * d, vuBgPaint);
-
-        float levelL = 0.06f;
-        float levelR = 0.05f;
-        if (playing && project != null) {
-            float maxVol = 0.2f;
-            if (project.clips != null) {
-                for (Clip c : project.clips) {
-                    if (c != null && !c.muted && "video".equals(c.type)
-                            && nowMs >= c.startMs && nowMs < c.startMs + c.durationMs) {
-                        maxVol = Math.max(maxVol, Math.min(1f, c.volume));
-                    }
-                }
-            }
-            if (project.audioTracks != null) {
-                for (AudioClip a : project.audioTracks) {
-                    if (a != null && !a.muted && nowMs >= a.startMs
-                            && (a.durationMs <= 0 || nowMs < a.startMs + a.durationMs)) {
-                        maxVol = Math.max(maxVol, Math.min(1f, a.volume));
-                    }
-                }
-            }
-            levelL = Math.min(0.95f, maxVol * (0.45f + 0.48f * Math.abs((float) Math.sin(nowMs * 0.019))));
-            levelR = Math.min(0.95f, maxVol * (0.42f + 0.50f * Math.abs((float) Math.cos(nowMs * 0.023))));
-        }
-
-        float pad = 2.2f * d;
-        float barMaxH = meterH - 14f * d;
-        float barW = (meterW - pad * 3f) / 2f;
-        float bottomY = my + meterH - 11f * d;
-
-        vuBarPaint.setShader(new LinearGradient(
-                0, bottomY, 0, my + 3f * d,
-                new int[]{0xFF10B981, 0xFFF59E0B, 0xFFEF4444},
-                new float[]{0f, 0.7f, 1f},
-                Shader.TileMode.CLAMP));
-
-        float hL = Math.max(3f * d, barMaxH * levelL);
-        tempRect.set(mx + pad, bottomY - hL, mx + pad + barW, bottomY);
-        canvas.drawRoundRect(tempRect, 2f * d, 2f * d, vuBarPaint);
-
-        float hR = Math.max(3f * d, barMaxH * levelR);
-        tempRect.set(mx + pad * 2f + barW, bottomY - hR, mx + pad * 2f + barW * 2f, bottomY);
-        canvas.drawRoundRect(tempRect, 2f * d, 2f * d, vuBarPaint);
-
-        vuBarPaint.setShader(null);
-        badgeTextPaint.setTextSize(6.5f * d);
-        canvas.drawText("dB", mx + meterW / 2f, my + meterH - 2.5f * d, badgeTextPaint);
-        badgeTextPaint.setTextSize(10f * d);
-    }
 }

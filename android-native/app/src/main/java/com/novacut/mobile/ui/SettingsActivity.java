@@ -55,23 +55,17 @@ public class SettingsActivity extends Activity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(ThemeHelper.cardBg(this));
-        topBar.setPadding(pad, dp(14), pad, dp(14));
-        topBar.setElevation(dp(4));
+        topBar.setPadding(pad, dp(14), pad, dp(6));
 
-        TextView backBtn = new TextView(this);
-        backBtn.setText(LocaleHelper.isRtl(this) ? "\u2192" : "\u2190");
-        backBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        backBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        backBtn.setTextColor(ThemeHelper.text(this));
-        backBtn.setPadding(dp(8), dp(4), dp(16), dp(4));
-        backBtn.setOnClickListener(v -> finish());
-        topBar.addView(backBtn);
+        LinearLayout.LayoutParams bblp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        bblp.setMarginEnd(dp(12));
+        topBar.addView(Ui.iconButton(this, com.novacut.mobile.R.drawable.ic_back,
+                getString(com.novacut.mobile.R.string.action_back), v -> finish()), bblp);
 
         TextView title = new TextView(this);
         title.setText(I18n.t(this, "Settings", "\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA", "Ajustes", "Param\u00E8tres", "Einstellungen"));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        title.setTypeface(ThemeHelper.display());
         title.setTextColor(ThemeHelper.text(this));
         topBar.addView(title);
         screen.addView(topBar);
@@ -108,7 +102,7 @@ public class SettingsActivity extends Activity {
         themeRow.setOrientation(LinearLayout.HORIZONTAL);
 
         TextView darkChip = modeButton(
-                "\uD83C\uDF19  " + I18n.t(this, "Dark Mode", "\u05DE\u05E6\u05D1 \u05DB\u05D4\u05D4", "Modo Oscuro", "Mode Sombre", "Dunkelmodus"),
+                I18n.t(this, "Dark Mode", "\u05DE\u05E6\u05D1 \u05DB\u05D4\u05D4", "Modo Oscuro", "Mode Sombre", "Dunkelmodus"),
                 isDark);
         LinearLayout.LayoutParams dclp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         dclp.setMarginEnd(dp(8));
@@ -122,7 +116,7 @@ public class SettingsActivity extends Activity {
         themeRow.addView(darkChip);
 
         TextView lightChip = modeButton(
-                "\u2600\uFE0F  " + I18n.t(this, "Light Mode", "\u05DE\u05E6\u05D1 \u05D1\u05D4\u05D9\u05E8", "Modo Claro", "Mode Clair", "Hellmodus"),
+                I18n.t(this, "Light Mode", "\u05DE\u05E6\u05D1 \u05D1\u05D4\u05D9\u05E8", "Modo Claro", "Mode Clair", "Hellmodus"),
                 !isDark);
         LinearLayout.LayoutParams lclp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lightChip.setLayoutParams(lclp);
@@ -327,10 +321,8 @@ public class SettingsActivity extends Activity {
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(dp(14), dp(12), dp(14), dp(12));
         tv.setTextColor(ThemeHelper.chipText(this, active));
-        tv.setBackground(rounded(
-                active ? ThemeHelper.brand() : ThemeHelper.chipBg(this),
-                12,
-                active ? 0 : ThemeHelper.border(this)));
+        tv.setBackground(Ui.ripple(this, active ? ThemeHelper.primaryGradient(dp(22))
+                : ThemeHelper.rounded(ThemeHelper.chipBg(this), dp(22), 0, 0), 22));
         return tv;
     }
 
@@ -356,8 +348,9 @@ public class SettingsActivity extends Activity {
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setTextColor(primary ? 0xFFFFFFFF : ThemeHelper.text(this));
         b.setBackground(primary
-                ? ThemeHelper.gradientPill(ThemeHelper.accentStart(), ThemeHelper.accentEnd(), dp(12))
-                : rounded(ThemeHelper.chipBg(this), 12, ThemeHelper.border(this)));
+                ? ThemeHelper.primaryGradient(dp(24))
+                : ThemeHelper.rounded(ThemeHelper.chipBg(this), dp(24), 0, 0));
+        b.setStateListAnimator(null);
         return b;
     }
 

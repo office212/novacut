@@ -244,7 +244,7 @@ public class ThemeHelper {
         Window w = act.getWindow();
         if (w == null) return;
         boolean light = isLight(act);
-        int barColor = cardBg(act);
+        int barColor = bg(act);
         w.setStatusBarColor(barColor);
         w.setNavigationBarColor(bg(act));
         if (Build.VERSION.SDK_INT >= 30) {

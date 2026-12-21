@@ -387,7 +387,6 @@ public class TimelineView extends View {
         textPaint.setColor(ThemeHelper.text2(ctx));
         textPaint.setTextSize(dp(10));
         textPaint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText("\u23F1", headerW / 2f, dp(15), textPaint);
         textPaint.setTextAlign(Paint.Align.LEFT);
 
         // Ruler ticks & time labels
@@ -481,7 +480,7 @@ public class TimelineView extends View {
         lastAudioH = lanes.isEmpty() ? 0 : Math.max(dp(22) * lanes.size(), H - cursorY - dp(3));
 
         // ---- Draw Main Video Track Background + Header ----
-        drawTrackBackground(canvas, lastVideoTop, lastMainH, "\uD83C\uDFAC VID", W, ctx);
+        drawTrackBackground(canvas, lastVideoTop, lastMainH, I18n.t(ctx, "Video", "\u05D5\u05D9\u05D3\u05D0\u05D5", "Video", "Vid\u00E9o", "Video"), W, ctx);
 
         boolean hasContent = (project != null && !project.clips.isEmpty())
                 || hasText || hasShape || !lanes.isEmpty();
@@ -520,7 +519,7 @@ public class TimelineView extends View {
             }
             // PIP lane
             if (hasPip) {
-                drawTrackBackground(canvas, lastPipTop, lastPipH, "\uD83D\uDDBC PIP", W, ctx);
+                drawTrackBackground(canvas, lastPipTop, lastPipH, "PIP", W, ctx);
                 for (Clip c : project.clips) {
                     if (c == null || !c.pip) continue;
                     float x = timeToX(c.startMs);
@@ -532,7 +531,7 @@ public class TimelineView extends View {
 
         // ---- Draw Text Lane ----
         if (hasText) {
-            drawTrackBackground(canvas, lastTextTop, lastTextH, "T TXT", W, ctx);
+            drawTrackBackground(canvas, lastTextTop, lastTextH, I18n.t(ctx, "Text", "\u05D8\u05E7\u05E1\u05D8", "Texto", "Texte", "Text"), W, ctx);
             for (TextLayer t : project.textLayers) {
                 if (t == null) continue;
                 float x = timeToX(t.startMs);
@@ -554,7 +553,7 @@ public class TimelineView extends View {
                     if (sn.length() > 16) sn = sn.substring(0, 16) + "\u2026";
                     textPaint.setColor(0xFFFFFFFF);
                     textPaint.setTextSize(dp(10));
-                    canvas.drawText(sn, x + dp(8), lastTextTop + lastTextH / 2f + dp(3.5f), textPaint);
+                    drawLabel(canvas, sn, x + dp(8), lastTextTop + lastTextH / 2f + dp(3.5f));
                 }
                 if (sel) {
                     drawTrimHandles(canvas, rect.left, rect.top, rect.right, rect.bottom);
@@ -564,7 +563,7 @@ public class TimelineView extends View {
 
         // ---- Draw Shape Lane ----
         if (hasShape) {
-            drawTrackBackground(canvas, lastShapeTop, lastShapeH, "\u25C6 FX", W, ctx);
+            drawTrackBackground(canvas, lastShapeTop, lastShapeH, I18n.t(ctx, "Shapes", "\u05E6\u05D5\u05E8\u05D5\u05EA", "Formas", "Formes", "Formen"), W, ctx);
             for (ShapeLayer sh : project.shapes) {
                 if (sh == null) continue;
                 float x = timeToX(sh.startMs);
@@ -584,8 +583,8 @@ public class TimelineView extends View {
                 if (w > dp(26)) {
                     textPaint.setColor(0xFFFFFFFF);
                     textPaint.setTextSize(dp(10));
-                    canvas.drawText(sh.shape.toUpperCase(Locale.US),
-                            x + dp(8), lastShapeTop + lastShapeH / 2f + dp(3.5f), textPaint);
+                    drawLabel(canvas, shapeName(ctx, sh.shape),
+                            x + dp(8), lastShapeTop + lastShapeH / 2f + dp(3.5f));
                 }
                 if (sel) {
                     drawTrimHandles(canvas, rect.left, rect.top, rect.right, rect.bottom);
@@ -599,7 +598,7 @@ public class TimelineView extends View {
             for (int li = 0; li < lanes.size(); li++) {
                 int laneIdx = lanes.get(li);
                 float lt = lastAudioTop + li * laneH;
-                drawTrackBackground(canvas, lt + 1, laneH - 2, AUDIO_LANE_ICONS[laneIdx], W, ctx);
+                drawTrackBackground(canvas, lt + 1, laneH - 2, audioLaneName(ctx, laneIdx), W, ctx);
                 for (AudioClip a : project.audioTracks) {
                     if (a == null || a.type == null) continue;
                     boolean inLane = false;
@@ -623,8 +622,8 @@ public class TimelineView extends View {
                         if (aname.length() > 14) aname = aname.substring(0, 14) + "\u2026";
                         textPaint.setColor(0xFFFFFFFF);
                         textPaint.setTextSize(dp(9.5f));
-                        canvas.drawText((a.muted ? "\uD83D\uDD07 " : "") + aname,
-                                x + dp(8), lt + laneH / 2f + dp(3.5f), textPaint);
+                        drawLabel(canvas, (a.muted ? "\uD83D\uDD07 " : "") + aname,
+                                x + dp(8), lt + laneH / 2f + dp(3.5f));
                     }
                     boolean sel = selectedAudioId != null && selectedAudioId.equals(a.id);
                     if (sel) {
@@ -708,19 +707,36 @@ public class TimelineView extends View {
         }
     }
 
+    private static String shapeName(Context ctx, String shape) {
+        if ("circle".equals(shape)) return I18n.t(ctx, "Circle", "\u05E2\u05D9\u05D2\u05D5\u05DC", "C\u00EDrculo", "Cercle", "Kreis");
+        if ("arrow".equals(shape)) return I18n.t(ctx, "Arrow", "\u05D7\u05E5", "Flecha", "Fl\u00E8che", "Pfeil");
+        if ("rect".equals(shape)) return I18n.t(ctx, "Box", "\u05DE\u05DC\u05D1\u05DF", "Caja", "Cadre", "Rechteck");
+        if ("line".equals(shape)) return I18n.t(ctx, "Line", "\u05E7\u05D5", "L\u00EDnea", "Ligne", "Linie");
+        return shape;
+    }
+
+    private static String audioLaneName(Context ctx, int lane) {
+        if (lane == 0) return I18n.t(ctx, "Music", "\u05DE\u05D5\u05D6\u05D9\u05E7\u05D4", "M\u00FAsica", "Musique", "Musik");
+        if (lane == 1) return I18n.t(ctx, "Voice", "\u05E7\u05D5\u05DC", "Voz", "Voix", "Stimme");
+        return "SFX";
+    }
+
+    /** Draws a block's label, cut off at the block's edge so it never runs into its neighbour. */
+    private void drawLabel(Canvas canvas, String s, float x, float y) {
+        canvas.save();
+        canvas.clipRect(rect.left, rect.top, rect.right - dp(4), rect.bottom);
+        canvas.drawText(s, x, y, textPaint);
+        canvas.restore();
+    }
+
     private void drawTrackBackground(Canvas canvas, float top, float h, String icon, int W, Context ctx) {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(ThemeHelper.timelineTrackBg(ctx));
         rect.set(headerW + dp(3), top, W - dp(2), top + h);
         canvas.drawRoundRect(rect, dp(7), dp(7), paint);
 
-        // Rounded track header pill in left gutter
-        paint.setColor(ThemeHelper.chipBg(ctx));
-        rect.set(dp(3), top + dp(1.5f), headerW - dp(3), top + h - dp(1.5f));
-        canvas.drawRoundRect(rect, dp(6), dp(6), paint);
-
-        textPaint.setColor(ThemeHelper.text(ctx));
-        textPaint.setTextSize(dp(9.2f));
+        textPaint.setColor(ThemeHelper.text2(ctx));
+        textPaint.setTextSize(dp(10));
         textPaint.setTextAlign(Paint.Align.CENTER);
         canvas.drawText(icon, headerW / 2f, top + h / 2f + dp(3.2f), textPaint);
         textPaint.setTextAlign(Paint.Align.LEFT);
@@ -1140,7 +1156,7 @@ public class TimelineView extends View {
         }
 
         if (w > dp(22)) {
-            String label = index >= 0 ? ("#" + (index + 1)) : "PIP";
+            String label = index >= 0 ? String.valueOf(index + 1) : "PIP";
             if (w > dp(64) && c.name != null && !c.name.isEmpty()) {
                 String nm = c.name.length() > 10 ? c.name.substring(0, 10) + "\u2026" : c.name;
                 label += " " + nm;
@@ -1150,15 +1166,16 @@ public class TimelineView extends View {
             }
             textPaint.setColor(0xFFFFFFFF);
             textPaint.setTextSize(dp(10));
-            canvas.drawText(label, x + dp(8), top + dp(15), textPaint);
+            drawLabel(canvas, label, x + dp(8), top + dp(15));
             if (h > dp(34) && w > dp(44)) {
                 textPaint.setColor(0xFFE2E8F0);
                 textPaint.setTextSize(dp(9));
                 String sub = fmtDur(c.durationMs);
                 if (c.filter != null && !"none".equals(c.filter) && w > dp(76)) {
-                    sub += " \u2022 " + c.filter.toUpperCase(Locale.US);
+                    sub += " \u2022 " + UiText.tr(ctx, "vhs".equals(c.filter) ? "VHS" : "film8mm".equals(c.filter) ? "8mm"
+                            : "bw".equals(c.filter) ? "B&W" : c.filter.substring(0, 1).toUpperCase(Locale.US) + c.filter.substring(1));
                 }
-                canvas.drawText(sub, x + dp(8), top + h - dp(6), textPaint);
+                drawLabel(canvas, sub, x + dp(8), top + h - dp(6));
             }
         }
 
