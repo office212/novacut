@@ -1591,38 +1591,38 @@ public class EditorActivity extends Activity {
         col.addView(row2);
 
         // Row 1: Trim, Style, Speed, Effects, Filter
-        addClipTool(row1, R.drawable.ic_split,
+        addClipTool(row1, R.drawable.ic_trim,
                 getString(R.string.tool_trim),
-                0xFF6366F1,
+                0xFF7C5CFF,
                 () -> showInlineTrim(c));
-        addClipTool(row1, R.drawable.ic_star,
+        addClipTool(row1, R.drawable.ic_style,
                 getString(R.string.tool_style),
                 0xFF8B5CF6,
                 () -> showInlineStyle(c));
-        addClipTool(row1, R.drawable.ic_add,
+        addClipTool(row1, R.drawable.ic_speed,
                 getString(R.string.tool_speed),
                 0xFF22C55E,
                 () -> showInlineSpeed(c));
-        addClipTool(row1, R.drawable.ic_text,
+        addClipTool(row1, R.drawable.ic_effects,
                 getString(R.string.tool_effects),
-                text1Color(),
+                0xFFFF4F9A,
                 () -> showInlineEffects(c));
-        addClipTool(row1, R.drawable.ic_add,
+        addClipTool(row1, R.drawable.ic_filter,
                 getString(R.string.tool_filter),
                 0xFF3B82F6,
                 () -> showInlineFilter(c));
         // Row 2: Transform, Adjust, Transition, Copy, Delete
-        addClipTool(row2, R.drawable.ic_fit,
+        addClipTool(row2, R.drawable.ic_transform,
                 I18n.t(this, "Transform", "\u05E9\u05D9\u05E0\u05D5\u05D9 \u05E6\u05D5\u05E8\u05D4", "Transformar", "Transformer", "Transform"),
                 0xFF06B6D4,
                 () -> showInlineTransform(c));
-        addClipTool(row2, R.drawable.ic_edit,
+        addClipTool(row2, R.drawable.ic_adjust,
                 getString(R.string.tool_adjust),
                 0xFFF59E0B,
                 () -> showInlineAdjust(c));
-        addClipTool(row2, R.drawable.ic_add,
+        addClipTool(row2, R.drawable.ic_transition,
                 getString(R.string.tool_transition),
-                0xFF22C55E,
+                0xFF14B8A6,
                 () -> showInlineTransition(c));
         addClipTool(row2,
                 R.drawable.ic_duplicate,
@@ -2420,10 +2420,10 @@ public class EditorActivity extends Activity {
             dock.addView(makeTool(R.drawable.ic_magic,
                     I18n.t(this, "Magic", "\u05E7\u05E1\u05DD", "Magia", "Magie", "Magie"), 0xFFFF4F9A,
                     () -> openMagicEdit()));
-            dock.addView(makeTool(R.drawable.ic_add,
+            dock.addView(makeTool(R.drawable.ic_media,
                     getString(R.string.dock_media), BRAND,
                     () -> openMediaPicker()));
-            dock.addView(makeTool(R.drawable.ic_star,
+            dock.addView(makeTool(R.drawable.ic_scenes,
                     I18n.t(this, "Scenes", "\u05E1\u05E6\u05E0\u05D5\u05EA", "Escenas", "Sc\u00E8nes", "Szenen"), 0xFFFF6B35,
                     () -> openStudioScenePicker()));
             dock.addView(makeTool(R.drawable.ic_audio,
@@ -2432,13 +2432,13 @@ public class EditorActivity extends Activity {
             dock.addView(makeTool(R.drawable.ic_text,
                     getString(R.string.dock_text), 0xFF06B6D4,
                     () -> openTextEditor(null)));
-            dock.addView(makeTool(R.drawable.ic_fit,
+            dock.addView(makeTool(R.drawable.ic_shapes,
                     I18n.t(this, "Shapes", "\u05E6\u05D5\u05E8\u05D5\u05EA", "Formas", "Formes", "Formen"), 0xFF8B5CF6,
                     () -> openShapePicker()));
-            dock.addView(makeTool(R.drawable.ic_star,
+            dock.addView(makeTool(R.drawable.ic_sticker,
                     I18n.t(this, "Stickers", "\u05DE\u05D3\u05D1\u05E7\u05D5\u05EA", "Stickers", "Stickers", "Sticker"), 0xFFF59E0B,
                     () -> openStickerPicker()));
-            dock.addView(makeTool(R.drawable.ic_star,
+            dock.addView(makeTool(R.drawable.ic_brand,
                     getString(R.string.menu_brand_it), 0xFFEC4899,
                     () -> applyBrandKit()));
             dock.addView(makeTool(R.drawable.ic_ratio,
@@ -2513,10 +2513,9 @@ public class EditorActivity extends Activity {
         b.setFocusable(true);
 
         android.widget.FrameLayout iconBox = new android.widget.FrameLayout(this);
-        int boxSz = dp(40);
+        int boxSz = dp(44);
         iconBox.setLayoutParams(new LinearLayout.LayoutParams(boxSz, boxSz));
-        int tintBg = (iconColor & 0x00FFFFFF) | (ThemeHelper.isLight(this) ? 0x18000000 : 0x26000000);
-        iconBox.setBackground(ThemeHelper.rounded(tintBg, dp(13), dp(1), (iconColor & 0x00FFFFFF) | 0x33000000));
+        iconBox.setBackground(ThemeHelper.rounded(ThemeHelper.tint(this, iconColor), dp(15), 0, 0));
 
         ImageView iv = new ImageView(this);
         iv.setImageResource(iconRes);
@@ -2530,12 +2529,13 @@ public class EditorActivity extends Activity {
 
         TextView tv = new TextView(this);
         tv.setText(label);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        tv.setTypeface(ThemeHelper.medium());
         tv.setTextColor(ThemeHelper.text(this));
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
-        tv.setPadding(0, dp(5), 0, 0);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tv.setPadding(0, dp(6), 0, 0);
         b.addView(tv);
 
         b.setOnClickListener(v -> {
