@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.office212.novacut",
+  "appName": "NovaCut Web",
+  "webDir": "app",
+  "android": {
+    "backgroundColor": "#06080D",
+    "path": "android-web"
+  }
+}

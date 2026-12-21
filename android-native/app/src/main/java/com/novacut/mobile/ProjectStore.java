@@ -1,0 +1,104 @@
+package com.novacut.mobile;
+
+import android.content.Context;
+
+import com.novacut.mobile.models.Project;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * Simple JSON file persistence for projects.
+ * Each project is stored as <id>.json under filesDir/projects/.
+ */
+public class ProjectStore {
+
+    private final File projectsDir;
+
+    public ProjectStore(Context ctx) {
+        projectsDir = new File(ctx.getFilesDir(), "projects");
+        if (!projectsDir.exists()) {
+            projectsDir.mkdirs();
+        }
+    }
+
+    /** Save (insert or overwrite) a project. */
+    public void save(Project p) {
+        if (p == null || p.id == null) return;
+        File f = new File(projectsDir, p.id + ".json");
+        FileOutputStream fos = null;
+        try {
+            fos = new FileOutputStream(f);
+            byte[] data = p.toJsonString()
+                    .getBytes(StandardCharsets.UTF_8);
+            fos.write(data);
+            fos.flush();
+        } catch (Exception ignored) {
+        } finally {
+            if (fos != null) {
+                try { fos.close(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    /** Load a project by id, or null if missing/corrupt. */
+    public Project load(String id) {
+        if (id == null) return null;
+        File f = new File(projectsDir, id + ".json");
+        if (!f.exists()) return null;
+        FileInputStream fis = null;
+        try {
+            fis = new FileInputStream(f);
+            byte[] buf = new byte[(int) f.length()];
+            int read = 0;
+            while (read < buf.length) {
+                int n = fis.read(buf, read, buf.length - read);
+                if (n < 0) break;
+                read += n;
+            }
+            String json = new String(buf, 0, read,
+                    StandardCharsets.UTF_8);
+            return Project.fromJsonString(json);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (fis != null) {
+                try { fis.close(); } catch (Exception ignored) {}
+            }
+        }
+    }
+
+    /** All projects, newest first. */
+    public List<Project> listAll() {
+        List<Project> out = new ArrayList<>();
+        File[] files = projectsDir.listFiles();
+        if (files == null) return out;
+        for (File f : files) {
+            if (!f.getName().endsWith(".json")) continue;
+            String id = f.getName().substring(0,
+                    f.getName().length() - 5);
+            Project p = load(id);
+            if (p != null) out.add(p);
+        }
+        Collections.sort(out, new Comparator<Project>() {
+            @Override
+            public int compare(Project a, Project b) {
+                return Long.compare(b.createdAt, a.createdAt);
+            }
+        });
+        return out;
+    }
+
+    /** Delete a project and its file. */
+    public void delete(String id) {
+        if (id == null) return;
+        File f = new File(projectsDir, id + ".json");
+        try { f.delete(); } catch (Exception ignored) {}
+    }
+}

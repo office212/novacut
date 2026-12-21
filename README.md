@@ -6,11 +6,11 @@
 
 # NovaCut Pro
 
-### A studio-grade video editor that runs entirely in your browser.
+### A studio-grade video editor for Android and the web.
 **No uploads. No account. No tracking. Free and open source.**
 
 [![Open the app](https://img.shields.io/badge/▶_Open_the_app-office212.github.io-6366F1?style=for-the-badge)](https://office212.github.io/novacut/app/)
-[![Download](https://img.shields.io/github/v/release/office212/novacut?style=for-the-badge&label=Download&color=F97316)](https://github.com/office212/novacut/releases/latest)
+[![Download APK](https://img.shields.io/github/v/release/office212/novacut?style=for-the-badge&label=Android%20APK&logo=android&logoColor=white&color=F97316)](https://github.com/office212/novacut/releases/latest)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/office212/novacut/ci.yml?branch=main&label=CI&logo=github)](https://github.com/office212/novacut/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](LICENSE)
@@ -95,10 +95,26 @@
 
 | Option | How |
 | --- | --- |
-| **Use it online** | Open **[office212.github.io/novacut/app](https://office212.github.io/novacut/app/)**. That's it. |
-| **Install it** | In Chrome or Edge, click **Install** in the address bar. On iPhone, **Share → Add to Home Screen**. |
-| **Download** | Get `NovaCut-Pro-<version>.zip` from the [latest release](https://github.com/office212/novacut/releases/latest), unzip, and open `index.html`. |
-| **Run from source** | See [Development](#-development) below. |
+| 🤖 **Android: NovaCut Pro** | Download `NovaCut-Pro-<version>.apk` from the [latest release](https://github.com/office212/novacut/releases/latest) and open it on your phone. The native editor: real video import, voice-over and hardware-accelerated export. |
+| 🤖 **Android: NovaCut Web** | `NovaCut-Web-<version>.apk` from the same release: the web editor as an Android app. |
+| 🌐 **Use it online** | Open **[office212.github.io/novacut/app](https://office212.github.io/novacut/app/)**. That's it. |
+| 💻 **Install on desktop** | In Chrome or Edge, click **Install** in the address bar. On iPhone, **Share → Add to Home Screen**. |
+| 📦 **Offline copy** | `NovaCut-Web-<version>.zip` from the release: unzip and open `index.html`. |
+| 🛠️ **Run from source** | See [Development](#-development) below. |
+
+> **Installing an APK:** Android asks you to allow installs from your browser or file manager the first time. Every release lists SHA-256 checksums so you can verify the download.
+
+### Two apps, one project
+
+| | **NovaCut Pro** (Android) | **NovaCut Web** (browser & Android) |
+| --- | :---: | :---: |
+| Code | Native Java, `android-native/` | HTML/JS, `app/` (+ `android-web/` wrapper) |
+| Import videos from your phone | ✅ | Photos for now |
+| Import your own music | ✅ | Built-in soundtrack |
+| Voice-over recording & text-to-speech | ✅ | — |
+| Export | MP4 via the hardware encoder | WebM, 720p / 1080p / 4K |
+| Works offline | ✅ (no internet permission at all) | ✅ |
+| Languages | HE · EN · ES · FR · DE | HE · EN · ES · FR · DE |
 
 ### ⌨️ Keyboard shortcuts
 
@@ -134,6 +150,8 @@ Full policy: [office212.github.io/novacut/#privacy](https://office212.github.io/
 ## 🧠 How it works
 
 ```
+android-native/           ← NovaCut Pro for Android (Java, no third-party libraries)
+android-web/              ← Capacitor wrapper that packages app/ as the NovaCut Web APK
 app/
 ├── index.html            ← the whole editor: UI, state, renderer, timeline, export (vanilla JS)
 ├── assets/app.css        ← precompiled Tailwind CSS (generated)
@@ -161,16 +179,26 @@ npx playwright install chromium  # first time only
 npm test                         # end-to-end tests, desktop + mobile
 ```
 
-Releases are automated: when a new `version` in `package.json` lands on `main`, the [Release workflow](.github/workflows/release.yml) runs the tests, tags the commit, publishes a GitHub release with the CHANGELOG notes and attaches `NovaCut-Pro-<tag>.zip` with a SHA-256 checksum.
+Android builds need JDK 21 and the Android SDK (`ANDROID_HOME`):
+
+```bash
+npm run android:native           # → android-native/app/build/outputs/apk/release/
+npm run android:web              # → android-web/app/build/outputs/apk/release/
+```
+
+Without signing secrets, release APKs are signed with your local debug key. CI uses the `NOVACUT_KEYSTORE_BASE64`, `NOVACUT_KEYSTORE_PASSWORD`, `NOVACUT_KEY_ALIAS` and `NOVACUT_KEY_PASSWORD` repository secrets when they are set.
+
+Releases are automated: when a new `version` in `package.json` lands on `main`, the [Release workflow](.github/workflows/release.yml) runs the tests, builds both APKs and the web ZIP, tags the commit and publishes a GitHub release with the CHANGELOG notes and SHA-256 checksums. On every pull request, CI also launches both APKs on an Android emulator.
 
 ## 🗺️ Roadmap
 
-- [ ] Import real video files (currently photos and built-in animated scenes)
-- [ ] Import your own music and voice-over (currently a built-in synthesized soundtrack)
-- [ ] Chroma key (green screen); the toggle exists but has no effect yet
-- [ ] Clip speed and volume applied to audio
-- [ ] MP4 export where the browser supports it
-- [ ] Project import from `.novacut.json` backups
+- [x] Android app (NovaCut Pro, native) and the web editor as an APK
+- [x] Project import from `.novacut.json` backups (web)
+- [ ] Web: import real video files (currently photos and built-in animated scenes)
+- [ ] Web: import your own music and voice-over (currently a built-in synthesized soundtrack)
+- [ ] Web: chroma key (green screen); the toggle exists but has no effect yet
+- [ ] Web: MP4 export where the browser supports it
+- [ ] Google Play listing
 
 Ideas and pull requests are welcome. Check the [issues](https://github.com/office212/novacut/issues).
 
@@ -188,7 +216,11 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started and the [Code of Conduct]
 
 ## 🇮🇱 בעברית
 
-**NovaCut Pro** הוא עורך וידאו מקצועי שרץ כולו בדפדפן: בלי העלאות, בלי חשבון ובלי מעקב. הקוד פתוח ברישיון MIT.
+**NovaCut Pro** הוא עורך וידאו מקצועי לאנדרואיד ולדפדפן: בלי העלאות, בלי חשבון ובלי מעקב. הקוד פתוח ברישיון MIT.
+
+**להורדה לאנדרואיד:** בעמוד [הגרסה האחרונה](https://github.com/office212/novacut/releases/latest) יש שני קובצי APK:
+- `NovaCut-Pro-….apk`: האפליקציה המקורית לאנדרואיד, עם ייבוא סרטונים מהטלפון, הקלטת קריינות וייצוא MP4 מהיר.
+- `NovaCut-Web-….apk`: גרסת הדפדפן כאפליקציה לאנדרואיד.
 
 - **ציר זמן רב־ערוצי:** וידאו, טקסט, צורות ואודיו, עם חיתוך, פיצול, הצמדה מגנטית וסימוני קצב.
 - **פילטרים קולנועיים** והשוואת לפני/אחרי חיה.
@@ -198,7 +230,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started and the [Code of Conduct]
 - **אפליקציה להתקנה (PWA)** שעובדת גם בלי אינטרנט.
 - **5 שפות** כולל עברית מלאה מימין לשמאל, ערכת נושא כהה ובהירה.
 
-**להתחלה:** פותחים את [office212.github.io/novacut/app](https://office212.github.io/novacut/app/), או מורידים את קובץ ה־ZIP מ[הגרסה האחרונה](https://github.com/office212/novacut/releases/latest) ופותחים את `index.html`.
+**בלי להתקין כלום:** פותחים את [office212.github.io/novacut/app](https://office212.github.io/novacut/app/) בדפדפן.
 
 </div>
 

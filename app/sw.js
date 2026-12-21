@@ -1,6 +1,6 @@
 // NovaCut Pro service worker: caches the app shell so the editor works offline.
 // Bump CACHE_VERSION whenever a file in PRECACHE changes.
-const CACHE_VERSION = 'novacut-v96.0.0';
+const CACHE_VERSION = 'novacut-v96.1.0';
 const PRECACHE = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const PRECACHE = [
   './fonts/heebo-latin-wght-normal.woff2',
   './fonts/heebo-latin-ext-wght-normal.woff2',
   './fonts/jetbrains-mono-latin-wght-normal.woff2',
+  './vendor/capacitor.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png',

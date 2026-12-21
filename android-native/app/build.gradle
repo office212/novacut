@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+}
+
+import groovy.json.JsonSlurper
+
+// One version for the whole project: read it from package.json at the repository root.
+def pkg = new JsonSlurper().parse(rootProject.file('../package.json'))
+def versionParts = pkg.version.tokenize('.-')
+def vMajor = versionParts[0] as int
+def vMinor = versionParts[1] as int
+def vPatch = versionParts[2] as int
+
+// Release signing from environment variables (CI reads them from repository secrets).
+// Without them the release APK is signed with the local debug key, fine for testing only.
+def keystorePath = System.getenv('NOVACUT_KEYSTORE_PATH')
+def hasReleaseKey = keystorePath && file(keystorePath).exists()
+
+android {
+    namespace 'com.novacut.mobile'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.novacut.mobile"
+        minSdk 26
+        targetSdk 34
+        versionCode vMajor * 10000 + vMinor * 100 + vPatch
+        versionName pkg.version
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv('NOVACUT_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('NOVACUT_KEY_ALIAS')
+                keyPassword System.getenv('NOVACUT_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+dependencies {
+}

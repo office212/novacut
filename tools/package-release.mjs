@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const version = (process.argv[2] || `v${pkg.version}`).replace(/^v?/, 'v');
-const name = `NovaCut-Pro-${version}`;
+const name = `NovaCut-Web-${version}`;
 const dist = join(root, 'dist');
 const stage = join(dist, name);
 

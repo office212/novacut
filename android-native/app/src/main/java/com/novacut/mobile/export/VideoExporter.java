@@ -1,0 +1,556 @@
+package com.novacut.mobile.export;
+
+import android.graphics.Canvas;
+import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMuxer;
+import android.util.Log;
+import android.view.Surface;
+
+import com.novacut.mobile.models.Project;
+import com.novacut.mobile.render.TimelineRenderer;
+
+import java.io.File;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Exports a Project to MP4 (H.264 video).
+ *
+ * v1.1: video-only, no audio. Simple and reliable.
+ * - Real-time pacing: frames are posted to the encoder Surface
+ *   at wall-clock frame intervals, because the encoder stamps
+ *   each frame with the post time (fast posting produced a
+ *   0.2s video for an 11s timeline)
+ * - Samples are buffered until the muxer starts; nothing is discarded
+ * - All resources are released in a finally block
+ */
+public class VideoExporter {
+
+    private static final String TAG = "NovaCutExporter";
+
+    public interface ProgressListener {
+        void onProgress(float fraction);
+        boolean isCancelled();
+    }
+
+    private final TimelineRenderer renderer;
+
+    /**
+     * After export(): "included", "none", or "skipped: <reason>".
+     * Lets the UI report what actually happened with audio.
+     */
+    public String audioStatus = "none";
+
+    public VideoExporter(TimelineRenderer renderer) {
+        this.renderer = renderer;
+    }
+
+    /** An encoded sample waiting for the muxer to start. */
+    private static class PendingSample {
+        final ByteBuffer data;
+        final MediaCodec.BufferInfo info;
+        PendingSample(ByteBuffer data, MediaCodec.BufferInfo info) {
+            this.data = data;
+            this.info = info;
+        }
+    }
+
+    /**
+     * Export the project to an MP4 file.
+     *
+     * @param p        project to export
+     * @param outFile  destination file
+     * @param width    output width
+     * @param height   output height
+     * @param bitrate  video bitrate
+     * @param fps      frames per second
+     * @param listener progress/cancel callbacks (may be null)
+     * @return outFile
+     */
+    public File export(Project p, File outFile, int width, int height,
+                       int bitrate, int fps,
+                       ProgressListener listener) throws Exception {
+        if (p == null) throw new Exception("null project");
+        if (outFile == null) throw new Exception("null output file");
+        if (width <= 0 || height <= 0) throw new Exception("bad size");
+        if (fps <= 0 || fps > 120) throw new Exception("bad fps");
+
+        // Render length comes from the video content only;
+        // audio is trimmed to it (a long song must not append
+        // minutes of black video after the visuals end).
+        long durMs = p.videoDurationMs();
+        if (durMs <= 0) throw new Exception("empty project");
+
+        int totalFrames = Math.max(1, (int) (durMs * fps / 1000L));
+        Log.i(TAG, "Export start: durMs=" + durMs
+                + " frames=" + totalFrames + " fps=" + fps
+                + " size=" + width + "x" + height);
+
+        boolean hadAudio = AudioMixer.hasAudibleAudio(p);
+
+        // Mix the audio to PCM up front (fast, offline). The
+        // encoded AAC samples are muxed together with the video
+        // in a single pass: no temp M4A, no remux step.
+        float[] audioPcm = null;
+        String aErr = null;
+        if (hadAudio) {
+            try {
+                audioPcm = new AudioMixer().mixPcm(p, durMs);
+                if (audioPcm == null) {
+                    aErr = "mix silent";
+                }
+            } catch (Exception e) {
+                aErr = errName(e);
+                Log.w(TAG, "audio mix failed, video-only", e);
+                audioPcm = null;
+            }
+        }
+
+        File videoTmp = new File(outFile.getParentFile(),
+                "novacut_v_" + System.currentTimeMillis()
+                        + ".mp4");
+        try {
+            renderVideoOnly(p, videoTmp, width, height,
+                    bitrate, fps, durMs, totalFrames,
+                    listener);
+            if (listener != null) listener.onProgress(0.94f);
+
+            AudioMixer.AacData aac = null;
+            if (audioPcm != null) {
+                try {
+                    aac = new AudioMixer()
+                            .encodeAacSamples(audioPcm);
+                } catch (Exception e) {
+                    aErr = errName(e);
+                    Log.w(TAG,
+                            "audio encode failed, video-only",
+                            e);
+                    aac = null;
+                }
+                if (listener != null) {
+                    listener.onProgress(0.96f);
+                }
+            }
+
+            if (aac != null) {
+                try {
+                    muxVideoAndAudio(videoTmp, aac, outFile);
+                    audioStatus = "included";
+                } catch (Exception e) {
+                    // A good video render must not be lost
+                    // because the mux failed.
+                    Log.w(TAG, "mux failed, video-only", e);
+                    copyFile(videoTmp, outFile);
+                    audioStatus = "skipped: mux "
+                            + errName(e);
+                }
+            } else {
+                copyFile(videoTmp, outFile);
+                audioStatus = hadAudio
+                        ? "skipped: "
+                                + (aErr != null ? aErr
+                                        : "unknown")
+                        : "none";
+            }
+        } finally {
+            if (videoTmp != null) {
+                try {
+                    videoTmp.delete();
+                } catch (Exception ignored) {}
+            }
+        }
+
+        if (listener != null) listener.onProgress(1f);
+        Log.i(TAG, "Export complete: "
+                + outFile.getAbsolutePath()
+                + " audio=" + audioStatus);
+        return outFile;
+    }
+
+    /**
+     * Short, UI-safe description of an exception:
+     * class name plus the first line of its message.
+     */
+    private static String errName(Exception e) {
+        if (e == null) return "unknown";
+        String name = e.getClass().getSimpleName();
+        String m = e.getMessage();
+        if (m == null || m.isEmpty()) return name;
+        int nl = m.indexOf('\n');
+        if (nl >= 0) m = m.substring(0, nl);
+        m = m.trim();
+        if (m.length() > 120) m = m.substring(0, 120) + "...";
+        return m.isEmpty() ? name : name + ": " + m;
+    }
+
+    /**
+     * Muxes the rendered video track (read back from videoMp4)
+     * together with the encoded AAC samples into the final MP4,
+     * in a single pass: no temp M4A, no remux step.
+     *
+     * Throws on any failure; the caller falls back to
+     * video-only so a good render is never lost.
+     */
+    private void muxVideoAndAudio(File videoMp4,
+                                 AudioMixer.AacData aac,
+                                 File out) throws Exception {
+        if (aac == null || aac.format == null) {
+            throw new Exception("no aac data");
+        }
+        if (aac.samples == null || aac.samples.isEmpty()) {
+            throw new Exception("no aac samples");
+        }
+
+        MediaExtractor vExt = new MediaExtractor();
+        MediaMuxer muxer = null;
+        try {
+            vExt.setDataSource(videoMp4.getAbsolutePath());
+            int vTrack = -1;
+            for (int i = 0; i < vExt.getTrackCount(); i++) {
+                String mime = vExt.getTrackFormat(i)
+                        .getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("video/")) {
+                    vTrack = i;
+                    break;
+                }
+            }
+            if (vTrack < 0) {
+                throw new Exception("no video track");
+            }
+
+            muxer = new MediaMuxer(out.getAbsolutePath(),
+                    MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            int vOut = muxer.addTrack(
+                    vExt.getTrackFormat(vTrack));
+            int aOut = muxer.addTrack(aac.format);
+            muxer.start();
+
+            // --- video samples: copy, rebased to 0, monotonic ---
+            // The Surface encoder stamps wall-clock based
+            // timestamps; rebasing to 0 keeps the video in sync
+            // with the 0-based audio track.
+            vExt.selectTrack(vTrack);
+            try {
+                ByteBuffer vbuf = ByteBuffer.allocateDirect(
+                        2 * 1024 * 1024);
+                MediaCodec.BufferInfo vinfo =
+                        new MediaCodec.BufferInfo();
+                long videoBase = -1;
+                long lastVideoPts = -1;
+                while (true) {
+                    vbuf.clear();
+                    int n = vExt.readSampleData(vbuf, 0);
+                    if (n < 0) break;
+                    long pts = vExt.getSampleTime();
+                    if (videoBase < 0) videoBase = pts;
+                    pts -= videoBase;
+                    if (pts < 0) pts = 0;
+                    if (pts <= lastVideoPts) {
+                        pts = lastVideoPts + 1;
+                    }
+                    lastVideoPts = pts;
+                    // readSampleData's effect on the buffer
+                    // position is not contractual; pin it so the
+                    // muxer reads exactly [0, n).
+                    vbuf.position(0);
+                    vbuf.limit(n);
+                    vinfo.set(0, n, pts,
+                            vExt.getSampleFlags());
+                    muxer.writeSampleData(vOut, vbuf, vinfo);
+                    vExt.advance();
+                }
+            } finally {
+                try {
+                    vExt.unselectTrack(vTrack);
+                } catch (Exception ignored) {}
+            }
+
+            // --- aac samples: buffers are already copied ---
+            // Rebase to 0 like the video track so the two
+            // tracks start together.
+            long audioBase = -1;
+            long lastAudioPts = -1;
+            for (AudioMixer.Sample s : aac.samples) {
+                long pts = s.info.presentationTimeUs;
+                if (audioBase < 0) audioBase = pts;
+                pts -= audioBase;
+                if (pts < 0) pts = 0;
+                if (pts <= lastAudioPts) {
+                    pts = lastAudioPts + 1;
+                }
+                lastAudioPts = pts;
+                MediaCodec.BufferInfo ai =
+                        new MediaCodec.BufferInfo();
+                ai.set(s.info.offset, s.info.size, pts,
+                        s.info.flags);
+                s.data.rewind();
+                muxer.writeSampleData(aOut, s.data, ai);
+            }
+        } finally {
+            if (muxer != null) {
+                try {
+                    muxer.stop();
+                } catch (Exception ignored) {}
+                try {
+                    muxer.release();
+                } catch (Exception ignored) {}
+            }
+            try {
+                vExt.release();
+            } catch (Exception ignored) {}
+        }
+    }
+
+    /**
+     * Renders the video track only into videoFile.
+     */
+    private void renderVideoOnly(Project p, File videoFile,
+                                 int width, int height,
+                                 int bitrate, int fps,
+                                 long durMs, int totalFrames,
+                                 ProgressListener listener)
+            throws Exception {
+        // --- video encoder ---
+        MediaFormat vf = MediaFormat.createVideoFormat(
+                MediaFormat.MIMETYPE_VIDEO_AVC, width, height);
+        vf.setInteger(MediaFormat.KEY_BIT_RATE, bitrate);
+        vf.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+        vf.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+        vf.setInteger(MediaFormat.KEY_COLOR_FORMAT,
+                MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+        // Declared null here so a failure during setup still
+        // releases everything in the finally block (a leaked
+        // encoder breaks later exports).
+        MediaCodec venc = null;
+        Surface surf = null;
+        MediaMuxer muxer = null;
+        int vTrack = -1;
+        boolean muxStarted = false;
+        List<PendingSample> pending = new ArrayList<>();
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+
+        long frameIntervalNs = 1_000_000_000L / fps;
+        boolean eosSignaled = false;
+        boolean eosSeen = false;
+
+        // The encoder stamps each posted Surface frame with the
+        // wall-clock time, so frames must be posted in real time.
+        // Posting as fast as possible produced a video whose
+        // duration was the render-loop time (e.g. 0.2s for an
+        // 11s timeline) with frames dropped by the encoder.
+        long t0Ns = System.nanoTime();
+
+        try {
+            // --- video encoder ---
+            venc = MediaCodec.createEncoderByType(
+                    MediaFormat.MIMETYPE_VIDEO_AVC);
+            venc.configure(vf, null, null,
+                    MediaCodec.CONFIGURE_FLAG_ENCODE);
+            surf = venc.createInputSurface();
+            venc.start();
+
+            // --- muxer ---
+            muxer = new MediaMuxer(
+                    videoFile.getAbsolutePath(),
+                    MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+
+            for (int fi = 0; fi < totalFrames; fi++) {
+                if (listener != null && listener.isCancelled()) {
+                    throw new Exception("cancelled");
+                }
+                long timeMs = fi * durMs / totalFrames;
+
+                // Pace to real time: frame fi is due at
+                // t0 + fi * interval. Absolute targets mean slow
+                // frames don't accumulate drift.
+                long targetNs = t0Ns + fi * frameIntervalNs;
+                long waitNs = targetNs - System.nanoTime();
+                if (waitNs > 0) {
+                    try {
+                        Thread.sleep(waitNs / 1_000_000L,
+                                (int) (waitNs % 1_000_000L));
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw new Exception("cancelled");
+                    }
+                }
+
+                // draw frame onto encoder surface
+                Canvas canvas = null;
+                try {
+                    canvas = surf.lockHardwareCanvas();
+                    renderer.drawFrame(canvas, p, timeMs, width, height);
+                } catch (Exception e) {
+                    Log.w(TAG, "drawFrame failed at " + timeMs, e);
+                } finally {
+                    if (canvas != null) {
+                        try {
+                            surf.unlockCanvasAndPost(canvas);
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+
+                // drain encoder output
+                while (true) {
+                    int oidx = venc.dequeueOutputBuffer(info, 0);
+                    if (oidx == MediaCodec.INFO_TRY_AGAIN_LATER) break;
+                    if (oidx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        if (vTrack < 0) {
+                            vTrack = muxer.addTrack(
+                                    venc.getOutputFormat());
+                            if (!muxStarted) {
+                                muxer.start();
+                                muxStarted = true;
+                                flushPending(muxer, pending, vTrack);
+                            }
+                        }
+                    } else if (oidx >= 0) {
+                        boolean codecConfig =
+                                (info.flags
+                                        & MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
+                                        != 0;
+                        if (!codecConfig && info.size > 0) {
+                            ByteBuffer src = venc.getOutputBuffer(oidx);
+                            ByteBuffer copy = ByteBuffer.allocateDirect(
+                                    info.size);
+                            src.position(info.offset);
+                            src.limit(info.offset + info.size);
+                            copy.put(src);
+                            copy.flip();
+                            MediaCodec.BufferInfo ci =
+                                    new MediaCodec.BufferInfo();
+                            ci.set(info.offset, info.size,
+                                    info.presentationTimeUs, info.flags);
+                            if (muxStarted) {
+                                muxer.writeSampleData(vTrack, copy, ci);
+                            } else {
+                                // never discard: buffer until muxer starts
+                                pending.add(new PendingSample(copy, ci));
+                            }
+                        }
+                        venc.releaseOutputBuffer(oidx, false);
+                        if ((info.flags
+                                & MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                != 0) {
+                            eosSeen = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (listener != null) {
+                    listener.onProgress(0.95f * fi / totalFrames);
+                }
+            }
+
+            // signal end of stream and drain everything left
+            venc.signalEndOfInputStream();
+            eosSignaled = true;
+            long drainEnd = System.currentTimeMillis() + 20000;
+            while (!eosSeen && System.currentTimeMillis() < drainEnd) {
+                int oidx = venc.dequeueOutputBuffer(info, 10000);
+                if (oidx == MediaCodec.INFO_TRY_AGAIN_LATER) continue;
+                if (oidx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    if (vTrack < 0) {
+                        vTrack = muxer.addTrack(venc.getOutputFormat());
+                        if (!muxStarted) {
+                            muxer.start();
+                            muxStarted = true;
+                            flushPending(muxer, pending, vTrack);
+                        }
+                    }
+                } else if (oidx >= 0) {
+                    boolean codecConfig =
+                            (info.flags
+                                    & MediaCodec.BUFFER_FLAG_CODEC_CONFIG)
+                                    != 0;
+                    if (!codecConfig && info.size > 0 && muxStarted) {
+                        ByteBuffer bb = venc.getOutputBuffer(oidx);
+                        bb.position(info.offset);
+                        bb.limit(info.offset + info.size);
+                        muxer.writeSampleData(vTrack, bb, info);
+                    }
+                    venc.releaseOutputBuffer(oidx, false);
+                    if ((info.flags
+                            & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                        eosSeen = true;
+                    }
+                }
+            }
+
+            // safety: if muxer never started, we cannot produce a file
+            if (!muxStarted) {
+                throw new Exception("muxer never started");
+            }
+
+            if (listener != null) listener.onProgress(0.95f);
+            Log.i(TAG, "Video render complete: "
+                    + videoFile.getAbsolutePath()
+                    + " frames=" + totalFrames);
+        } finally {
+            if (venc != null) {
+                try {
+                    venc.stop();
+                } catch (Exception ignored) {
+                }
+                try {
+                    venc.release();
+                } catch (Exception ignored) {
+                }
+            }
+            if (surf != null) {
+                try {
+                    surf.release();
+                } catch (Exception ignored) {
+                }
+            }
+            if (muxer != null) {
+                try {
+                    if (muxStarted) {
+                        muxer.stop();
+                    }
+                } catch (Exception ignored) {
+                }
+                try {
+                    muxer.release();
+                } catch (Exception e) {
+                    Log.w(TAG, "muxer release failed", e);
+                }
+            }
+            pending.clear();
+        }
+    }
+
+    private void copyFile(File src, File dst)
+            throws java.io.IOException {
+        try (java.io.InputStream in =
+                     new java.io.FileInputStream(src);
+             java.io.OutputStream out =
+                     new java.io.FileOutputStream(dst)) {
+            byte[] buf = new byte[32768];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            out.flush();
+        }
+    }
+
+    /** Write samples buffered before muxer.start(). */
+    private void flushPending(MediaMuxer muxer,
+                             List<PendingSample> pending, int vTrack) {
+        for (PendingSample ps : pending) {
+            try {
+                muxer.writeSampleData(vTrack, ps.data, ps.info);
+            } catch (Exception e) {
+                Log.w(TAG, "flushPending failed", e);
+            }
+        }
+        pending.clear();
+    }
+}

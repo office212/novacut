@@ -43,19 +43,52 @@ jobs:
         run: |
           npm ci
           npm run build
-          git diff --exit-code -- app/assets app/fonts
+          git diff --exit-code -- app/assets app/fonts app/vendor
           npx playwright install --with-deps chromium
           npm test
 
-      - name: Package
+      - name: Package web app
         if: steps.version.outputs.exists == 'false'
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           npm run package -- "$TAG"
+          node tools/release-notes.mjs "$TAG" > dist/notes.md
+
+      - uses: actions/setup-java@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Build Android APKs
+        if: steps.version.outputs.exists == 'false'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          KEYSTORE_BASE64: ${{ secrets.NOVACUT_KEYSTORE_BASE64 }}
+          NOVACUT_KEYSTORE_PASSWORD: ${{ secrets.NOVACUT_KEYSTORE_PASSWORD }}
+          NOVACUT_KEY_ALIAS: ${{ secrets.NOVACUT_KEY_ALIAS }}
+          NOVACUT_KEY_PASSWORD: ${{ secrets.NOVACUT_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/novacut.jks"
+            export NOVACUT_KEYSTORE_PATH="$RUNNER_TEMP/novacut.jks"
+            echo "Signing with the NovaCut release key."
+          else
+            echo "::warning::No signing secrets set; the APKs are signed with a temporary debug key."
+          fi
+          (cd android-native && ./gradlew --no-daemon assembleRelease)
+          npx cap sync android
+          (cd android-web && ./gradlew --no-daemon assembleRelease)
+          rm -f "$RUNNER_TEMP/novacut.jks"
+          cp android-native/app/build/outputs/apk/release/app-release.apk "dist/NovaCut-Pro-$TAG.apk"
+          cp android-web/app/build/outputs/apk/release/app-release.apk "dist/NovaCut-Web-$TAG.apk"
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            printf '\n> [!NOTE]\n> These APKs are signed with a temporary key. Before installing a later version, export your projects, then uninstall this one.\n' >> dist/notes.md
+          fi
           cd dist
-          sha256sum "NovaCut-Pro-$TAG.zip" > "NovaCut-Pro-$TAG.zip.sha256"
-          node ../tools/release-notes.mjs "$TAG" > notes.md
+          sha256sum "NovaCut-Pro-$TAG.apk" "NovaCut-Web-$TAG.apk" "NovaCut-Web-$TAG.zip" > "NovaCut-$TAG.sha256"
 
       - name: Publish GitHub release
         if: steps.version.outputs.exists == 'false'
@@ -64,7 +97,7 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           gh release create "$TAG" \
-            "dist/NovaCut-Pro-$TAG.zip" "dist/NovaCut-Pro-$TAG.zip.sha256" \
+            "dist/NovaCut-Pro-$TAG.apk" "dist/NovaCut-Web-$TAG.apk" "dist/NovaCut-Web-$TAG.zip" "dist/NovaCut-$TAG.sha256" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "NovaCut Pro $TAG" \

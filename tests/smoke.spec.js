@@ -236,3 +236,25 @@ test('every visible label follows the chosen language', async ({ page }) => {
   });
   expect(hebrew).toEqual([]);
 });
+
+test('a project backup can be exported and imported again', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'covered on desktop');
+  await freshApp(page);
+  await page.locator('#btnExportOpen').click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.locator('#btnRunJsonExport').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.novacut\.json$/);
+  const backup = require('fs').readFileSync(await download.path());
+  await page.keyboard.press('Escape');
+  await page.locator('#btnNavBack').click();
+  const before = (await storedProjects(page)).length;
+  await page.locator('#fileInputProject').setInputFiles({ name: 'backup.novacut.json', mimeType: 'application/json', buffer: backup });
+  await expect.poll(async () => (await storedProjects(page)).length).toBe(before + 1);
+  const ids = (await storedProjects(page)).map((p) => p.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  // A file that is not a project is rejected without changes.
+  await page.locator('#fileInputProject').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"hello":1}') });
+  await page.waitForTimeout(300);
+  expect((await storedProjects(page)).length).toBe(before + 1);
+});
