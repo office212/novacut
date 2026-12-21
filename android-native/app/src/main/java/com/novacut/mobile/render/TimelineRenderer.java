@@ -95,10 +95,18 @@ public class TimelineRenderer {
         pipBorderPaint.setColor(Color.WHITE);
     }
 
+    /** Canvas mode of the project being drawn ("fit", "fill" or "blur"). */
+    private String canvasMode = "fit";
+    /** True while drawing picture-in-picture / split overlays (they always fit). */
+    private boolean drawingOverlay = false;
+    private final Paint blurPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private final Paint dimPaint = new Paint();
+
     public void drawFrame(Canvas canvas, Project p, long timeMs, int W, int H) {
         if (canvas == null || p == null || W <= 0 || H <= 0) return;
 
         canvas.drawColor(Color.BLACK);
+        canvasMode = p.canvasMode != null ? p.canvasMode : "fit";
 
         try {
             Clip active = findActiveClip(p, timeMs);
@@ -562,6 +570,15 @@ public class TimelineRenderer {
     }
 
     private void drawPipOverlays(Canvas canvas, Project p, long timeMs, int W, int H) {
+        drawingOverlay = true;
+        try {
+            drawPipOverlaysInner(canvas, p, timeMs, W, H);
+        } finally {
+            drawingOverlay = false;
+        }
+    }
+
+    private void drawPipOverlaysInner(Canvas canvas, Project p, long timeMs, int W, int H) {
         if (p.clips == null) return;
         for (Clip c : p.clips) {
             if (c == null) continue;
@@ -833,7 +850,14 @@ public class TimelineRenderer {
         float effW = (rot == 90 || rot == 270) ? H : W;
         float effH = (rot == 90 || rot == 270) ? W : H;
 
-        float scale = Math.min(effW / srcW, effH / srcH) * Math.max(0.1f, c.scale);
+        boolean fullFrame = !drawingOverlay && rot == 0;
+        if (fullFrame && "blur".equals(canvasMode)) {
+            drawBlurBackdrop(canvas, bmp, cl, ct, cr, cb, W, H);
+        }
+        float fitScale = Math.min(effW / srcW, effH / srcH);
+        float coverScale = Math.max(effW / srcW, effH / srcH);
+        float base = (fullFrame && "fill".equals(canvasMode)) ? coverScale : fitScale;
+        float scale = base * Math.max(0.1f, c.scale);
         float dw = srcW * scale;
         float dh = srcH * scale;
         float dx = (effW - dw) / 2f + c.posX * W / 2f;
@@ -852,6 +876,32 @@ public class TimelineRenderer {
         RectF dstR = new RectF(dx, dy, dx + dw, dy + dh);
         canvas.drawBitmap(bmp, srcR, dstR, bitmapPaint);
         canvas.restore();
+    }
+
+    /**
+     * Fills the frame with a soft, darkened, blurred copy of the picture: the frame is
+     * shrunk to a tiny bitmap and stretched back with filtering, which is fast enough
+     * for both preview and export.
+     */
+    private void drawBlurBackdrop(Canvas canvas, Bitmap bmp, int cl, int ct, int cr, int cb, int W, int H) {
+        try {
+            int sw = cr - cl, sh = cb - ct;
+            if (sw <= 0 || sh <= 0) return;
+            float k = 18f / Math.max(sw, sh);
+            int tw = Math.max(2, Math.round(sw * k));
+            int th = Math.max(2, Math.round(sh * k));
+            Bitmap tiny = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888);
+            Canvas tc = new Canvas(tiny);
+            tc.drawBitmap(bmp, new Rect(cl, ct, cr, cb), new RectF(0, 0, tw, th), blurPaint);
+            float cover = Math.max((float) W / tw, (float) H / th) * 1.15f;
+            float dw = tw * cover, dh = th * cover;
+            canvas.drawBitmap(tiny, null, new RectF((W - dw) / 2f, (H - dh) / 2f, (W + dw) / 2f, (H + dh) / 2f), blurPaint);
+            tiny.recycle();
+            dimPaint.setColor(0x66000000);
+            canvas.drawRect(0, 0, W, H, dimPaint);
+        } catch (Throwable ignored) {
+            // A backdrop is decoration; never let it break the frame.
+        }
     }
 
     private void drawTexts(Canvas canvas, Project p, long timeMs, int W, int H) {

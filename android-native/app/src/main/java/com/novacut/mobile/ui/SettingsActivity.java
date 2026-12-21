@@ -40,6 +40,7 @@ public class SettingsActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        setTheme(ThemeHelper.themeRes(this));
         super.onCreate(b);
         LocaleHelper.applyDirection(this);
         ThemeHelper.applySystemBars(this);

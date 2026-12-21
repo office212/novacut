@@ -17,6 +17,8 @@ public class Project {
     public int outW = 1080;
     public int outH = 1920;
     public int fps = 30;
+    /** How clips that don't match the frame are shown: "fit" (bars), "fill" (crop) or "blur" (blurred backdrop). */
+    public String canvasMode = "fit";
 
     // Timeline layers
     public List<Clip> clips = new ArrayList<>();
@@ -88,6 +90,7 @@ public class Project {
             o.put("outW", outW);
             o.put("outH", outH);
             o.put("fps", fps);
+            o.put("canvasMode", canvasMode);
 
             JSONArray ca = new JSONArray();
             for (Clip c : clips) if (c != null) ca.put(c.toJson());
@@ -120,6 +123,7 @@ public class Project {
         p.outW = o.optInt("outW", 1080);
         p.outH = o.optInt("outH", 1920);
         p.fps = o.optInt("fps", 30);
+        p.canvasMode = o.optString("canvasMode", "fit");
 
         JSONArray ca = o.optJSONArray("clips");
         if (ca != null) {

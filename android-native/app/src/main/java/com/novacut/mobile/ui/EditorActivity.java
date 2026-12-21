@@ -70,6 +70,9 @@ public class EditorActivity extends Activity {
     private static final int REQ_PICK_BA_IMAGE = 1007;
     private static final int REQ_WRITE_STORAGE = 1002;
     private static final int REQ_PICK_AUDIO = 1003;
+    private static final int REQ_MAGIC_PICK = 1010;
+    /** Style chosen in the Magic Edit sheet, waiting for the media picker result. */
+    private MagicEdit.Style pendingMagic;
 
     private ProjectStore store;
     private Project project;
@@ -129,6 +132,7 @@ public class EditorActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        setTheme(ThemeHelper.themeRes(this));
         super.onCreate(savedInstanceState);
         LocaleHelper.applyDirection(this);
         ThemeHelper.applySystemBars(this);
@@ -154,6 +158,12 @@ public class EditorActivity extends Activity {
 
         setContentView(buildLayout());
         refreshClips();
+        // Started from "Magic Edit" on the home screen: go straight to the style picker.
+        if (savedInstanceState == null
+                && getIntent().getBooleanExtra(MainActivity.EXTRA_MAGIC, false)
+                && project.clips.isEmpty()) {
+            getWindow().getDecorView().post(this::openMagicEdit);
+        }
     }
 
     @Override
@@ -208,7 +218,7 @@ public class EditorActivity extends Activity {
         back.setTypeface(Typeface.DEFAULT_BOLD);
         back.setTextColor(ThemeHelper.text(this));
         back.setGravity(Gravity.CENTER);
-        back.setBackground(ThemeHelper.rounded(chipBgColor(), dp(12), dp(1), cardBorderColor()));
+        back.setBackground(ThemeHelper.rounded(chipBgColor(), dp(19), 0, 0));
         LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(dp(38), dp(38));
         backLp.setMarginEnd(dp(10));
         back.setLayoutParams(backLp);
@@ -221,18 +231,34 @@ public class EditorActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView title = new TextView(this);
         title.setText(project.name);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        title.setTypeface(ThemeHelper.display());
         title.setTextColor(ThemeHelper.text(this));
         title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleCol.addView(title);
 
         TextView studioBadge = new TextView(this);
-        studioBadge.setText("NovaCut Studio v96 Ultra");
-        studioBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        studioBadge.setTextColor(BRAND);
-        studioBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        studioBadge.setText("\u2713 " + I18n.t(this, "Auto-saved \u00B7 tap to rename",
+                "\u05E0\u05E9\u05DE\u05E8 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9\u05EA \u00B7 \u05DC\u05D7\u05E6\u05D5 \u05DC\u05E9\u05D9\u05E0\u05D5\u05D9 \u05E9\u05DD",
+                "Guardado \u00B7 toca para renombrar", "Enregistr\u00E9 \u00B7 touchez pour renommer",
+                "Gespeichert \u00B7 tippen zum Umbenennen"));
+        studioBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        studioBadge.setTextColor(text2Color());
+        studioBadge.setSingleLine(true);
         titleCol.addView(studioBadge);
+        titleCol.setOnClickListener(v -> openTextInputSheet(
+                I18n.t(this, "Rename project", "\u05E9\u05D9\u05E0\u05D5\u05D9 \u05E9\u05DD \u05D4\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8",
+                        "Renombrar proyecto", "Renommer le projet", "Projekt umbenennen"),
+                project.name,
+                I18n.t(this, "Save", "\u05E9\u05DE\u05D5\u05E8", "Guardar", "Enregistrer", "Speichern"),
+                false,
+                name -> {
+                    if (name == null || name.trim().isEmpty()) return;
+                    project.name = name.trim();
+                    store.save(project);
+                    title.setText(project.name);
+                }));
         topBar.addView(titleCol);
 
         // Quick Aspect Ratio Pill in Top Bar
@@ -1042,15 +1068,24 @@ public class EditorActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(dockWrap);
 
+        // Tool panels can be tall (Adjust has five sliders): cap the dock's height and
+        // scroll inside it, so the preview never gets squeezed away.
+        CappedScrollView dockV = new CappedScrollView(this, dp(250));
+        dockV.setVerticalScrollBarEnabled(false);
+        dockV.setBackground(ThemeHelper.rounded(cardBgColor(), dp(22), dp(1), cardBorderColor()));
+        dockV.setElevation(dp(6));
+        dockV.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        dockWrap.addView(dockV);
         android.widget.HorizontalScrollView dockScroll =
                 new android.widget.HorizontalScrollView(this);
         dockScroll.setHorizontalScrollBarEnabled(false);
-        dockScroll.setBackground(ThemeHelper.rounded(cardBgColor(), dp(20), dp(1), cardBorderColor()));
-        dockScroll.setElevation(dp(4));
-        dockScroll.setLayoutParams(new LinearLayout.LayoutParams(
+        // Panels fill the dock's width (sliders need a real width); tool rows still scroll.
+        dockScroll.setFillViewport(true);
+        dockV.addView(dockScroll, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        dockWrap.addView(dockScroll);
         dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setGravity(Gravity.CENTER_VERTICAL);
@@ -1265,7 +1300,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
         TextView back = new TextView(this);
         back.setText("\u25C0 " + getString(R.string.action_back));
         back.setTextColor(0xFF6366F1);
@@ -1383,7 +1418,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
         TextView back = new TextView(this);
         back.setText("\u25C0 " + getString(R.string.action_back));
         back.setTextColor(0xFF6366F1);
@@ -1466,7 +1501,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
         TextView back = new TextView(this);
         back.setText("\u25C0 " + getString(R.string.action_back));
         back.setTextColor(0xFF6366F1);
@@ -1543,7 +1578,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(8), dp(8), dp(8), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
 
         LinearLayout row1 = new LinearLayout(this);
         row1.setOrientation(LinearLayout.HORIZONTAL);
@@ -1641,7 +1676,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
         addInlineBack(col, c);
 
         TextView title = new TextView(this);
@@ -1714,7 +1749,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
         addInlineBack(col, c);
 
         TextView title = new TextView(this);
@@ -1840,7 +1875,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
         addInlineBack(col, c);
 
         TextView title = new TextView(this);
@@ -1918,7 +1953,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
         addInlineBack(col, c);
 
         TextView title = new TextView(this);
@@ -2002,7 +2037,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
         addInlineBack(col, c);
 
         LinearLayout headerRow = new LinearLayout(this);
@@ -2075,7 +2110,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
         addInlineBack(col, c);
 
         TextView title = new TextView(this);
@@ -2136,7 +2171,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
         addInlineBack(col, c);
 
         TextView title = new TextView(this);
@@ -2213,7 +2248,7 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
+        dock.addView(col, panelParams());
         addInlineBack(col, c);
 
         TextView title = new TextView(this);
@@ -2382,6 +2417,9 @@ public class EditorActivity extends Activity {
         }
         Clip sel = selectedClip();
         if (sel == null) {
+            dock.addView(makeTool(R.drawable.ic_magic,
+                    I18n.t(this, "Magic", "\u05E7\u05E1\u05DD", "Magia", "Magie", "Magie"), 0xFFFF4F9A,
+                    () -> openMagicEdit()));
             dock.addView(makeTool(R.drawable.ic_add,
                     getString(R.string.dock_media), BRAND,
                     () -> openMediaPicker()));
@@ -2403,6 +2441,9 @@ public class EditorActivity extends Activity {
             dock.addView(makeTool(R.drawable.ic_star,
                     getString(R.string.menu_brand_it), 0xFFEC4899,
                     () -> applyBrandKit()));
+            dock.addView(makeTool(R.drawable.ic_ratio,
+                    I18n.t(this, "Format", "\u05E4\u05D5\u05E8\u05DE\u05D8", "Formato", "Format", "Format"), 0xFF38BDF8,
+                    () -> openRatioDialog()));
             dock.addView(makeTool(R.drawable.ic_more,
                     getString(R.string.dock_more), text2Color(),
                     () -> openMoreSheet()));
@@ -5626,15 +5667,11 @@ public class EditorActivity extends Activity {
     }
 
     private void styleChip(TextView t, boolean selected) {
-        boolean light =
-                com.novacut.mobile.ui.ThemeHelper.isLight(this);
-        t.setTextColor(selected ? 0xFFFFFFFF
-                : (light ? 0xFF374151 : text1Color()));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(selected ? BRAND
-                : (light ? 0xFFE5E7EB : chipBgColor()));
-        bg.setCornerRadius(dp(20));
-        t.setBackground(bg);
+        t.setTextColor(ThemeHelper.chipText(this, selected));
+        t.setTypeface(ThemeHelper.medium());
+        // Selected chips use the signature violet-to-pink gradient.
+        t.setBackground(selected ? ThemeHelper.primaryGradient(dp(20))
+                : ThemeHelper.rounded(chipBgColor(), dp(20), 0, 0));
     }
 
     /**
@@ -5775,6 +5812,118 @@ public class EditorActivity extends Activity {
 
     // ---------------- Media import ----------------
 
+    /** Magic Edit step 1: choose a style, then pick photos and videos. */
+    private void openMagicEdit() {
+        Sheet sh = openBottomSheet("\u2728 " + I18n.t(this, "Magic Edit", "\u05E2\u05E8\u05D9\u05DB\u05EA \u05E7\u05E1\u05DD",
+                "Edici\u00F3n m\u00E1gica", "Montage magique", "Magischer Schnitt"));
+        LinearLayout body = sh.body;
+        TextView intro = makeHint(I18n.t(this,
+                "Pick a style, then choose your photos and videos. NovaCut cuts them to the beat, adds transitions, a look, a title and music.",
+                "\u05D1\u05D7\u05E8\u05D5 \u05E1\u05D2\u05E0\u05D5\u05DF \u05D5\u05D0\u05D6 \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05E1\u05E8\u05D8\u05D5\u05E0\u05D9\u05DD. NovaCut \u05D7\u05D5\u05EA\u05DB\u05EA \u05DC\u05E7\u05E6\u05D1, \u05DE\u05D5\u05E1\u05D9\u05E4\u05D4 \u05DE\u05E2\u05D1\u05E8\u05D9\u05DD, \u05DE\u05E8\u05D0\u05D4, \u05DB\u05D5\u05EA\u05E8\u05EA \u05D5\u05DE\u05D5\u05D6\u05D9\u05E7\u05D4.",
+                "Elige un estilo y luego tus fotos y videos. NovaCut los corta al ritmo y a\u00F1ade transiciones, color, t\u00EDtulo y m\u00FAsica.",
+                "Choisissez un style puis vos photos et vid\u00E9os. NovaCut les monte en rythme avec transitions, couleurs, titre et musique.",
+                "W\u00E4hle einen Stil und dann Fotos und Videos. NovaCut schneidet im Takt und f\u00FCgt \u00DCberg\u00E4nge, Look, Titel und Musik hinzu."));
+        intro.setPadding(0, 0, 0, dp(12));
+        body.addView(intro);
+        LinearLayout grid = null;
+        for (int i = 0; i < MagicEdit.STYLES.length; i++) {
+            final MagicEdit.Style st = MagicEdit.STYLES[i];
+            if (i % 2 == 0) {
+                grid = new LinearLayout(this);
+                grid.setOrientation(LinearLayout.HORIZONTAL);
+                body.addView(grid);
+            }
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(14), dp(14), dp(14), dp(14));
+            card.setBackground(ThemeHelper.rounded(ThemeHelper.tint(this, st.accent()), dp(18), dp(1),
+                    (st.accent() & 0x00FFFFFF) | 0x55000000));
+            TextView em = new TextView(this);
+            em.setText(st.emoji);
+            em.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+            card.addView(em);
+            TextView nm = new TextView(this);
+            nm.setText(st.name(this));
+            nm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            nm.setTypeface(ThemeHelper.display());
+            nm.setTextColor(text1Color());
+            nm.setPadding(0, dp(6), 0, dp(2));
+            card.addView(nm);
+            TextView ds = new TextView(this);
+            ds.setText(st.desc(this));
+            ds.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            ds.setTextColor(text2Color());
+            card.addView(ds);
+            card.setClickable(true);
+            card.setOnClickListener(v -> {
+                vibrateTick();
+                sh.dialog.dismiss();
+                pendingMagic = st;
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.setType("*/*");
+                intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                try {
+                    startActivityForResult(intent, REQ_MAGIC_PICK);
+                } catch (Exception e) {
+                    toast(I18n.t(this, "No gallery app found", "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05D2\u05DC\u05E8\u05D9\u05D4"));
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i % 2 == 1) lp.setMarginStart(dp(10));
+            lp.bottomMargin = dp(10);
+            grid.addView(card, lp);
+        }
+        sh.dialog.show();
+    }
+
+    /** Magic Edit step 2: import the picked media, make music, build the montage and play it. */
+    private void runMagicEdit(List<Uri> uris) {
+        final MagicEdit.Style style = pendingMagic != null ? pendingMagic : MagicEdit.STYLES[0];
+        pendingMagic = null;
+        if (uris.isEmpty()) return;
+        prepareClipsAsync(uris, clips -> {
+            if (clips.isEmpty()) {
+                toast(I18n.t(this, "Could not import media", "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05E0\u05D5 \u05DC\u05D9\u05D9\u05D1\u05D0"));
+                return;
+            }
+            final ProgressDialog pd = new ProgressDialog(this);
+            pd.setMessage("\u2728 " + I18n.t(this, "Creating your video\u2026", "\u05D9\u05D5\u05E6\u05E8\u05D9\u05DD \u05D0\u05EA \u05D4\u05E1\u05E8\u05D8\u05D5\u05DF \u05E9\u05DC\u05DA\u2026",
+                    "Creando tu video\u2026", "Cr\u00E9ation de votre vid\u00E9o\u2026", "Dein Video entsteht\u2026"));
+            pd.setCancelable(false);
+            pd.show();
+            final long startMs = project.clipsEnd();
+            final long planned = MagicEdit.plannedDuration(clips, style);
+            new Thread(() -> {
+                final List<com.novacut.mobile.models.AudioClip> music =
+                        MagicEdit.makeMusic(this, style, planned, startMs);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    try {
+                        pd.dismiss();
+                    } catch (Exception ignored) {
+                    }
+                    pushUndo();
+                    String title = project.name;
+                    if (title == null || title.trim().isEmpty() || title.startsWith("Untitled")) {
+                        title = style.name(this);
+                    }
+                    MagicEdit.apply(project, clips, music, style, title);
+                    store.save(project);
+                    refreshAll();
+                    if (preview != null) {
+                        preview.seekTo(startMs);
+                        preview.play();
+                        syncPlayOverlay();
+                    }
+                    toast("\u2728 " + I18n.t(this, "Your video is ready", "\u05D4\u05E1\u05E8\u05D8\u05D5\u05DF \u05DE\u05D5\u05DB\u05DF",
+                            "Tu video est\u00E1 listo", "Votre vid\u00E9o est pr\u00EAte", "Dein Video ist fertig"));
+                });
+            }, "novacut-magic").start();
+        });
+    }
+
     private void openMediaPicker() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("*/*");
@@ -5798,7 +5947,9 @@ public class EditorActivity extends Activity {
         if (resultCode != RESULT_OK || data == null) {
             return;
         }
-        if (requestCode == REQ_PICK_MEDIA) {
+        if (requestCode == REQ_MAGIC_PICK) {
+            runMagicEdit(collectUris(data));
+        } else if (requestCode == REQ_PICK_MEDIA) {
             importMediaList(collectUris(data));
         } else if (requestCode == REQ_PICK_AUDIO) {
             List<Uri> uris = collectUris(data);
@@ -6026,33 +6177,140 @@ public class EditorActivity extends Activity {
 
     // ---------------- Business tools: Ratio / Brand / Before-After ----------------
 
+    /** Format & canvas sheet: aspect ratio tiles + how to fill the frame (fit / fill / blur). */
     private void openRatioDialog() {
-        final String[] names = {"9:16", "1:1", "4:5",
-                "16:9"};
-        final String[] descs = {"Shorts / Reels", "Feed",
-                "Portrait", "Landscape"};
-        final int[][] dims = {{1080, 1920}, {1080, 1080},
-                {1080, 1350}, {1920, 1080}};
-        for (int i = 0; i < dims.length; i++) {
-            if (project.outW == dims[i][0]
-                    && project.outH == dims[i][1]) {
-                names[i] = "\u2713 " + names[i];
-                break;
-            }
+        Sheet sh = openBottomSheet(I18n.t(this, "Format & Canvas", "\u05E4\u05D5\u05E8\u05DE\u05D8 \u05D5\u05E7\u05E0\u05D1\u05E1",
+                "Formato y lienzo", "Format et cadre", "Format & Bildfl\u00E4che"));
+        LinearLayout body = sh.body;
+
+        body.addView(makeSectionLabel(I18n.t(this, "Aspect ratio", "\u05D9\u05D7\u05E1 \u05DE\u05E1\u05DA",
+                "Relaci\u00F3n de aspecto", "Format d'image", "Seitenverh\u00E4ltnis")));
+        final String[] names = {"9:16", "1:1", "4:5", "16:9"};
+        final String[] descs = {"Reels \u00B7 TikTok \u00B7 Shorts",
+                I18n.t(this, "Feed", "\u05E4\u05D9\u05D3", "Feed", "Fil", "Feed"),
+                I18n.t(this, "Portrait", "\u05DC\u05D0\u05D5\u05E8\u05DA", "Retrato", "Portrait", "Hochformat"),
+                "YouTube"};
+        final int[][] dims = {{1080, 1920}, {1080, 1080}, {1080, 1350}, {1920, 1080}};
+        LinearLayout ratioRow = new LinearLayout(this);
+        ratioRow.setOrientation(LinearLayout.HORIZONTAL);
+        body.addView(ratioRow);
+        for (int i = 0; i < names.length; i++) {
+            final int fi = i;
+            boolean sel = project.outW == dims[i][0] && project.outH == dims[i][1];
+            // A rectangle drawn at the ratio's real proportions.
+            View shape = new View(this);
+            float k = dp(46) / (float) Math.max(dims[i][0], dims[i][1]);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    Math.round(dims[i][0] * k), Math.round(dims[i][1] * k));
+            shape.setLayoutParams(slp);
+            shape.setBackground(sel ? ThemeHelper.primaryGradient(dp(6))
+                    : ThemeHelper.rounded(0, dp(6), dp(2), text2Color()));
+            View tile = optionTile(shape, names[i], descs[i], sel, () -> {
+                sh.dialog.dismiss();
+                if (project.outW == dims[fi][0] && project.outH == dims[fi][1]) return;
+                pushUndo();
+                project.outW = dims[fi][0];
+                project.outH = dims[fi][1];
+                store.save(project);
+                refreshAll();
+                toast("\uD83D\uDCD0 " + names[fi]);
+            });
+            ratioRow.addView(tile, tileParams(i));
         }
-        openChoiceSheet(getString(R.string.menu_ratio),
-                R.drawable.ic_ratio, names, descs,
-                which -> {
-                    pushUndo();
-                    project.outW = dims[which][0];
-                    project.outH = dims[which][1];
-                    store.save(project);
-                    refreshPreview();
-                    toast("Ratio: "
-                            + names[which]
-                                    .replace("\u2713 ",
-                                            ""));
-                });
+
+        body.addView(makeSectionLabel(I18n.t(this, "Fill the frame", "\u05DE\u05D9\u05DC\u05D5\u05D9 \u05D4\u05DE\u05E1\u05D2\u05E8\u05EA",
+                "Rellenar el cuadro", "Remplir le cadre", "Bild f\u00FCllen")));
+        final String[] modes = {"fit", "fill", "blur"};
+        final String[] modeNames = {
+                I18n.t(this, "Fit", "\u05D4\u05EA\u05D0\u05DE\u05D4", "Ajustar", "Ajuster", "Einpassen"),
+                I18n.t(this, "Fill", "\u05DE\u05D9\u05DC\u05D5\u05D9", "Rellenar", "Remplir", "F\u00FCllen"),
+                I18n.t(this, "Blur", "\u05D8\u05E9\u05D8\u05D5\u05E9", "Desenfoque", "Flou", "Unsch\u00E4rfe")};
+        final String[] modeDescs = {
+                I18n.t(this, "Whole picture, with bars", "\u05DB\u05DC \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4, \u05E2\u05DD \u05E4\u05E1\u05D9\u05DD"),
+                I18n.t(this, "Zoom to cover, no bars", "\u05D6\u05D5\u05DD \u05DC\u05DB\u05D9\u05E1\u05D5\u05D9, \u05D1\u05DC\u05D9 \u05E4\u05E1\u05D9\u05DD"),
+                I18n.t(this, "Blurred backdrop", "\u05E8\u05E7\u05E2 \u05DE\u05D8\u05D5\u05E9\u05D8\u05E9")};
+        LinearLayout modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        body.addView(modeRow);
+        String cur = project.canvasMode == null ? "fit" : project.canvasMode;
+        for (int i = 0; i < modes.length; i++) {
+            final int fi = i;
+            View art = canvasModeArt(modes[i]);
+            View tile = optionTile(art, modeNames[i], modeDescs[i], modes[i].equals(cur), () -> {
+                sh.dialog.dismiss();
+                if (modes[fi].equals(project.canvasMode)) return;
+                pushUndo();
+                project.canvasMode = modes[fi];
+                store.save(project);
+                refreshAll();
+                toast(modeNames[fi] + " \u2713");
+            });
+            modeRow.addView(tile, tileParams(i));
+        }
+        sh.dialog.show();
+    }
+
+    private LinearLayout.LayoutParams tileParams(int index) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        if (index > 0) lp.setMarginStart(dp(8));
+        lp.bottomMargin = dp(8);
+        return lp;
+    }
+
+    /** A selectable card: illustration on top, title and a short description below. */
+    private View optionTile(View art, String title, String desc, boolean selected, Runnable onTap) {
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setPadding(dp(6), dp(12), dp(6), dp(10));
+        t.setBackground(ThemeHelper.rounded(selected ? ThemeHelper.tint(this, BRAND) : ThemeHelper.cardAlt(this),
+                dp(16), dp(selected ? 2 : 1), selected ? BRAND : cardBorderColor()));
+        android.widget.FrameLayout artBox = new android.widget.FrameLayout(this);
+        artBox.setLayoutParams(new LinearLayout.LayoutParams(dp(56), dp(52)));
+        android.widget.FrameLayout.LayoutParams alp = new android.widget.FrameLayout.LayoutParams(
+                art.getLayoutParams() != null ? art.getLayoutParams().width : dp(40),
+                art.getLayoutParams() != null ? art.getLayoutParams().height : dp(40), Gravity.CENTER);
+        artBox.addView(art, alp);
+        t.addView(artBox);
+        TextView tt = new TextView(this);
+        tt.setText(title);
+        tt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        tt.setTypeface(ThemeHelper.display());
+        tt.setTextColor(text1Color());
+        tt.setGravity(Gravity.CENTER);
+        tt.setPadding(0, dp(6), 0, 0);
+        t.addView(tt);
+        TextView dd = new TextView(this);
+        dd.setText(desc);
+        dd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        dd.setTextColor(text2Color());
+        dd.setGravity(Gravity.CENTER);
+        dd.setMaxLines(2);
+        t.addView(dd);
+        t.setClickable(true);
+        t.setOnClickListener(v -> {
+            vibrateTick();
+            onTap.run();
+        });
+        return t;
+    }
+
+    /** Small illustration of a canvas mode: a frame with a landscape picture inside. */
+    private View canvasModeArt(String mode) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(50)));
+        if ("blur".equals(mode)) {
+            f.setBackground(ThemeHelper.aurora(dp(6)));
+            f.setAlpha(0.95f);
+        } else {
+            f.setBackground(ThemeHelper.rounded(0xFF0B0C10, dp(6), dp(1), text2Color()));
+        }
+        View pic = new View(this);
+        pic.setBackground(ThemeHelper.primaryGradient(dp(3)));
+        int pw = "fill".equals(mode) ? dp(30) : dp(30);
+        int ph = "fill".equals(mode) ? dp(50) : dp(18);
+        f.addView(pic, new android.widget.FrameLayout.LayoutParams(pw, ph, Gravity.CENTER));
+        return f;
     }
 
     /** Language picker: switches cleanly across all 5 languages without killing the process. */
@@ -6878,7 +7136,7 @@ public class EditorActivity extends Activity {
     // ---------------- Audio tools: Record / SFX / TTS ----------------
 
     // ---- Semantic Theme-Aware Palette ----
-    private static final int BRAND = 0xFF6366F1;
+    private static final int BRAND = 0xFF7C5CFF;
     private int cardBgColor() { return ThemeHelper.cardBg(this); }
     private int cardBorderColor() { return ThemeHelper.border(this); }
     private int text1Color() { return ThemeHelper.text(this); }
@@ -8283,5 +8541,29 @@ public class EditorActivity extends Activity {
         return (int) TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, v,
                 getResources().getDisplayMetrics());
+    }
+
+    /** Layout for an inline tool panel inside the dock: full width. */
+    private LinearLayout.LayoutParams panelParams() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    }
+
+    /** A vertical ScrollView that never grows taller than {@code maxHeight}. */
+    static class CappedScrollView extends android.widget.ScrollView {
+        private final int maxHeight;
+
+        CappedScrollView(android.content.Context ctx, int maxHeight) {
+            super(ctx);
+            this.maxHeight = maxHeight;
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int size = MeasureSpec.getSize(heightMeasureSpec);
+            int mode = MeasureSpec.getMode(heightMeasureSpec);
+            int cap = (mode == MeasureSpec.UNSPECIFIED) ? maxHeight : Math.min(maxHeight, size);
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+        }
     }
 }

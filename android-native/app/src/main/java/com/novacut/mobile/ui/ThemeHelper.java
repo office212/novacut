@@ -44,118 +44,118 @@ public class ThemeHelper {
 
     /** App canvas background. */
     public static int bg(Context ctx) {
-        return isLight(ctx) ? 0xFFF3F6FA : 0xFF090B10;
+        return isLight(ctx) ? 0xFFF5F6FA : 0xFF08090D;
     }
 
     /** Secondary surface (recessed panels, toolbars, docks). */
     public static int surface(Context ctx) {
-        return isLight(ctx) ? 0xFFE8EEF6 : 0xFF111520;
+        return isLight(ctx) ? 0xFFEDEFF5 : 0xFF0F1117;
     }
 
     /** Elevated card / header / top bar background. */
     public static int cardBg(Context ctx) {
-        return isLight(ctx) ? 0xFFFFFFFF : 0xFF161B26;
+        return isLight(ctx) ? 0xFFFFFFFF : 0xFF15171F;
     }
 
     /** Secondary card / nested item / hover surface. */
     public static int cardAlt(Context ctx) {
-        return isLight(ctx) ? 0xFFF1F5F9 : 0xFF1E2536;
+        return isLight(ctx) ? 0xFFF2F3F8 : 0xFF1C1F2A;
     }
 
     /** Bottom sheet / modal dialog background. */
     public static int sheetBg(Context ctx) {
-        return isLight(ctx) ? 0xFFFFFFFF : 0xFF151A26;
+        return isLight(ctx) ? 0xFFFFFFFF : 0xFF13151D;
     }
 
     /** Input field background. */
     public static int inputBg(Context ctx) {
-        return isLight(ctx) ? 0xFFF1F5F9 : 0xFF0E121B;
+        return isLight(ctx) ? 0xFFF2F3F8 : 0xFF0D0F15;
     }
 
     /** Primary high-contrast text. */
     public static int text(Context ctx) {
-        return isLight(ctx) ? 0xFF0F172A : 0xFFF8FAFC;
+        return isLight(ctx) ? 0xFF12141C : 0xFFF4F5FA;
     }
 
     /** Secondary readable text (subtitles, metadata, labels). */
     public static int text2(Context ctx) {
-        return isLight(ctx) ? 0xFF475569 : 0xFF94A3B8;
+        return isLight(ctx) ? 0xFF5B6275 : 0xFF9CA3B4;
     }
 
     /** Muted text (hints, disabled icons, minor captions). */
     public static int textMuted(Context ctx) {
-        return isLight(ctx) ? 0xFF64748B : 0xFF64748B;
+        return isLight(ctx) ? 0xFF7A8194 : 0xFF6B7385;
     }
 
     /** Crisp hairline border for cards, inputs, and dividers. */
     public static int border(Context ctx) {
-        return isLight(ctx) ? 0xFFD8E1EE : 0xFF263044;
+        return isLight(ctx) ? 0xFFE2E5EE : 0xFF262A36;
     }
 
     /** Subtle divider line inside lists/sheets. */
     public static int divider(Context ctx) {
-        return isLight(ctx) ? 0xFFE2E8F0 : 0xFF1E2638;
+        return isLight(ctx) ? 0xFFE9EBF2 : 0xFF1D2029;
     }
 
     /** Unselected pill chip fill. */
     public static int chipBg(Context ctx) {
-        return isLight(ctx) ? 0xFFE2E8F0 : 0xFF222A3D;
+        return isLight(ctx) ? 0xFFE9EBF2 : 0xFF1F2230;
     }
 
     /** Pill chip text color based on selection state. */
     public static int chipText(Context ctx, boolean selected) {
         if (selected) return 0xFFFFFFFF;
-        return isLight(ctx) ? 0xFF1E293B : 0xFFE2E8F0;
+        return isLight(ctx) ? 0xFF22263A : 0xFFE6E8F0;
     }
 
     /** Timeline workspace background. */
     public static int timelineBg(Context ctx) {
-        return isLight(ctx) ? 0xFFEBF0F7 : 0xFF0B0E16;
+        return isLight(ctx) ? 0xFFEEF0F6 : 0xFF0A0B10;
     }
 
     /** Timeline ruler strip background. */
     public static int timelineRulerBg(Context ctx) {
-        return isLight(ctx) ? 0xFFDFE7F2 : 0xFF121724;
+        return isLight(ctx) ? 0xFFE4E7EF : 0xFF11131A;
     }
 
     /** Timeline left track header column background. */
     public static int timelineHeaderBg(Context ctx) {
-        return isLight(ctx) ? 0xFFE4ECF6 : 0xFF141A29;
+        return isLight(ctx) ? 0xFFE7EAF2 : 0xFF13151D;
     }
 
     /** Timeline empty track lane fill. */
     public static int timelineTrackBg(Context ctx) {
-        return isLight(ctx) ? 0xFFE2E8F0 : 0xFF151B29;
+        return isLight(ctx) ? 0xFFE4E7EF : 0xFF14161E;
     }
 
     /** Timeline grid / tick line color. */
     public static int timelineGrid(Context ctx) {
-        return isLight(ctx) ? 0xFF94A3B8 : 0xFF475569;
+        return isLight(ctx) ? 0xFF9AA1B2 : 0xFF3F4555;
     }
 
     /** Playhead line color. */
     public static int playhead(Context ctx) {
-        return isLight(ctx) ? 0xFF0F172A : 0xFFFFFFFF;
+        return isLight(ctx) ? 0xFF12141C : 0xFFFFFFFF;
     }
 
     /** Danger button background (subtle red tint). */
     public static int dangerBg(Context ctx) {
-        return isLight(ctx) ? 0xFFFEE2E2 : 0xFF2D161E;
+        return isLight(ctx) ? 0xFFFDE4E8 : 0xFF2A1219;
     }
 
     /** Primary brand indigo accent. */
     public static int brand() {
-        return 0xFF6366F1;
+        return 0xFF7C5CFF;
     }
 
     /** Accent gradient start (vibrant indigo). */
     public static int accentStart() {
-        return 0xFF6366F1;
+        return 0xFF7C5CFF;
     }
 
     /** Accent gradient end (deep violet-indigo). */
     public static int accentEnd() {
-        return 0xFF4F46E5;
+        return 0xFFFF4F9A;
     }
 
     /** Secondary creative accent (violet). */
@@ -165,7 +165,7 @@ public class ThemeHelper {
 
     /** Warm highlight accent (coral orange). */
     public static int coral() {
-        return 0xFFFF6B35;
+        return 0xFFFF8A3D;
     }
 
     /** Danger / destructive red. */
@@ -201,6 +201,41 @@ public class ThemeHelper {
                 new int[]{startColor, endColor});
         d.setCornerRadius(radiusPx);
         return d;
+    }
+
+    /** Signature "Aurora" gradient (violet to pink to orange) for hero surfaces. */
+    public static GradientDrawable aurora(float radiusPx) {
+        GradientDrawable d = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF6D4AFF, 0xFFB44CFF, 0xFFFF4F9A, 0xFFFF8A3D});
+        d.setCornerRadius(radiusPx);
+        return d;
+    }
+
+    /** Primary action gradient (violet to pink). */
+    public static GradientDrawable primaryGradient(float radiusPx) {
+        return gradientPill(accentStart(), accentEnd(), radiusPx);
+    }
+
+    /** A soft tinted fill of a color, for icon tiles and badges. */
+    public static int tint(Context ctx, int color) {
+        return (color & 0x00FFFFFF) | (isLight(ctx) ? 0x1F000000 : 0x2E000000);
+    }
+
+    /** Heavy display typeface for titles. */
+    public static android.graphics.Typeface display() {
+        return android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL);
+    }
+
+    /** Medium typeface for labels and buttons. */
+    public static android.graphics.Typeface medium() {
+        return android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
+    }
+
+    /** The Android theme matching the user's light/dark choice (dialogs follow it). */
+    public static int themeRes(Context ctx) {
+        return isLight(ctx) ? com.novacut.mobile.R.style.Theme_NovaCut_Light
+                : com.novacut.mobile.R.style.Theme_NovaCut;
     }
 
     /** Synchronize Android status bar and navigation bar with active theme. */
