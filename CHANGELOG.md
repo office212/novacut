@@ -5,6 +5,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.1.0] - 2026-12-21
+
+Android apps are here: every release now includes two APKs.
+
+### Added
+- **NovaCut Pro for Android** (`NovaCut-Pro-v96.1.0.apk`): the native Android editor (Java, package `com.novacut.mobile`), now open source in `android-native/`. It imports real videos, photos and music from your phone, records voice-overs and exports with Android's hardware video encoder. It needs no internet permission.
+- **NovaCut Web for Android** (`NovaCut-Web-v96.1.0.apk`): the web editor packaged as an Android app with Capacitor (`android-web/`). Exports, snapshots and backups open the Android share sheet so you can save them to Files, Drive or Gallery. The Back button closes dialogs and returns to the projects list.
+- Web app: **Import** button on the projects dashboard restores `.novacut.json` backups.
+- CI builds both APKs on every change and launches them on an Android emulator to catch crashes.
+
+### Changed
+- The downloadable web app is now named `NovaCut-Web-<version>.zip`, and one `NovaCut-<version>.sha256` file lists the checksums of every download.
+- Release builds are signed with the project's release key when the signing secrets are configured.
+- NovaCut Pro for Android no longer requests camera permission, which it never used.
+
+### Fixed
+- The native app's v96 source did not compile: the demo-project constructor, the RTL back-arrow helper and the "Apply filter to all clips" button (which had been placed in the text-color panel) are fixed.
+- The native project depended on a Maven folder on the original author's computer; it now builds anywhere with the standard Google and Maven Central repositories and the Gradle wrapper.
+
 ## [96.0.0] - 2026-12-21
 
 First open-source release.
@@ -40,5 +59,6 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.0.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.1.0...HEAD
+[96.1.0]: https://github.com/office212/novacut/compare/v96.0.0...v96.1.0
 [96.0.0]: https://github.com/office212/novacut/releases/tag/v96.0.0

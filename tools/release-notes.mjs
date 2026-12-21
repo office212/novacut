@@ -16,7 +16,17 @@ const afterHeading = changelog.indexOf('\n', start) + 1;
 const next = changelog.slice(afterHeading).search(/^## \[|^\[[^\]]+\]: /m);
 const section = (next === -1 ? changelog.slice(afterHeading) : changelog.slice(afterHeading, afterHeading + next)).trim();
 
-console.log(`**▶ Use it online:** https://office212.github.io/novacut/app/
-**⬇ Run it locally:** download \`NovaCut-Pro-v${version}.zip\` below, unzip it and open \`index.html\`.
+console.log(`## Downloads
+
+| File | What it is |
+| --- | --- |
+| \`NovaCut-Pro-v${version}.apk\` | **NovaCut Pro for Android**: the native editor (real video import, voice-over, hardware export). |
+| \`NovaCut-Web-v${version}.apk\` | **NovaCut Web for Android**: the web editor as an Android app. |
+| \`NovaCut-Web-v${version}.zip\` | The web editor for any computer: unzip and open \`index.html\`. |
+| \`NovaCut-v${version}.sha256\` | SHA-256 checksums of the files above. |
+
+**▶ Or use it online, nothing to install:** https://office212.github.io/novacut/app/
+
+To install an APK, open it on your phone and allow installing from this source when Android asks.
 
 ${section}`);

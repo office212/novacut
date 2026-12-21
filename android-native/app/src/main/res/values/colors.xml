@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="obsidian_base">#07080C</color>
+    <color name="glass_panel">#12141D</color>
+    <color name="track_lane">#161924</color>
+    <color name="accent_primary">#6366F1</color>
+    <color name="accent_secondary">#8B5CF6</color>
+    <color name="ai_accent_start">#06B6D4</color>
+    <color name="ai_accent_end">#3B82F6</color>
+    <color name="audio_safe">#10B981</color>
+    <color name="audio_warn">#F59E0B</color>
+    <color name="audio_clip">#EF4444</color>
+</resources>

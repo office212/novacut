@@ -13,6 +13,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="NovaCut" />
   <link rel="stylesheet" href="fonts/fonts.css" />
+  <!-- Capacitor runtime: only does something inside the Android app. -->
+  <script src="vendor/capacitor.js"></script>
   <style>
     :root[data-theme="dark"] {
       --bg-main: #06080D;
@@ -322,6 +324,8 @@
       </div>
       <div class="flex items-center gap-2 w-full sm:w-auto">
         <input id="inputSearchProjects" type="text" placeholder="🔍 חפש פרויקטים..." class="surface-input px-3.5 py-2 rounded-xl text-xs sm:text-sm w-full sm:w-72 outline-none" />
+        <button id="btnImportProject" class="chip-btn px-3 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap shrink-0">📥 <span id="lblImportProject">ייבוא</span></button>
+        <input id="fileInputProject" type="file" accept=".json,application/json" class="hidden" />
       </div>
     </section>
 
@@ -1029,6 +1033,7 @@
         imageLoadFailed: 'לא הצלחנו לטעון את התמונה', imageTooLarge: 'התמונה גדולה מדי לשמירה בפרויקט. היא תוצג עד לרענון הדף.',
         mediaMissing: 'מדיה חסרה, העלו שוב', brandSaved: 'ערכת המיתוג נשמרה ✓',
         dockMedia: 'מדיה', dockAudio: 'אודיו', dockText: 'טקסט', dockShapes: 'צורות ומדבקות', dockBA: 'לפני/אחרי', dockBrand: 'מיתוג', dockTest: 'בדיקת דפדפן',
+        importProject: 'ייבוא', projectImported: 'הפרויקט יובא ✓', notAProject: 'זה לא קובץ פרויקט של NovaCut',
         projectsBtn: 'פרויקטים', closeBtn: 'סגור', undoBtn: 'בטל', redoBtn: 'בצע שוב', settingsBtn: 'הגדרות', snapshotBtn: 'צילום פריים'
       },
       en: {
@@ -1042,6 +1047,7 @@
         imageLoadFailed: 'Could not load that image', imageTooLarge: 'This image is too large to save in the project. It will show until you reload.',
         mediaMissing: 'Media missing, upload again', brandSaved: 'Brand kit saved ✓',
         dockMedia: 'Media', dockAudio: 'Audio', dockText: 'Text', dockShapes: 'Shapes & Stickers', dockBA: 'Before/After', dockBrand: 'Brand', dockTest: 'Browser Check',
+        importProject: 'Import', projectImported: 'Project imported ✓', notAProject: 'That is not a NovaCut project file',
         projectsBtn: 'Projects', closeBtn: 'Close', undoBtn: 'Undo', redoBtn: 'Redo', settingsBtn: 'Settings', snapshotBtn: 'Snapshot frame'
       },
       es: {
@@ -1055,6 +1061,7 @@
         imageLoadFailed: 'No se pudo cargar la imagen', imageTooLarge: 'La imagen es demasiado grande para guardarla en el proyecto. Se verá hasta que recargues.',
         mediaMissing: 'Falta el archivo, súbelo de nuevo', brandSaved: 'Kit de marca guardado ✓',
         dockMedia: 'Medios', dockAudio: 'Audio', dockText: 'Texto', dockShapes: 'Formas y stickers', dockBA: 'Antes/Después', dockBrand: 'Marca', dockTest: 'Revisión del navegador',
+        importProject: 'Importar', projectImported: 'Proyecto importado ✓', notAProject: 'No es un archivo de proyecto de NovaCut',
         projectsBtn: 'Proyectos', closeBtn: 'Cerrar', undoBtn: 'Deshacer', redoBtn: 'Rehacer', settingsBtn: 'Ajustes', snapshotBtn: 'Capturar fotograma'
       },
       fr: {
@@ -1068,6 +1075,7 @@
         imageLoadFailed: 'Impossible de charger l\'image', imageTooLarge: 'Image trop lourde pour être enregistrée dans le projet. Elle restera visible jusqu\'au rechargement.',
         mediaMissing: 'Média manquant, importez-le à nouveau', brandSaved: 'Kit de marque enregistré ✓',
         dockMedia: 'Médias', dockAudio: 'Audio', dockText: 'Texte', dockShapes: 'Formes et stickers', dockBA: 'Avant/Après', dockBrand: 'Marque', dockTest: 'Vérif. navigateur',
+        importProject: 'Importer', projectImported: 'Projet importé ✓', notAProject: 'Ce n\'est pas un fichier de projet NovaCut',
         projectsBtn: 'Projets', closeBtn: 'Fermer', undoBtn: 'Annuler', redoBtn: 'Rétablir', settingsBtn: 'Réglages', snapshotBtn: 'Capturer l\'image'
       },
       de: {
@@ -1081,12 +1089,13 @@
         imageLoadFailed: 'Bild konnte nicht geladen werden', imageTooLarge: 'Das Bild ist zu groß, um im Projekt gespeichert zu werden. Es bleibt bis zum Neuladen sichtbar.',
         mediaMissing: 'Medium fehlt, erneut hochladen', brandSaved: 'Markenkit gespeichert ✓',
         dockMedia: 'Medien', dockAudio: 'Audio', dockText: 'Text', dockShapes: 'Formen & Sticker', dockBA: 'Vorher/Nachher', dockBrand: 'Marke', dockTest: 'Browser-Check',
+        importProject: 'Importieren', projectImported: 'Projekt importiert ✓', notAProject: 'Das ist keine NovaCut-Projektdatei',
         projectsBtn: 'Projekte', closeBtn: 'Schließen', undoBtn: 'Rückgängig', redoBtn: 'Wiederholen', settingsBtn: 'Einstellungen', snapshotBtn: 'Bild aufnehmen'
       }
     };
     Object.keys(I18N_EXTRA).forEach(code => Object.assign(I18N[code], I18N_EXTRA[code]));
 
-    const APP_VERSION = '96.0.0';
+    const APP_VERSION = '96.1.0';
 
     // Escapes user text before it goes into an HTML template.
     function esc(value) {
@@ -1099,7 +1108,48 @@
       return ascii ? 'NovaCut_' + ascii : 'NovaCut';
     }
 
+    // Native plugin proxies (Android app only), created once through the bundled Capacitor runtime.
+    const capPlugins = {};
+    function capPlugin(name) {
+      if (!capPlugins[name]) capPlugins[name] = window.Capacitor.registerPlugin(name);
+      return capPlugins[name];
+    }
+
+    // True inside the Android app (Capacitor); false in a normal browser.
+    function isNativeApp() {
+      return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    }
+
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    // In the Android app, browser downloads don't exist: write the file to the app cache
+    // and open the system share sheet so the user can save it to Files, Drive, Gallery, etc.
+    async function nativeSaveBlob(blob, fileName) {
+      const Filesystem = capPlugin('Filesystem');
+      const Share = capPlugin('Share');
+      try {
+        const written = await Filesystem.writeFile({ path: fileName, data: await blobToBase64(blob), directory: 'CACHE' });
+        await Share.share({ title: fileName, files: [written.uri], dialogTitle: fileName });
+      } catch (e) {
+        if (!/cancel/i.test(String(e && e.message))) {
+          console.warn('NovaCut: could not save file', e);
+          showToast('⚠️ ' + (e && e.message ? e.message : 'Save failed'));
+        }
+      }
+    }
+
     function downloadBlob(blob, fileName) {
+      if (isNativeApp()) {
+        nativeSaveBlob(blob, fileName);
+        return;
+      }
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = fileName;
@@ -1495,6 +1545,7 @@
       document.getElementById('lblQuickPresets').textContent = t('quickPresets');
       document.getElementById('lblRecentProjects').textContent = t('recentProjects');
       document.getElementById('inputSearchProjects').placeholder = t('searchPlaceholder');
+      document.getElementById('lblImportProject').textContent = t('importProject');
 
       // Editor labels
       document.getElementById('lblGridBtn').textContent = t('gridBtn');
@@ -3477,7 +3528,9 @@
         [
           ['Video export (MediaRecorder)', canRecord, canRecord ? 'OK' : 'Not supported'],
           ['Audio engine (Web Audio)', !!(window.AudioContext || window.webkitAudioContext), ''],
-          ['Offline mode (service worker)', swActive, swActive ? 'OK' : 'Inactive'],
+          isNativeApp()
+            ? ['Offline mode (Android app)', true, 'OK']
+            : ['Offline mode (service worker)', swActive, swActive ? 'OK' : 'Inactive'],
           ['Saved data', true, `${Math.round(storageKb)} KB`]
         ].forEach(([k, ok, v]) => {
           const r = document.createElement('div');
@@ -3861,6 +3914,29 @@
         renderTimeline();
       });
 
+      // Import a project from a .novacut.json backup (made with Export → project backup).
+      document.getElementById('btnImportProject').addEventListener('click', () => document.getElementById('fileInputProject').click());
+      document.getElementById('fileInputProject').addEventListener('change', async (e) => {
+        const file = (e.target.files || [])[0];
+        e.target.value = '';
+        if (!file) return;
+        try {
+          const data = JSON.parse(await file.text());
+          if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.clips)) throw new Error('bad');
+          const proj = Object.assign({ name: 'Project', clips: [], textLayers: [], shapes: [], audioTracks: [], markers: [], outW: 1080, outH: 1920, fps: 30 }, data);
+          ['textLayers', 'shapes', 'audioTracks', 'markers'].forEach(k => { if (!Array.isArray(proj[k])) proj[k] = []; });
+          proj.name = String(proj.name).slice(0, 120);
+          if (typeof proj.id !== 'string' || state.projects.some(p => p.id === proj.id)) proj.id = uid();
+          proj.createdAt = Date.now();
+          state.projects.unshift(proj);
+          saveProjects();
+          renderHomeProjects();
+          showToast(t('projectImported'));
+        } catch (err) {
+          showToast(t('notAProject'));
+        }
+      });
+
       document.getElementById('fileInputMedia').addEventListener('change', (e) => {
         const files = Array.from(e.target.files || []);
         e.target.value = '';
@@ -4190,13 +4266,24 @@
       }
       requestAnimationFrame(tick);
 
+      // Android hardware Back: close a dialog, then leave the editor, then exit.
+      if (isNativeApp()) {
+        const AppPlugin = capPlugin('App');
+        AppPlugin.addListener('backButton', () => {
+          const backdrop = document.getElementById('modalBackdrop');
+          if (backdrop && !backdrop.classList.contains('hidden')) closeModal();
+          else if (state.view === 'editor') returnToHome();
+          else AppPlugin.exitApp();
+        });
+      }
+
       // Redraw once the self-hosted fonts are ready so canvas text uses them.
       if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(() => { if (state.view === 'editor') refreshEditorUI(); });
       }
 
       // Offline support and "Install app" (needs http(s); skipped when opened from disk).
-      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !isNativeApp()) {
         navigator.serviceWorker.register('sw.js').catch(err => console.warn('NovaCut: service worker not registered', err));
       }
     });
