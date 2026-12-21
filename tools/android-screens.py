@@ -93,8 +93,9 @@ if tap("Demo reel", "Demo"):
     shot("07-clip-tools")
     if tap("Adjust"):
         shot("08-adjust-panel")
-    back()
-    back()
+    back()  # closes the panel
+    shot("08b-after-back")
+    back()  # clears the selection
     if tap("Export"):
         shot("09-export-presets")
         back()

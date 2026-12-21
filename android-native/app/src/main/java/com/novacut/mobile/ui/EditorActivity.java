@@ -182,6 +182,27 @@ public class EditorActivity extends Activity {
         }
     }
 
+    /** True while a tool panel (with its own "Back" row) is open in the dock. */
+    private boolean inlinePanelOpen = false;
+
+    @Override
+    public void onBackPressed() {
+        // Back steps out one level at a time: tool panel -> selection -> leave the editor.
+        if (inlinePanelOpen) {
+            refreshDock();
+            return;
+        }
+        if (selectedClipId != null || selectedAudioId != null
+                || selectedTextId != null || selectedShapeId != null) {
+            selectedClipId = null;
+            selectedAudioId = null;
+            selectedTextId = null;
+            selectShape(null);
+            return;
+        }
+        super.onBackPressed();
+    }
+
     @Override
     protected void onDestroy() {
         thumbExecutor.shutdownNow();
@@ -1658,6 +1679,7 @@ public class EditorActivity extends Activity {
     /** Back button to return to toolbar. */
     private void addInlineBack(LinearLayout parent,
                                Clip c) {
+        inlinePanelOpen = true;
         TextView back = new TextView(this);
         back.setText("\u25C0 " + getString(R.string.action_back));
         back.setTextColor(0xFF6366F1);
@@ -2399,6 +2421,7 @@ public class EditorActivity extends Activity {
     }
 
     private void refreshDock() {
+        inlinePanelOpen = false;
         if (dock == null) return;
         dock.removeAllViews();
         com.novacut.mobile.models.ShapeLayer ssel = selectedShape();
