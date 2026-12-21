@@ -1325,8 +1325,8 @@ public class EditorActivity extends Activity {
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
         dock.addView(col, panelParams());
         TextView back = new TextView(this);
-        back.setText("\u25C0 " + getString(R.string.action_back));
-        back.setTextColor(0xFF6366F1);
+        back.setText((LocaleHelper.isRtl(this) ? "\u25B6 " : "\u25C0 ") + getString(R.string.action_back));
+        back.setTextColor(BRAND);
         back.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 16);
         back.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1443,8 +1443,8 @@ public class EditorActivity extends Activity {
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
         dock.addView(col, panelParams());
         TextView back = new TextView(this);
-        back.setText("\u25C0 " + getString(R.string.action_back));
-        back.setTextColor(0xFF6366F1);
+        back.setText((LocaleHelper.isRtl(this) ? "\u25B6 " : "\u25C0 ") + getString(R.string.action_back));
+        back.setTextColor(BRAND);
         back.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 16);
         back.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1526,8 +1526,8 @@ public class EditorActivity extends Activity {
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
         dock.addView(col, panelParams());
         TextView back = new TextView(this);
-        back.setText("\u25C0 " + getString(R.string.action_back));
-        back.setTextColor(0xFF6366F1);
+        back.setText((LocaleHelper.isRtl(this) ? "\u25B6 " : "\u25C0 ") + getString(R.string.action_back));
+        back.setTextColor(BRAND);
         back.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 16);
         back.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1595,6 +1595,7 @@ public class EditorActivity extends Activity {
      * Tapping an icon shows its controls inline.
      */
     private void showInlineClipToolbar(Clip c) {
+        inlinePanelOpen = false;
         if (dock == null) return;
         dock.removeAllViews();
         // Two rows of tools, all visible, no scrolling
@@ -1681,8 +1682,8 @@ public class EditorActivity extends Activity {
                                Clip c) {
         inlinePanelOpen = true;
         TextView back = new TextView(this);
-        back.setText("\u25C0 " + getString(R.string.action_back));
-        back.setTextColor(0xFF6366F1);
+        back.setText((LocaleHelper.isRtl(this) ? "\u25B6 " : "\u25C0 ") + getString(R.string.action_back));
+        back.setTextColor(BRAND);
         back.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 16);
         back.setTypeface(Typeface.DEFAULT_BOLD);
