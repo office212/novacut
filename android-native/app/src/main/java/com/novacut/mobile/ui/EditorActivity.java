@@ -275,7 +275,7 @@ public class EditorActivity extends Activity {
         rlp.setMarginEnd(dp(6));
         ratioTopBtn.setLayoutParams(rlp);
         ratioTopBtn.setOnClickListener(v -> openRatioDialog());
-        topBar.addView(ratioTopBtn);
+        // Aspect ratio now lives in the dock's "Format" tool; keeping the title readable.
 
         // Theme quick toggle in top bar
         TextView themeTop = new TextView(this);
@@ -291,7 +291,7 @@ public class EditorActivity extends Activity {
             ThemeHelper.toggle(this);
             recreate();
         });
-        topBar.addView(themeTop);
+
 
         // Undo / redo (sleek pills, top bar)
         TextView undoTop = new TextView(this);
@@ -674,8 +674,10 @@ public class EditorActivity extends Activity {
         // Timecode readout
         transportTimeLabel = new TextView(this);
         transportTimeLabel.setText("0:00 / 0:00");
-        transportTimeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        transportTimeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         transportTimeLabel.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        transportTimeLabel.setSingleLine(true);
+        transportTimeLabel.setGravity(Gravity.CENTER);
         transportTimeLabel.setTextColor(text2Color());
         transportTimeLabel.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -735,7 +737,7 @@ public class EditorActivity extends Activity {
         zoomOutBtn.setOnClickListener(v -> {
             if (timeline != null) timeline.setZoom(timeline.getZoom() * 0.75f);
         });
-        transportBar.addView(zoomOutBtn);
+        // Pinch the timeline to zoom; the +/- buttons only crowded the bar.
 
         // Zoom Fit
         TextView zoomFitBtn = new TextView(this);
@@ -768,7 +770,7 @@ public class EditorActivity extends Activity {
         zoomInBtn.setOnClickListener(v -> {
             if (timeline != null) timeline.setZoom(timeline.getZoom() * 1.33f);
         });
-        transportBar.addView(zoomInBtn);
+
 
         root.addView(transportBar);
 

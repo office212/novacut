@@ -57,7 +57,8 @@ def back():
 
 def start(lang):
     adb("shell", "pm", "clear", PKG)
-    # Pick the language through the app's own preference file defaults: launch, then switch.
+    # The app follows the phone's language on first launch; Android 13+ can set it per app.
+    adb("shell", "cmd", "locale", "set-app-locales", PKG, "--locales", lang)
     adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
     time.sleep(8)
 
@@ -93,7 +94,22 @@ if tap("Demo reel", "Demo"):
     if tap("Adjust"):
         shot("08-adjust-panel")
     back()
+    back()
     if tap("Export"):
         shot("09-export-presets")
+        back()
+    adb("shell", "input", "swipe", "900", "2050", "100", "2050", "300")
+    if tap("Format"):
+        shot("05-format-canvas")
+        back()
+
+# Hebrew, right-to-left
+start("he")
+shot("10-home-he")
+if tap("\u05E1\u05E8\u05D8\u05D5\u05DF \u05D4\u05D3\u05D2\u05DE\u05D4"):  # "Demo reel"
+    time.sleep(6)
+    shot("11-editor-he")
+    if tap("\u05E7\u05E1\u05DD"):  # "Magic"
+        shot("12-magic-he")
         back()
 print("done")

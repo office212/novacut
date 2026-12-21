@@ -472,11 +472,11 @@ public class MainActivity extends Activity {
 
         TextView emptySub = new TextView(this);
         emptySub.setText(I18n.t(this,
-                "Tap 'Create New Project' above to start editing",
-                "\u05DC\u05D7\u05E5 \u05E2\u05DC '\u05E6\u05D5\u05E8 \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05D7\u05D3\u05E9' \u05DC\u05DE\u05E2\u05DC\u05D4 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05EA\u05D7\u05D9\u05DC \u05DC\u05E2\u05E8\u05D5\u05DA",
-                "Toca 'Crear Nuevo Proyecto' arriba para empezar",
-                "Appuyez sur 'Cr\u00E9er un Projet' ci-dessus pour commencer",
-                "Tippe oben auf 'Neues Projekt erstellen', um zu starten"));
+                "Try Magic Edit above, or start a new project",
+                "\u05E0\u05E1\u05D5 \u05D0\u05EA \u05E2\u05E8\u05D9\u05DB\u05EA \u05D4\u05E7\u05E1\u05DD \u05DC\u05DE\u05E2\u05DC\u05D4, \u05D0\u05D5 \u05D4\u05EA\u05D7\u05D9\u05DC\u05D5 \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05D7\u05D3\u05E9",
+                "Prueba la Edici\u00F3n m\u00E1gica o empieza un proyecto",
+                "Essayez le Montage magique ou cr\u00E9ez un projet",
+                "Probiere den Magischen Schnitt oder starte ein Projekt"));
         emptySub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         emptySub.setTextColor(ThemeHelper.text2(this));
         emptySub.setGravity(Gravity.CENTER);
