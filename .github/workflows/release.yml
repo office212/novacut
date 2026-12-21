@@ -1,38 +1,72 @@
 name: Release
 
+# A release is published automatically when main has a package.json version
+# that has no GitHub release yet: bump "version", add a CHANGELOG section, merge.
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing release tag to (re)build assets for, e.g. v96.0.0
-        required: true
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  package:
+  release:
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TAG }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      - name: Build zip
-        run: npm run package -- "$TAG"
-      - name: Attach to release
+
+      - name: Read version
+        id: version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release $TAG already exists; nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and test
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code -- app/assets app/fonts
+          npx playwright install --with-deps chromium
+          npm test
+
+      - name: Package
+        if: steps.version.outputs.exists == 'false'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          npm run package -- "$TAG"
           cd dist
           sha256sum "NovaCut-Pro-$TAG.zip" > "NovaCut-Pro-$TAG.zip.sha256"
-          gh release upload "$TAG" "NovaCut-Pro-$TAG.zip" "NovaCut-Pro-$TAG.zip.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+          node ../tools/release-notes.mjs "$TAG" > notes.md
+
+      - name: Publish GitHub release
+        if: steps.version.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release create "$TAG" \
+            "dist/NovaCut-Pro-$TAG.zip" "dist/NovaCut-Pro-$TAG.zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "NovaCut Pro $TAG" \
+            --notes-file dist/notes.md \
+            --latest

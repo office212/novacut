@@ -8,3 +8,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # The editor is built for Tailwind CSS v3; v4 is a rewrite with a different config format.
+      - dependency-name: tailwindcss
+        update-types: ["version-update:semver-major"]
