@@ -3803,7 +3803,7 @@ public class EditorActivity extends Activity {
         colorRow.setGravity(Gravity.CENTER_VERTICAL);
         body.addView(colorRow);
         final int[] colorVals = {0xFFFFFFFF, 0xFF000000,
-                0xFFFFFF00, 0xFF6366F1, 0xFF7DD3FC};
+                0xFFFFD60A, 0xFFFF4F9A, 0xFF7C5CFF, 0xFF22C55E, 0xFF7DD3FC};
         final java.util.ArrayList<TextView> dots =
                 new java.util.ArrayList<>();
         for (int cv : colorVals) {
@@ -3831,6 +3831,77 @@ public class EditorActivity extends Activity {
             });
             dots.add(dot);
             colorRow.addView(dot);
+        }
+
+        // Style presets: color + background in one tap.
+        body.addView(makeSectionLabel(I18n.t(this, "Style", "\u05E1\u05D2\u05E0\u05D5\u05DF", "Estilo", "Style", "Stil")));
+        HorizontalScrollView styleScroll = new HorizontalScrollView(this);
+        styleScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout styleRow = new LinearLayout(this);
+        styleScroll.addView(styleRow);
+        body.addView(styleScroll);
+        final String[] styleNames = {
+                I18n.t(this, "Classic", "\u05E7\u05DC\u05D0\u05E1\u05D9", "Cl\u00E1sico", "Classique", "Klassisch"),
+                I18n.t(this, "Box", "\u05EA\u05D9\u05D1\u05D4", "Caja", "Bo\u00EEte", "Box"),
+                I18n.t(this, "Neon", "\u05E0\u05D9\u05D0\u05D5\u05DF", "Ne\u00F3n", "N\u00E9on", "Neon"),
+                I18n.t(this, "Highlight", "\u05D4\u05D3\u05D2\u05E9\u05D4", "Resaltado", "Surlign\u00E9", "Marker")};
+        final int[][] styleVals = { // text color, background
+                {0xFFFFFFFF, 0}, {0xFFFFFFFF, 0xCC000000}, {0xFFFFFFFF, 0xE6FF4F9A}, {0xFF111111, 0xFFFFD60A}};
+        for (int i = 0; i < styleNames.length; i++) {
+            final int si = i;
+            TextView chip = makeChip(styleNames[i], ft.color == styleVals[i][0] && ft.bgColor == styleVals[i][1]);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) slp.setMarginStart(dp(8));
+            chip.setLayoutParams(slp);
+            chip.setOnClickListener(v -> {
+                ft.color = styleVals[si][0];
+                ft.bgColor = styleVals[si][1];
+                for (int j = 0; j < styleRow.getChildCount(); j++) {
+                    styleChip((TextView) styleRow.getChildAt(j), j == si);
+                }
+                for (int j = 0; j < dots.size(); j++) {
+                    styleColorDot(dots.get(j), colorVals[j], colorVals[j] == ft.color);
+                }
+                live.run();
+            });
+            styleRow.addView(chip);
+        }
+
+        // Font.
+        body.addView(makeSectionLabel(I18n.t(this, "Font", "\u05D2\u05D5\u05E4\u05DF", "Fuente", "Police", "Schrift")));
+        LinearLayout fontRow = new LinearLayout(this);
+        body.addView(fontRow);
+        final String[] fontVals = {"sans", "display", "serif", "mono"};
+        final String[] fontNames = {
+                I18n.t(this, "Modern", "\u05DE\u05D5\u05D3\u05E8\u05E0\u05D9", "Moderna", "Moderne", "Modern"),
+                I18n.t(this, "Bold", "\u05E2\u05D1\u05D4", "Gruesa", "Gras", "Fett"),
+                I18n.t(this, "Serif", "\u05E1\u05E8\u05D9\u05E3", "Serif", "Serif", "Serif"),
+                I18n.t(this, "Mono", "\u05DE\u05D5\u05E0\u05D5", "Mono", "Mono", "Mono")};
+        final android.graphics.Typeface[] fontFaces = {
+                android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD),
+                ThemeHelper.display(),
+                android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD),
+                android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)};
+        for (int i = 0; i < fontVals.length; i++) {
+            final int fi = i;
+            String cur = ft.font == null ? "sans" : ft.font;
+            TextView chip = makeChip(fontNames[i], cur.equals(fontVals[i]));
+            chip.setTypeface(fontFaces[i]);
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) flp.setMarginStart(dp(6));
+            chip.setLayoutParams(flp);
+            chip.setGravity(Gravity.CENTER);
+            chip.setOnClickListener(v -> {
+                ft.font = fontVals[fi];
+                for (int j = 0; j < fontRow.getChildCount(); j++) {
+                    TextView c = (TextView) fontRow.getChildAt(j);
+                    styleChip(c, j == fi);
+                    c.setTypeface(fontFaces[j]);
+                }
+                live.run();
+            });
+            fontRow.addView(chip);
         }
 
         // Position.

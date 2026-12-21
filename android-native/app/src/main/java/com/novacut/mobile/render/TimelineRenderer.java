@@ -1019,12 +1019,21 @@ public class TimelineRenderer {
             textPaint.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
         } else if ("mono".equals(t.font)) {
             textPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        } else if ("display".equals(t.font)) {
+            textPaint.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
         } else {
             textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
         }
         textPaint.setColor(t.color);
         textPaint.setAlpha((int) (alpha * 255));
         textPaint.setTextSize(textSizePx);
+        // Text without a background gets a soft shadow so it reads on any footage.
+        if (t.bgColor == 0) {
+            textPaint.setShadowLayer(textSizePx * 0.12f, 0, textSizePx * 0.04f,
+                    ((int) (alpha * 0x99)) << 24);
+        } else {
+            textPaint.clearShadowLayer();
+        }
         textPaint.setTextAlign(Paint.Align.CENTER);
 
         float cx = t.posX * W;
