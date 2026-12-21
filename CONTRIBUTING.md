@@ -47,8 +47,9 @@ object in `index.html`. When you add a string, add it to every language.
 
 ## Releases (maintainers)
 
-1. Move the **Unreleased** notes in `CHANGELOG.md` under a new version heading and update `APP_VERSION` in `app/index.html` and `version` in `package.json`.
-2. Merge to `main`.
-3. Create a GitHub release with a tag like `v96.1.0`. The **Release** workflow builds `NovaCut-Pro-<tag>.zip` and attaches it to the release.
+1. Move the **Unreleased** notes in `CHANGELOG.md` under a new `## [x.y.z] - date` heading.
+2. Set the same version in `package.json` (`version`), `app/index.html` (`APP_VERSION`) and `app/sw.js` (`CACHE_VERSION`).
+3. Merge to `main`. The **Release** workflow sees the new version, runs the tests, tags `vx.y.z`, publishes the GitHub release
+   with the CHANGELOG notes, and attaches `NovaCut-Pro-vx.y.z.zip` with its SHA-256 checksum.
 
 By contributing you agree that your contributions are licensed under the [MIT License](LICENSE).

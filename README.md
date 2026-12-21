@@ -161,7 +161,7 @@ npx playwright install chromium  # first time only
 npm test                         # end-to-end tests, desktop + mobile
 ```
 
-Releases are automated: publishing a GitHub release runs the [Release workflow](.github/workflows/release.yml), which builds the app and attaches `NovaCut-Pro-<tag>.zip` with a SHA-256 checksum.
+Releases are automated: when a new `version` in `package.json` lands on `main`, the [Release workflow](.github/workflows/release.yml) runs the tests, tags the commit, publishes a GitHub release with the CHANGELOG notes and attaches `NovaCut-Pro-<tag>.zip` with a SHA-256 checksum.
 
 ## 🗺️ Roadmap
 
