@@ -1,0 +1,31 @@
+{
+  "name": "novacut",
+  "version": "96.0.0",
+  "private": true,
+  "description": "NovaCut Pro: an open-source, privacy-first video editor that runs entirely in the browser.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/office212/novacut.git"
+  },
+  "homepage": "https://office212.github.io/novacut/",
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i tools/tailwind.input.css -o app/assets/app.css --minify",
+    "build:fonts": "node tools/copy-fonts.mjs",
+    "build": "npm run build:fonts && npm run build:css",
+    "serve": "http-server . -p 8080 -c-1 --silent",
+    "test": "playwright test",
+    "package": "node tools/package-release.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@fontsource-variable/heebo": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@playwright/test": "^1.66.1",
+    "http-server": "^14.1.1",
+    "tailwindcss": "3.4.17"
+  }
+}

@@ -2,12 +2,17 @@
 <html lang="he" dir="rtl" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>NovaCut Pro v96 Ultra — Studio Video Editor</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Heebo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <meta name="description" content="NovaCut Pro: an open-source, privacy-first video editor that runs entirely in your browser." />
+  <meta name="theme-color" content="#06080D" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="NovaCut" />
+  <link rel="stylesheet" href="fonts/fonts.css" />
   <style>
     :root[data-theme="dark"] {
       --bg-main: #06080D;
@@ -75,6 +80,15 @@
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
+    }
+
+    input, textarea, [contenteditable="true"] {
+      user-select: text;
+    }
+
+    :focus-visible {
+      outline: 2px solid #818CF8;
+      outline-offset: 2px;
     }
 
     body {
@@ -211,24 +225,26 @@
       animation: pulseGlow 4s ease-in-out infinite;
     }
   </style>
+  <!-- Compiled Tailwind (npm run build:css). Loaded after the app styles, like the Tailwind CDN it replaces. -->
+  <link rel="stylesheet" href="assets/app.css" />
 </head>
 <body class="min-h-screen flex flex-col">
 
   <!-- TOP STUDIO HEADER BAR -->
   <header class="surface-card sticky top-0 z-30 px-3 sm:px-5 py-2 flex items-center justify-between gap-2">
     <div class="flex items-center gap-2.5 min-w-0">
-      <button id="btnNavBack" class="hidden chip-btn w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-lg shrink-0" title="Projects Dashboard">
+      <button id="btnNavBack" class="hidden chip-btn w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-lg shrink-0" title="Projects Dashboard" aria-label="Projects Dashboard">
         <span id="navBackArrow">→</span>
       </button>
 
-      <div class="w-9 h-9 rounded-xl brand-grad flex items-center justify-center font-black text-sm shadow-lg shrink-0">
+      <div class="w-9 h-9 rounded-xl brand-grad hidden sm:flex items-center justify-center font-black text-sm shadow-lg shrink-0" aria-hidden="true">
         ✦
       </div>
 
       <div class="min-w-0">
         <div class="flex items-center gap-1.5">
           <h1 id="topTitle" class="font-black text-sm sm:text-base truncate tracking-tight">NovaCut Pro</h1>
-          <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">v96 ULTRA</span>
+          <span class="hidden sm:inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">v96 ULTRA</span>
         </div>
         <p id="topSubtitle" class="text-[11px] truncate" style="color: var(--text-secondary);">אולפן עריכת וידאו מקצועי</p>
       </div>
@@ -236,34 +252,34 @@
 
     <!-- Center Quick Project Format & Undo/Redo (Visible in Editor) -->
     <div id="editorTopControls" class="hidden items-center gap-1.5">
-      <button id="btnRatioTop" class="chip-btn px-2.5 h-9 rounded-xl text-xs font-extrabold flex items-center gap-1.5" title="Aspect Ratio">
+      <button id="btnRatioTop" class="chip-btn px-2.5 h-9 rounded-xl text-xs font-extrabold hidden sm:flex items-center gap-1.5" title="Aspect Ratio" aria-label="Aspect Ratio">
         <span>📐</span><span id="lblRatioBadge" class="mono">9:16</span>
       </button>
-      <button id="btnUndo" class="chip-btn w-9 h-9 rounded-xl flex items-center justify-center text-base font-bold" title="Undo (Ctrl+Z)">↶</button>
-      <button id="btnRedo" class="chip-btn w-9 h-9 rounded-xl flex items-center justify-center text-base font-bold" title="Redo (Ctrl+Y)">↷</button>
+      <button id="btnUndo" class="chip-btn w-9 h-9 rounded-xl flex items-center justify-center text-base font-bold" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+      <button id="btnRedo" class="chip-btn w-9 h-9 rounded-xl flex items-center justify-center text-base font-bold" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
     </div>
 
     <!-- Top Right Action Bar -->
     <div class="flex items-center gap-1.5 shrink-0">
       <!-- Instant Theme Switcher (Dark Obsidian / Daylight Light) -->
-      <button id="btnThemeToggle" class="chip-btn px-2.5 h-9 rounded-xl text-xs font-extrabold flex items-center gap-1.5" title="Toggle Dark/Light Theme">
+      <button id="btnThemeToggle" class="chip-btn px-2.5 h-9 rounded-xl text-xs font-extrabold flex items-center gap-1.5" title="Toggle Dark/Light Theme" aria-label="Toggle Dark/Light Theme">
         <span id="themeIcon">☀️</span>
         <span id="themeLabel" class="hidden md:inline">בהיר</span>
       </button>
 
       <!-- Instant Language Switcher -->
-      <button id="btnLangOpen" class="chip-btn px-2.5 h-9 rounded-xl text-xs font-extrabold flex items-center gap-1" title="Switch Language">
+      <button id="btnLangOpen" class="chip-btn px-2.5 h-9 rounded-xl text-xs font-extrabold flex items-center gap-1" title="Switch Language" aria-label="Switch Language">
         <span>🌐</span>
-        <span id="langBadge" class="mono">HE</span>
+        <span id="langBadge" class="mono hidden sm:inline">HE</span>
       </button>
 
       <!-- Shortcuts & Self-Test Button -->
-      <button id="btnSettingsOpen" class="chip-btn w-9 h-9 rounded-xl flex items-center justify-center text-sm" title="Settings & Diagnostics">⚙️</button>
+      <button id="btnSettingsOpen" class="chip-btn w-9 h-9 rounded-xl flex items-center justify-center text-sm" title="Settings" aria-label="Settings">⚙️</button>
 
       <!-- Export Hero Button -->
-      <button id="btnExportOpen" class="hidden brand-grad px-3.5 h-9 rounded-xl text-xs sm:text-sm font-black items-center gap-1.5 shadow-lg transition transform active:scale-95">
+      <button id="btnExportOpen" aria-label="Export" class="hidden brand-grad px-3 sm:px-3.5 h-9 rounded-xl text-xs sm:text-sm font-black items-center gap-1.5 shadow-lg transition transform active:scale-95">
         <span>⬆️</span>
-        <span id="lblExportTop">ייצוא</span>
+        <span id="lblExportTop" class="hidden sm:inline">ייצוא</span>
       </button>
     </div>
   </header>
@@ -363,7 +379,7 @@
             <button id="btnSplitCompareToggle" class="chip-btn px-2 py-1 rounded-lg text-[11px] font-extrabold flex items-center gap-1" title="Live Split-Screen Before/After Color Compare">
               <span>🌓</span><span id="lblCompareBtn">לפני/אחרי</span>
             </button>
-            <button id="btnSnapshot" class="chip-btn px-2 py-1 rounded-lg text-[11px] font-extrabold" title="Save PNG Snapshot">
+            <button id="btnSnapshot" class="chip-btn px-2 py-1 rounded-lg text-[11px] font-extrabold" title="Save PNG Snapshot" aria-label="Save PNG Snapshot">
               📸
             </button>
           </div>
@@ -374,7 +390,7 @@
           <!-- Ambient Glow Behind Canvas -->
           <div class="ambient-ring absolute w-44 h-44 rounded-full bg-indigo-500/20 blur-2xl pointer-events-none"></div>
 
-          <canvas id="previewCanvas" width="360" height="640" class="relative z-10 max-h-[220px] sm:max-h-[250px] max-w-full object-contain rounded-lg shadow-2xl cursor-grab"></canvas>
+          <canvas id="previewCanvas" width="360" height="640" style="touch-action: none;" aria-label="Video preview" role="img" class="relative z-10 max-h-[220px] sm:max-h-[250px] max-w-full object-contain rounded-lg shadow-2xl cursor-grab"></canvas>
 
           <!-- Floating Center Play Overlay when Paused -->
           <button id="btnPreviewPlayOverlay" class="z-20 absolute w-12 h-12 rounded-full bg-black/65 hover:bg-indigo-600/90 text-white border border-white/30 flex items-center justify-center text-lg shadow-2xl transition transform hover:scale-110">
@@ -468,7 +484,7 @@
     <!-- MULTI-TRACK INTERACTIVE STUDIO TIMELINE -->
     <div class="surface-card rounded-2xl p-1.5 relative overflow-hidden">
       <div id="timelineScrollWrap" class="overflow-x-auto no-scrollbar rounded-xl relative" dir="ltr">
-        <canvas id="timelineCanvas" height="208" class="block"></canvas>
+        <canvas id="timelineCanvas" height="208" class="block" style="touch-action: none;" aria-label="Timeline" role="img"></canvas>
       </div>
     </div>
 
@@ -499,14 +515,14 @@
   </main>
 
   <!-- Hidden file input for real device media upload -->
-  <input id="fileInputMedia" type="file" accept="image/*,video/*" multiple class="hidden" />
+  <input id="fileInputMedia" type="file" accept="image/*" multiple class="hidden" />
 
   <!-- MODAL BACKDROP & DIALOG CONTAINER -->
   <div id="modalBackdrop" class="fixed inset-0 bg-black/75 backdrop-blur-md z-50 hidden items-center justify-center p-4">
-    <div id="modalCard" class="surface-card w-full max-w-lg rounded-3xl p-5 space-y-4 max-h-[88vh] flex flex-col">
+    <div id="modalCard" role="dialog" aria-modal="true" aria-labelledby="modalTitle" class="surface-card w-full max-w-lg rounded-3xl p-5 space-y-4 max-h-[88vh] flex flex-col">
       <div class="flex items-center justify-between border-b pb-3" style="border-color: var(--border-col);">
         <h3 id="modalTitle" class="font-black text-base sm:text-lg">Modal</h3>
-        <button id="btnModalClose" class="chip-btn w-8 h-8 rounded-xl flex items-center justify-center font-bold">✕</button>
+        <button id="btnModalClose" aria-label="Close" class="chip-btn w-8 h-8 rounded-xl flex items-center justify-center font-bold">✕</button>
       </div>
       <div id="modalBody" class="flex-1 overflow-y-auto space-y-3 pr-1"></div>
     </div>
@@ -597,13 +613,13 @@
         splitScreen: 'מסך מפוצל',
         settingsTitle: 'הגדרות, קיצורי מקלדת ובדיקה עצמית',
         appearance: 'מצב תצוגה (כהה / בהיר אמיתי)',
-        language: 'שפת הממשק (100% מתורגם)',
+        language: 'שפת הממשק',
         brandingTitle: 'ערכת המיתוג שלי',
         businessName: 'שם העסק / היוצר',
         phone: 'טלפון / וואטסאפ',
         website: 'אתר / אינסטגרם',
         saveApplyBrand: '✨ החל כותרת מיתוג על הפרויקט',
-        uploadDevice: '📂 העלה תמונות או וידאו מהמכשיר',
+        uploadDevice: '📂 העלה תמונות מהמכשיר',
         builtInScenes: 'סצנות אולפן חיות להוספה בלחיצה:',
         addMusicCalm: '🎹 Ambient Piano Pad',
         addMusicUpbeat: '⚡ Future Bass 120BPM',
@@ -690,13 +706,13 @@
         splitScreen: 'Split Screen',
         settingsTitle: 'Settings, Shortcuts & Diagnostics',
         appearance: 'Appearance & Studio Theme',
-        language: 'Interface Language (100% Translated)',
+        language: 'Interface Language',
         brandingTitle: 'Creator Brand Kit',
         businessName: 'Creator / Business Name',
         phone: 'Phone / Handle',
         website: 'Website / Social Link',
         saveApplyBrand: '✨ Stamp Brand Banner on Timeline',
-        uploadDevice: '📂 Upload Photos or Videos from Device',
+        uploadDevice: '📂 Upload Photos from Device',
         builtInScenes: '1-Click Procedural Studio Scenes:',
         addMusicCalm: '🎹 Ambient Piano Pad',
         addMusicUpbeat: '⚡ Future Bass 120BPM',
@@ -789,7 +805,7 @@
         phone: 'Teléfono',
         website: 'Sitio Web',
         saveApplyBrand: '✨ Aplicar Marca al Proyecto',
-        uploadDevice: '📂 Subir Fotos o Videos',
+        uploadDevice: '📂 Subir fotos',
         builtInScenes: 'Escenas de Estudio en 1 Clic:',
         addMusicCalm: '🎹 Ambient Piano Pad',
         addMusicUpbeat: '⚡ Future Bass 120BPM',
@@ -882,7 +898,7 @@
         phone: 'Téléphone',
         website: 'Site Web',
         saveApplyBrand: '✨ Appliquer la Marque au Projet',
-        uploadDevice: '📂 Importer Photos ou Vidéos',
+        uploadDevice: '📂 Importer des photos',
         builtInScenes: 'Scènes Studio en 1 Clic :',
         addMusicCalm: '🎹 Ambient Piano Pad',
         addMusicUpbeat: '⚡ Future Bass 120BPM',
@@ -969,13 +985,13 @@
         splitScreen: 'Geteilter Bildschirm',
         settingsTitle: 'Einstellungen & Diagnose',
         appearance: 'Studio-Design (Dunkel / Hell)',
-        language: 'App-Sprache (100% Übersetzt)',
+        language: 'App-Sprache',
         brandingTitle: 'Branding-Kit',
         businessName: 'Firmenname',
         phone: 'Telefon',
         website: 'Webseite',
         saveApplyBrand: '✨ Branding auf Projekt anwenden',
-        uploadDevice: '📂 Fotos oder Videos laden',
+        uploadDevice: '📂 Fotos laden',
         builtInScenes: '1-Klick Studio-Szenen:',
         addMusicCalm: '🎹 Ambient Piano Pad',
         addMusicUpbeat: '⚡ Future Bass 120BPM',
@@ -999,6 +1015,99 @@
         centerLayer: '🎯 Auf Bildschirm zentrieren'
       }
     };
+
+    // Strings added in the open-source release (merged into I18N below).
+    const I18N_EXTRA = {
+      he: {
+        nothingToUndo: 'אין פעולה לביטול', undone: 'בוטל ↶', nothingToRedo: 'אין פעולה לביצוע חוזר', redone: 'בוצע שוב ↷',
+        keepOneProject: 'חייב להישאר לפחות פרויקט אחד', keepOneClip: 'חייב להישאר לפחות קליפ אחד', selectClipToSplit: 'בחר קליפ לפיצול',
+        confirmDeleteProject: 'למחוק את הפרויקט "{name}"? אי אפשר לבטל את הפעולה.',
+        storageFull: 'האחסון בדפדפן מלא. השינויים האחרונים לא נשמרו.',
+        compareOn: '🌓 השוואה A/B פעילה', compareOff: '🌓 השוואה A/B כבויה',
+        exporting: 'מקליט וידאו...', exportNotSupported: 'הדפדפן הזה לא תומך בהקלטת וידאו. נסו Chrome, Edge או Firefox.',
+        exportDone: 'הוידאו יוצא ✓', imageOnly: 'אפשר להעלות רק תמונות כרגע. תמיכה בקבצי וידאו תגיע בהמשך.',
+        imageLoadFailed: 'לא הצלחנו לטעון את התמונה', imageTooLarge: 'התמונה גדולה מדי לשמירה בפרויקט. היא תוצג עד לרענון הדף.',
+        mediaMissing: 'מדיה חסרה, העלו שוב', brandSaved: 'ערכת המיתוג נשמרה ✓',
+        dockMedia: 'מדיה', dockAudio: 'אודיו', dockText: 'טקסט', dockShapes: 'צורות ומדבקות', dockBA: 'לפני/אחרי', dockBrand: 'מיתוג', dockTest: 'בדיקת דפדפן',
+        projectsBtn: 'פרויקטים', closeBtn: 'סגור', undoBtn: 'בטל', redoBtn: 'בצע שוב', settingsBtn: 'הגדרות', snapshotBtn: 'צילום פריים'
+      },
+      en: {
+        nothingToUndo: 'Nothing to undo', undone: 'Undone ↶', nothingToRedo: 'Nothing to redo', redone: 'Redone ↷',
+        keepOneProject: 'Keep at least one project', keepOneClip: 'Keep at least one clip', selectClipToSplit: 'Select a clip to split',
+        confirmDeleteProject: 'Delete the project "{name}"? This cannot be undone.',
+        storageFull: 'Browser storage is full. Your latest changes were not saved.',
+        compareOn: '🌓 A/B Compare ON', compareOff: '🌓 A/B Compare OFF',
+        exporting: 'Recording video...', exportNotSupported: 'This browser cannot record video. Try Chrome, Edge or Firefox.',
+        exportDone: 'Video exported ✓', imageOnly: 'Only images can be uploaded for now. Video file support is coming.',
+        imageLoadFailed: 'Could not load that image', imageTooLarge: 'This image is too large to save in the project. It will show until you reload.',
+        mediaMissing: 'Media missing, upload again', brandSaved: 'Brand kit saved ✓',
+        dockMedia: 'Media', dockAudio: 'Audio', dockText: 'Text', dockShapes: 'Shapes & Stickers', dockBA: 'Before/After', dockBrand: 'Brand', dockTest: 'Browser Check',
+        projectsBtn: 'Projects', closeBtn: 'Close', undoBtn: 'Undo', redoBtn: 'Redo', settingsBtn: 'Settings', snapshotBtn: 'Snapshot frame'
+      },
+      es: {
+        nothingToUndo: 'Nada que deshacer', undone: 'Deshecho ↶', nothingToRedo: 'Nada que rehacer', redone: 'Rehecho ↷',
+        keepOneProject: 'Debe quedar al menos un proyecto', keepOneClip: 'Debe quedar al menos un clip', selectClipToSplit: 'Selecciona un clip para dividir',
+        confirmDeleteProject: '¿Eliminar el proyecto "{name}"? No se puede deshacer.',
+        storageFull: 'El almacenamiento del navegador está lleno. Los últimos cambios no se guardaron.',
+        compareOn: '🌓 Comparación A/B activada', compareOff: '🌓 Comparación A/B desactivada',
+        exporting: 'Grabando video...', exportNotSupported: 'Este navegador no puede grabar video. Prueba Chrome, Edge o Firefox.',
+        exportDone: 'Video exportado ✓', imageOnly: 'Por ahora solo se pueden subir imágenes. Pronto habrá soporte para video.',
+        imageLoadFailed: 'No se pudo cargar la imagen', imageTooLarge: 'La imagen es demasiado grande para guardarla en el proyecto. Se verá hasta que recargues.',
+        mediaMissing: 'Falta el archivo, súbelo de nuevo', brandSaved: 'Kit de marca guardado ✓',
+        dockMedia: 'Medios', dockAudio: 'Audio', dockText: 'Texto', dockShapes: 'Formas y stickers', dockBA: 'Antes/Después', dockBrand: 'Marca', dockTest: 'Revisión del navegador',
+        projectsBtn: 'Proyectos', closeBtn: 'Cerrar', undoBtn: 'Deshacer', redoBtn: 'Rehacer', settingsBtn: 'Ajustes', snapshotBtn: 'Capturar fotograma'
+      },
+      fr: {
+        nothingToUndo: 'Rien à annuler', undone: 'Annulé ↶', nothingToRedo: 'Rien à rétablir', redone: 'Rétabli ↷',
+        keepOneProject: 'Il faut garder au moins un projet', keepOneClip: 'Il faut garder au moins un clip', selectClipToSplit: 'Sélectionnez un clip à couper',
+        confirmDeleteProject: 'Supprimer le projet « {name} » ? Cette action est irréversible.',
+        storageFull: 'Le stockage du navigateur est plein. Vos dernières modifications n\'ont pas été enregistrées.',
+        compareOn: '🌓 Comparaison A/B activée', compareOff: '🌓 Comparaison A/B désactivée',
+        exporting: 'Enregistrement de la vidéo...', exportNotSupported: 'Ce navigateur ne peut pas enregistrer de vidéo. Essayez Chrome, Edge ou Firefox.',
+        exportDone: 'Vidéo exportée ✓', imageOnly: 'Seules les images peuvent être importées pour l\'instant. Les vidéos arrivent bientôt.',
+        imageLoadFailed: 'Impossible de charger l\'image', imageTooLarge: 'Image trop lourde pour être enregistrée dans le projet. Elle restera visible jusqu\'au rechargement.',
+        mediaMissing: 'Média manquant, importez-le à nouveau', brandSaved: 'Kit de marque enregistré ✓',
+        dockMedia: 'Médias', dockAudio: 'Audio', dockText: 'Texte', dockShapes: 'Formes et stickers', dockBA: 'Avant/Après', dockBrand: 'Marque', dockTest: 'Vérif. navigateur',
+        projectsBtn: 'Projets', closeBtn: 'Fermer', undoBtn: 'Annuler', redoBtn: 'Rétablir', settingsBtn: 'Réglages', snapshotBtn: 'Capturer l\'image'
+      },
+      de: {
+        nothingToUndo: 'Nichts rückgängig zu machen', undone: 'Rückgängig ↶', nothingToRedo: 'Nichts zu wiederholen', redone: 'Wiederholt ↷',
+        keepOneProject: 'Mindestens ein Projekt muss bleiben', keepOneClip: 'Mindestens ein Clip muss bleiben', selectClipToSplit: 'Wähle einen Clip zum Teilen',
+        confirmDeleteProject: 'Projekt „{name}" löschen? Das kann nicht rückgängig gemacht werden.',
+        storageFull: 'Der Browserspeicher ist voll. Deine letzten Änderungen wurden nicht gespeichert.',
+        compareOn: '🌓 A/B-Vergleich an', compareOff: '🌓 A/B-Vergleich aus',
+        exporting: 'Video wird aufgenommen...', exportNotSupported: 'Dieser Browser kann kein Video aufnehmen. Versuche Chrome, Edge oder Firefox.',
+        exportDone: 'Video exportiert ✓', imageOnly: 'Derzeit können nur Bilder hochgeladen werden. Videodateien folgen.',
+        imageLoadFailed: 'Bild konnte nicht geladen werden', imageTooLarge: 'Das Bild ist zu groß, um im Projekt gespeichert zu werden. Es bleibt bis zum Neuladen sichtbar.',
+        mediaMissing: 'Medium fehlt, erneut hochladen', brandSaved: 'Markenkit gespeichert ✓',
+        dockMedia: 'Medien', dockAudio: 'Audio', dockText: 'Text', dockShapes: 'Formen & Sticker', dockBA: 'Vorher/Nachher', dockBrand: 'Marke', dockTest: 'Browser-Check',
+        projectsBtn: 'Projekte', closeBtn: 'Schließen', undoBtn: 'Rückgängig', redoBtn: 'Wiederholen', settingsBtn: 'Einstellungen', snapshotBtn: 'Bild aufnehmen'
+      }
+    };
+    Object.keys(I18N_EXTRA).forEach(code => Object.assign(I18N[code], I18N_EXTRA[code]));
+
+    const APP_VERSION = '96.0.0';
+
+    // Escapes user text before it goes into an HTML template.
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    // Turns a project name into a download file name that every browser accepts (ASCII only).
+    function safeFileName(name) {
+      const ascii = String(name || '').normalize('NFKD').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/_+/g, '_').replace(/^[_.]+|[_.]+$/g, '').slice(0, 60);
+      return ascii ? 'NovaCut_' + ascii : 'NovaCut';
+    }
+
+    function downloadBlob(blob, fileName) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
 
     /********************************************************************
      * 2. APPLICATION STATE & DEFAULT STUDIO PROJECTS
@@ -1160,9 +1269,20 @@
         const savedProjs = localStorage.getItem('novacut_projects_v96');
         if (savedProjs) {
           const parsed = JSON.parse(savedProjs);
-          if (Array.isArray(parsed) && parsed.length > 0) state.projects = parsed;
+          if (Array.isArray(parsed)) {
+            const valid = parsed
+              .filter(p => p && typeof p === 'object' && typeof p.id === 'string')
+              .map(p => Object.assign({ name: 'Project', clips: [], textLayers: [], shapes: [], audioTracks: [], markers: [], outW: 1080, outH: 1920, fps: 30 }, p));
+            if (valid.length > 0) state.projects = valid;
+          }
         }
-      } catch (e) {}
+        const savedBrand = JSON.parse(localStorage.getItem('novacut_brand') || 'null');
+        if (savedBrand && typeof savedBrand === 'object') {
+          ['name', 'phone', 'website'].forEach(k => { if (typeof savedBrand[k] === 'string') state.brand[k] = savedBrand[k]; });
+        }
+      } catch (e) {
+        console.warn('NovaCut: could not read saved data', e);
+      }
       if (!state.projects || state.projects.length === 0) {
         state.projects = createDefaultProjects();
       }
@@ -1172,7 +1292,12 @@
     function saveProjects() {
       try {
         localStorage.setItem('novacut_projects_v96', JSON.stringify(state.projects));
-      } catch (e) {}
+        return true;
+      } catch (e) {
+        console.warn('NovaCut: could not save projects', e);
+        showToast(t('storageFull'));
+        return false;
+      }
     }
 
     function t(key) {
@@ -1224,32 +1349,46 @@
 
     function undo() {
       if (state.undoStack.length === 0) {
-        showToast(state.lang === 'he' ? 'אין פעולה לביטול' : 'Nothing to undo');
+        showToast(t('nothingToUndo'));
         return;
       }
       const p = activeProject();
-      state.redoStack.push(JSON.stringify(p));
       const prev = JSON.parse(state.undoStack.pop());
+      if (!p || prev.id !== p.id) {
+        state.undoStack = [];
+        state.redoStack = [];
+        showToast(t('nothingToUndo'));
+        return;
+      }
+      state.redoStack.push(JSON.stringify(p));
       const idx = state.projects.findIndex(x => x.id === p.id);
       if (idx >= 0) state.projects[idx] = prev;
       saveProjects();
       refreshEditorUI();
-      showToast(state.lang === 'he' ? 'בוטל ↶' : 'Undone ↶');
+      renderShelf();
+      showToast(t('undone'));
     }
 
     function redo() {
       if (state.redoStack.length === 0) {
-        showToast(state.lang === 'he' ? 'אין פעולה לביצוע חוזר' : 'Nothing to redo');
+        showToast(t('nothingToRedo'));
         return;
       }
       const p = activeProject();
-      state.undoStack.push(JSON.stringify(p));
       const next = JSON.parse(state.redoStack.pop());
+      if (!p || next.id !== p.id) {
+        state.undoStack = [];
+        state.redoStack = [];
+        showToast(t('nothingToRedo'));
+        return;
+      }
+      state.undoStack.push(JSON.stringify(p));
       const idx = state.projects.findIndex(x => x.id === p.id);
       if (idx >= 0) state.projects[idx] = next;
       saveProjects();
       refreshEditorUI();
-      showToast(state.lang === 'he' ? 'בוצע שוב ↷' : 'Redone ↷');
+      renderShelf();
+      showToast(t('redone'));
     }
 
     /********************************************************************
@@ -1257,6 +1396,7 @@
      ********************************************************************/
     let audioCtx = null;
     let lastBeepBeat = -1;
+    let exportAudioDest = null; // set while exporting so the soundtrack is recorded too
 
     function ensureAudioCtx() {
       if (!audioCtx) {
@@ -1280,6 +1420,7 @@
         gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + durSec);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
+        if (exportAudioDest) gain.connect(exportAudioDest);
         osc.start();
         osc.stop(audioCtx.currentTime + durSec);
       } catch (e) {}
@@ -1368,6 +1509,12 @@
       document.getElementById('lblShelfFilters').textContent = t('shelfFilters');
       document.getElementById('lblShelfBrand').textContent = t('shelfBrand');
 
+      [['lblDockMedia', 'dockMedia'], ['lblDockAudio', 'dockAudio'], ['lblDockText', 'dockText'], ['lblDockShapes', 'dockShapes'],
+       ['lblDockBA', 'dockBA'], ['lblDockBrand', 'dockBrand'], ['lblDockTest', 'dockTest']].forEach(([id, key]) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = t(key);
+      });
+
       document.getElementById('lblQuickSplit').textContent = t('split');
       document.getElementById('lblQuickDup').textContent = t('duplicate');
       document.getElementById('lblQuickDel').textContent = t('delete');
@@ -1424,7 +1571,7 @@
               <span class="text-[10px] font-black mono mt-0.5">${ratio}</span>
             </div>
             <div class="min-w-0 flex-1">
-              <h4 class="font-black text-sm sm:text-base truncate">${p.name}</h4>
+              <h4 class="font-black text-sm sm:text-base truncate">${esc(p.name)}</h4>
               <p class="text-xs mt-1 mono" style="color: var(--text-secondary);">
                 ${(p.clips || []).length} ${t('clipsWord')} • ${dur} • ${p.fps || 30}fps
               </p>
@@ -1458,9 +1605,10 @@
         card.querySelector(`[data-del="${p.id}"]`).addEventListener('click', (e) => {
           e.stopPropagation();
           if (state.projects.length <= 1) {
-            showToast(state.lang === 'he' ? 'חייב להישאר לפחות פרויקט אחד' : 'Keep at least one project');
+            showToast(t('keepOneProject'));
             return;
           }
+          if (!confirm(t('confirmDeleteProject').replace('{name}', p.name))) return;
           state.projects = state.projects.filter(x => x.id !== p.id);
           saveProjects();
           renderHomeProjects();
@@ -1471,6 +1619,10 @@
     }
 
     function openProjectInEditor(projectId) {
+      if (state.activeProjectId !== projectId) {
+        state.undoStack = [];
+        state.redoStack = [];
+      }
       state.activeProjectId = projectId;
       state.view = 'editor';
       state.playing = false;
@@ -1783,17 +1935,18 @@
         wrap.className = 'space-y-2';
         wrap.innerHTML = `
           <label class="text-[11px] font-extrabold block">${t('businessName')}</label>
-          <input id="brandNameIn" type="text" value="${state.brand.name}" class="surface-input w-full px-3 py-2 rounded-xl text-xs font-bold outline-none" />
+          <input id="brandNameIn" type="text" value="${esc(state.brand.name)}" class="surface-input w-full px-3 py-2 rounded-xl text-xs font-bold outline-none" />
           <label class="text-[11px] font-extrabold block">${t('phone')}</label>
-          <input id="brandPhoneIn" type="text" value="${state.brand.phone}" class="surface-input w-full px-3 py-2 rounded-xl text-xs font-bold outline-none" />
+          <input id="brandPhoneIn" type="text" value="${esc(state.brand.phone)}" class="surface-input w-full px-3 py-2 rounded-xl text-xs font-bold outline-none" />
           <label class="text-[11px] font-extrabold block">${t('website')}</label>
-          <input id="brandWebIn" type="text" value="${state.brand.website}" class="surface-input w-full px-3 py-2 rounded-xl text-xs font-bold outline-none" />
+          <input id="brandWebIn" type="text" value="${esc(state.brand.website)}" class="surface-input w-full px-3 py-2 rounded-xl text-xs font-bold outline-none" />
           <button id="btnApplyBrandKit" class="brand-grad w-full py-2.5 rounded-xl text-xs font-black shadow-md mt-1">${t('saveApplyBrand')}</button>
         `;
         wrap.querySelector('#btnApplyBrandKit').addEventListener('click', () => {
           state.brand.name = wrap.querySelector('#brandNameIn').value.trim() || 'NovaCut Studio';
           state.brand.phone = wrap.querySelector('#brandPhoneIn').value.trim();
           state.brand.website = wrap.querySelector('#brandWebIn').value.trim();
+          try { localStorage.setItem('novacut_brand', JSON.stringify(state.brand)); } catch (e) {}
           pushUndo();
           const tl = {
             id: uid(), text: `${state.brand.name} • ${state.brand.phone}`,
@@ -1815,6 +1968,34 @@
      * 7. REAL-TIME CANVAS VIDEO PREVIEW + TRANSFORM GIZMO + SAFE GRID
      ********************************************************************/
     const uploadedImages = {};
+
+    // Returns the decoded image for an uploaded clip, restoring it from the saved data URL after a reload.
+    function clipImage(c) {
+      if (!c.imgKey) return null;
+      if (!uploadedImages[c.imgKey] && c.imgData) {
+        const img = new Image();
+        img.onload = () => renderPreviewFrame();
+        img.src = c.imgData;
+        uploadedImages[c.imgKey] = img;
+      }
+      const img = uploadedImages[c.imgKey];
+      return img && img.complete && img.naturalWidth ? img : null;
+    }
+
+    function drawMissingMedia(ctx, W, H) {
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(148,163,184,0.35)';
+      ctx.setLineDash([10, 8]);
+      ctx.lineWidth = 3;
+      ctx.strokeRect(W * 0.1, H * 0.1, W * 0.8, H * 0.8);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = `800 ${Math.round(W * 0.05)}px Heebo, Inter, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🖼️ ' + t('mediaMissing'), W / 2, H / 2);
+    }
 
     function drawProceduralScene(ctx, preset, localMs, W, H) {
       const tSec = localMs / 1000;
@@ -1923,14 +2104,15 @@
       if (c.type === 'color') {
         ctx.fillStyle = c.src || '#6366F1';
         ctx.fillRect(0, 0, W, H);
-      } else if (c.type === 'image' && c.imgKey && uploadedImages[c.imgKey]) {
-        const img = uploadedImages[c.imgKey];
+      } else if (c.type === 'image' && clipImage(c)) {
+        const img = clipImage(c);
         const scale = Math.max(W / img.width, H / img.height);
         const dw = img.width * scale;
         const dh = img.height * scale;
         ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
       } else {
-        drawProceduralScene(ctx, c.scenePreset || 'neonCity', effMs, W, H);
+        if (c.type === 'image') drawMissingMedia(ctx, W, H);
+        else drawProceduralScene(ctx, c.scenePreset || 'neonCity', effMs, W, H);
       }
       ctx.restore();
 
@@ -1969,26 +2151,34 @@
       ctx.restore();
     }
 
-    function renderPreviewFrame() {
-      const canvas = document.getElementById('previewCanvas');
+    // Draws one frame. With no options it draws the editor preview (with guides and selection).
+    // opts.canvas + opts.scale render the same frame at a higher resolution; opts.clean hides editor overlays.
+    function renderPreviewFrame(opts) {
+      opts = opts || {};
+      const canvas = opts.canvas || document.getElementById('previewCanvas');
       if (!canvas) return;
+      const clean = !!opts.clean;
+      const k = opts.scale || 1;
       const p = activeProject();
       if (!p) return;
 
       const targetW = p.outW === 1920 ? 640 : p.outW === 1080 && p.outH === 1080 ? 480 : p.outH === 1350 ? 432 : 360;
       const targetH = p.outW === 1920 ? 360 : p.outW === 1080 && p.outH === 1080 ? 480 : p.outH === 1350 ? 540 : 640;
-      if (canvas.width !== targetW || canvas.height !== targetH) {
-        canvas.width = targetW;
-        canvas.height = targetH;
+      const pxW = Math.round(targetW * k);
+      const pxH = Math.round(targetH * k);
+      if (canvas.width !== pxW || canvas.height !== pxH) {
+        canvas.width = pxW;
+        canvas.height = pxH;
       }
 
       const ctx = canvas.getContext('2d');
-      const W = canvas.width;
-      const H = canvas.height;
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+      const W = targetW;
+      const H = targetH;
       ctx.fillStyle = '#05070B';
       ctx.fillRect(0, 0, W, H);
 
-      const timeMs = state.timeMs;
+      const timeMs = opts.timeMs !== undefined ? opts.timeMs : state.timeMs;
 
       // 1. Main Video Track + Transitions
       if (!state.trackMuted.video) {
@@ -2026,7 +2216,7 @@
           }
 
           // Live A/B Split-Screen Before/After Color Grading Curtain
-          if (state.splitCompareMode) {
+          if (state.splitCompareMode && !clean) {
             const splitX = W * state.splitCompareRatio;
             ctx.save();
             ctx.beginPath();
@@ -2127,7 +2317,7 @@
             ctx.closePath();
             ctx.fill();
           }
-          if (state.selectedType === 'shape' && state.selectedId === s.id) {
+          if (!clean && state.selectedType === 'shape' && state.selectedId === s.id) {
             drawTransformGizmo(ctx, -sz / 2 - 8, -sz / 2 - 8, sz + 16, sz + 16);
           }
           ctx.restore();
@@ -2176,7 +2366,7 @@
           ctx.fillStyle = tl.color || '#FFFFFF';
           ctx.fillText(shownText, 0, 0);
 
-          if (state.selectedType === 'text' && state.selectedId === tl.id) {
+          if (!clean && state.selectedType === 'text' && state.selectedId === tl.id) {
             drawTransformGizmo(ctx, -tw / 2 - 18, -th / 2 - 8, tw + 36, th + 16);
           }
           ctx.restore();
@@ -2184,7 +2374,7 @@
       }
 
       // 5. Smart Magnetic Center Alignment Guides (Cyan/Coral Crosshairs)
-      if (state.snapGuideX || state.snapGuideY) {
+      if (!clean && (state.snapGuideX || state.snapGuideY)) {
         ctx.save();
         ctx.strokeStyle = '#06B6D4';
         ctx.lineWidth = 1.5;
@@ -2205,7 +2395,7 @@
       }
 
       // 6. Rule-of-Thirds & Social Safe Zone Grid Overlay
-      if (state.showSafeGrid) {
+      if (!clean && state.showSafeGrid) {
         ctx.save();
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
         ctx.lineWidth = 1;
@@ -2272,7 +2462,8 @@
 
       const total = projectDurationMs(p);
       const minW = wrap.clientWidth || 680;
-      const neededW = Math.max(minW, Math.round(HEADER_W + (total / 1000) * state.pxPerSec + 180));
+      // Browsers cap canvas width at about 32k pixels.
+      const neededW = Math.min(32000, Math.max(minW, Math.round(HEADER_W + (total / 1000) * state.pxPerSec + 180)));
       if (canvas.width !== neededW) canvas.width = neededW;
 
       const ctx = canvas.getContext('2d');
@@ -2709,11 +2900,15 @@
       `;
       const input = wrap.querySelector('input');
       const valSpan = wrap.querySelector('[data-val]');
+      let undoArmed = true; // one undo step per slider gesture
       input.addEventListener('input', () => {
+        if (undoArmed) { pushUndo(); undoArmed = false; }
         valSpan.textContent = `${input.value}${unit}`;
         onChange(parseFloat(input.value));
       });
+      input.addEventListener('change', () => { undoArmed = true; });
       input.addEventListener('dblclick', () => {
+        pushUndo();
         input.value = defaultVal;
         valSpan.textContent = `${defaultVal}${unit}`;
         onChange(parseFloat(defaultVal));
@@ -2970,6 +3165,7 @@
         sw.className = `w-6 h-6 rounded-full border-2 ${tl.color === col ? 'border-orange-500 scale-110' : 'border-slate-500'}`;
         sw.style.backgroundColor = col;
         sw.addEventListener('click', () => {
+          pushUndo();
           tl.color = col;
           saveProjects();
           refreshEditorUI();
@@ -2982,6 +3178,7 @@
       centerBtn.className = 'chip-btn px-2.5 py-1 rounded-lg text-[11px] font-bold';
       centerBtn.textContent = t('centerLayer');
       centerBtn.addEventListener('click', () => {
+        pushUndo();
         tl.posX = 0.5;
         tl.posY = 0.5;
         saveProjects();
@@ -2998,6 +3195,7 @@
         b.className = `chip-btn py-1.5 rounded-lg text-[11px] font-bold ${(tl.animIn || 'none') === an ? 'active' : ''}`;
         b.textContent = an;
         b.addEventListener('click', () => {
+          pushUndo();
           tl.animIn = an;
           saveProjects();
           refreshEditorUI();
@@ -3016,6 +3214,7 @@
         b.className = `chip-btn py-1.5 rounded-xl text-xs font-bold ${s.shape === tp ? 'active' : ''}`;
         b.textContent = tp.toUpperCase();
         b.addEventListener('click', () => {
+          pushUndo();
           s.shape = tp;
           saveProjects();
           refreshEditorUI();
@@ -3044,6 +3243,7 @@
         sw.className = `w-6 h-6 rounded-full border-2 ${s.color === col ? 'border-orange-500 scale-110' : 'border-slate-500'}`;
         sw.style.backgroundColor = col;
         sw.addEventListener('click', () => {
+          pushUndo();
           s.color = col;
           saveProjects();
           refreshEditorUI();
@@ -3069,6 +3269,7 @@
       muteBtn.className = `chip-btn w-full py-2 rounded-xl text-xs font-bold ${a.muted ? 'active' : ''}`;
       muteBtn.textContent = a.muted ? '🔊 Unmute' : '🔇 Mute';
       muteBtn.addEventListener('click', () => {
+        pushUndo();
         a.muted = !a.muted;
         saveProjects();
         refreshEditorUI();
@@ -3087,7 +3288,7 @@
         c = (p.clips || []).find(cl => !cl.pip && state.timeMs > cl.startMs + 200 && state.timeMs < cl.startMs + cl.durationMs - 200);
       }
       if (!c) {
-        showToast(state.lang === 'he' ? 'בחר קליפ לפיצול' : 'Select a clip to split');
+        showToast(t('selectClipToSplit'));
         return;
       }
       let local = state.timeMs - c.startMs;
@@ -3144,7 +3345,7 @@
       pushUndo();
       if (state.selectedType === 'clip') {
         if (p.clips.length <= 1) {
-          showToast(state.lang === 'he' ? 'חייב להישאר לפחות קליפ אחד' : 'Keep at least one clip');
+          showToast(t('keepOneClip'));
           return;
         }
         p.clips = p.clips.filter(x => x.id !== sel.id);
@@ -3171,14 +3372,20 @@
       const body = document.getElementById('modalBody');
       body.innerHTML = '';
       renderFn(body);
+      modalReturnFocus = document.activeElement;
       bd.classList.remove('hidden');
       bd.classList.add('flex');
+      document.getElementById('btnModalClose').focus();
     }
+
+    let modalReturnFocus = null;
 
     function closeModal() {
       const bd = document.getElementById('modalBackdrop');
       bd.classList.add('hidden');
       bd.classList.remove('flex');
+      if (modalReturnFocus && modalReturnFocus.focus) modalReturnFocus.focus();
+      modalReturnFocus = null;
     }
 
     function showToast(msg) {
@@ -3253,25 +3460,51 @@
         `;
         body.appendChild(kbdSec);
 
-        // Self-Test Status
-        const p = activeProject();
+        // Browser capability check (real checks, nothing hard-coded)
         const diagSec = document.createElement('div');
         diagSec.className = 'space-y-1.5 pt-3 border-t';
         diagSec.style.borderColor = 'var(--border-col)';
-        diagSec.innerHTML = `<div class="text-xs font-extrabold" style="color: var(--text-secondary);">✅ System Diagnostics (v96 Ultra)</div>`;
+        diagSec.innerHTML = `<div class="text-xs font-extrabold" style="color: var(--text-secondary);">🩺 Browser check</div>`;
+        let storageKb = 0;
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && key.startsWith('novacut_')) storageKb += ((localStorage.getItem(key) || '').length * 2) / 1024;
+          }
+        } catch (e) {}
+        const canRecord = typeof MediaRecorder !== 'undefined' && !!HTMLCanvasElement.prototype.captureStream;
+        const swActive = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
         [
-          ['Theme Engine (Obsidian Dark & Daylight Light)', 'PASS 100%'],
-          ['5-Language RTL/LTR Engine (HE, EN, ES, FR, DE)', 'PASS 100%'],
-          ['On-Canvas Transform Gizmo + Center Snap Guides', 'PASS 100%'],
-          ['Multi-Track Filmstrip Timeline + Track Mute', `PASS (${(p.clips || []).length} clips)`]
-        ].forEach(([k, v]) => {
+          ['Video export (MediaRecorder)', canRecord, canRecord ? 'OK' : 'Not supported'],
+          ['Audio engine (Web Audio)', !!(window.AudioContext || window.webkitAudioContext), ''],
+          ['Offline mode (service worker)', swActive, swActive ? 'OK' : 'Inactive'],
+          ['Saved data', true, `${Math.round(storageKb)} KB`]
+        ].forEach(([k, ok, v]) => {
           const r = document.createElement('div');
           r.className = 'surface-alt px-3 py-2 rounded-xl flex justify-between text-xs font-bold';
-          r.innerHTML = `<span>${k}</span><span class="text-emerald-400 mono">✓ ${v}</span>`;
+          r.innerHTML = `<span>${k}</span><span class="${ok ? 'text-emerald-400' : 'text-rose-400'} mono">${ok ? '✓' : '✕'} ${v || (ok ? 'OK' : 'Missing')}</span>`;
           diagSec.appendChild(r);
         });
         body.appendChild(diagSec);
+
+        // About
+        const aboutSec = document.createElement('div');
+        aboutSec.className = 'pt-3 border-t text-xs font-bold space-y-1';
+        aboutSec.style.borderColor = 'var(--border-col)';
+        aboutSec.innerHTML = `
+          <div>NovaCut Pro <span class="mono text-indigo-400">v${APP_VERSION}</span> · MIT License · © CC DESIGN</div>
+          <a class="text-indigo-400" href="https://github.com/office212/novacut" target="_blank" rel="noopener">github.com/office212/novacut ↗</a>
+        `;
+        body.appendChild(aboutSec);
       });
+    }
+
+    let exportInProgress = false;
+
+    // Scale factor from the logical preview size to an output whose short side is shortSide pixels.
+    function exportScale(p, shortSide) {
+      const logicalShort = p.outW === 1920 ? 360 : p.outW === 1080 && p.outH === 1080 ? 480 : p.outH === 1350 ? 432 : 360;
+      return shortSide / logicalShort;
     }
 
     function openExportModal() {
@@ -3285,7 +3518,7 @@
           </div>
           <div id="exportProgWrap" class="hidden space-y-1.5 pt-2">
             <div class="flex justify-between text-xs font-bold">
-              <span id="exportStageLbl">Rendering video frames...</span>
+              <span id="exportStageLbl">${t('exporting')}</span>
               <span id="exportPctLbl" class="mono text-indigo-400">0%</span>
             </div>
             <div class="w-full h-2.5 rounded-full overflow-hidden surface-alt">
@@ -3306,54 +3539,113 @@
 
         body.querySelector('#btnRunJsonExport').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = `${(p.name || 'NovaCut').replace(/\s+/g, '_')}.novacut.json`;
-          a.click();
+          downloadBlob(blob, `${safeFileName(p.name)}.novacut.json`);
           showToast('JSON Saved ✓');
         });
 
-        body.querySelector('#btnRunExport').addEventListener('click', () => {
+        const runBtn = body.querySelector('#btnRunExport');
+        runBtn.addEventListener('click', async () => {
+          if (exportInProgress) return;
+          const canRecord = typeof MediaRecorder !== 'undefined' && HTMLCanvasElement.prototype.captureStream;
+          if (!canRecord) {
+            showToast(t('exportNotSupported'));
+            return;
+          }
+          const quality = (body.querySelector('.q-btn.active') || {}).dataset?.q || '1080p';
+          const shortSide = quality === '4K' ? 2160 : quality === '720p' ? 720 : 1080;
           const wrap = body.querySelector('#exportProgWrap');
           const bar = body.querySelector('#exportBar');
           const pctEl = body.querySelector('#exportPctLbl');
           wrap.classList.remove('hidden');
+          body.querySelector('#exportStageLbl').textContent = t('exporting');
 
-          const canvas = document.getElementById('previewCanvas');
-          let recorder = null;
-          let chunks = [];
-          try {
-            if (canvas.captureStream && typeof MediaRecorder !== 'undefined') {
-              const stream = canvas.captureStream(30);
-              recorder = new MediaRecorder(stream);
-              recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
-              recorder.onstop = () => {
-                const blob = new Blob(chunks, { type: 'video/webm' });
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(blob);
-                a.download = `${(p.name || 'NovaCut_Video').replace(/\s+/g, '_')}.webm`;
-                a.click();
-              };
-              recorder.start();
+          state.playing = false;
+          exportInProgress = true;
+          runBtn.disabled = true;
+          runBtn.style.opacity = '0.6';
+          const finish = () => {
+            exportInProgress = false;
+            exportAudioDest = null;
+            runBtn.disabled = false;
+            runBtn.style.opacity = '';
+          };
+
+          // Frames are drawn on a work canvas and copied to the recorded canvas. Recording a canvas
+          // that the renderer draws on directly can produce an empty file in some Chromium builds.
+          const work = document.createElement('canvas');
+          const scale = exportScale(p, shortSide);
+          renderPreviewFrame({ canvas: work, clean: true, scale, timeMs: 0 });
+          const canvas = document.createElement('canvas');
+          canvas.width = work.width;
+          canvas.height = work.height;
+          const recCtx = canvas.getContext('2d');
+          recCtx.drawImage(work, 0, 0);
+
+          const stream = canvas.captureStream(30);
+          // Record the soundtrack only when the audio engine is really running; a stalled
+          // audio track would leave the recorder waiting and produce an empty file.
+          const wantsAudio = (p.audioTracks || []).some(a => !a.muted) && !state.trackMuted.audio;
+          ensureAudioCtx();
+          if (wantsAudio && audioCtx && audioCtx.createMediaStreamDestination) {
+            if (audioCtx.state !== 'running') {
+              await Promise.race([audioCtx.resume().catch(() => {}), new Promise(res => setTimeout(res, 400))]);
             }
-          } catch (e) {}
+            if (audioCtx.state === 'running') {
+              exportAudioDest = audioCtx.createMediaStreamDestination();
+              // A silent source keeps audio samples flowing between notes.
+              const keepAlive = audioCtx.createConstantSource ? audioCtx.createConstantSource() : null;
+              if (keepAlive) {
+                const silent = audioCtx.createGain();
+                silent.gain.value = 0;
+                keepAlive.connect(silent);
+                silent.connect(exportAudioDest);
+                keepAlive.start();
+                keepAlive.stop(audioCtx.currentTime + videoDurationMs(p) / 1000 + 2);
+              }
+              exportAudioDest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+            }
+          }
+          const hasAudio = stream.getAudioTracks().length > 0;
+          const mime = (hasAudio
+            ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+            : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'])
+            .find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+          const bitrate = shortSide >= 2160 ? 40e6 : shortSide >= 1080 ? 12e6 : 6e6;
+          let recorder;
+          try {
+            recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: bitrate } : undefined);
+          } catch (e) {
+            finish();
+            showToast(t('exportNotSupported'));
+            return;
+          }
+          const chunks = [];
+          recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+          recorder.onstop = () => {
+            const type = recorder.mimeType || 'video/webm';
+            const ext = type.includes('mp4') ? 'mp4' : 'webm';
+            downloadBlob(new Blob(chunks, { type }), `${safeFileName(p.name)}_${quality}.${ext}`);
+            finish();
+            showToast(t('exportDone'));
+          };
+          recorder.start(250);
 
-          const totalDur = Math.min(4000, videoDurationMs(p));
+          // Render in real time so the recording has the right duration.
+          const totalDur = videoDurationMs(p);
           const startT = performance.now();
-          state.timeMs = 0;
-
+          lastBeepBeat = -1;
           const stepRender = (now) => {
-            const elapsed = now - startT;
-            const pct = Math.min(100, Math.round((elapsed / 1800) * 100));
-            state.timeMs = (pct / 100) * totalDur;
-            renderPreviewFrame();
+            const elapsed = Math.min(totalDur, now - startT);
+            renderPreviewFrame({ canvas: work, clean: true, scale, timeMs: elapsed });
+            recCtx.drawImage(work, 0, 0);
+            triggerPlaybackAudioTick(p, elapsed);
+            const pct = Math.round((elapsed / totalDur) * 100);
             bar.style.width = `${pct}%`;
             pctEl.textContent = `${pct}%`;
-            if (pct < 100) {
+            if (elapsed < totalDur) {
               requestAnimationFrame(stepRender);
-            } else {
-              if (recorder && recorder.state !== 'inactive') recorder.stop();
-              showToast(t('export') + ' 100% ✓');
+            } else if (recorder.state !== 'inactive') {
+              recorder.stop();
             }
           };
           requestAnimationFrame(stepRender);
@@ -3364,7 +3656,7 @@
     function openRenameProjectModal(p) {
       openModal(t('rename'), (body) => {
         body.innerHTML = `
-          <input id="renInput" type="text" value="${p.name}" class="surface-input w-full px-3.5 py-2.5 rounded-xl text-sm font-bold outline-none" />
+          <input id="renInput" type="text" value="${esc(p.name)}" class="surface-input w-full px-3.5 py-2.5 rounded-xl text-sm font-bold outline-none" />
           <button id="btnRenSave" class="brand-grad w-full py-3 rounded-2xl text-xs font-extrabold mt-2">✓</button>
         `;
         body.querySelector('#btnRenSave').addEventListener('click', () => {
@@ -3437,7 +3729,7 @@
       document.getElementById('dockBtnBeforeAfter').addEventListener('click', () => {
         state.splitCompareMode = !state.splitCompareMode;
         refreshEditorUI();
-        showToast(state.splitCompareMode ? '🌓 A/B Compare ON' : '🌓 A/B Compare OFF');
+        showToast(t(state.splitCompareMode ? 'compareOn' : 'compareOff'));
       });
       document.getElementById('dockBtnSelfTest').addEventListener('click', openSettingsModal);
 
@@ -3462,15 +3754,17 @@
       document.getElementById('btnSplitCompareToggle').addEventListener('click', () => {
         state.splitCompareMode = !state.splitCompareMode;
         refreshEditorUI();
-        showToast(state.splitCompareMode ? '🌓 A/B Compare ON' : '🌓 A/B Compare OFF');
+        showToast(t(state.splitCompareMode ? 'compareOn' : 'compareOff'));
       });
       document.getElementById('btnSnapshot').addEventListener('click', () => {
-        const canvas = document.getElementById('previewCanvas');
-        const a = document.createElement('a');
-        a.href = canvas.toDataURL('image/png');
-        a.download = `NovaCut_Frame_${Math.round(state.timeMs)}ms.png`;
-        a.click();
-        showToast('📸 Frame Saved (.png)');
+        const p = activeProject();
+        const canvas = document.createElement('canvas');
+        renderPreviewFrame({ canvas, clean: true, scale: exportScale(p, 1080) });
+        canvas.toBlob((blob) => {
+          if (!blob) return;
+          downloadBlob(blob, `${safeFileName(p.name)}_${Math.round(state.timeMs)}ms.png`);
+          showToast('📸 Frame Saved (.png)');
+        }, 'image/png');
       });
 
       document.getElementById('btnHeroNewProject').addEventListener('click', () => createNewProjectWithRatio(1080, 1920));
@@ -3490,6 +3784,7 @@
       document.getElementById('btnRatioTop').addEventListener('click', () => {
         const p = activeProject();
         if (!p) return;
+        pushUndo();
         const dims = [[1080, 1920], [1920, 1080], [1080, 1080], [1080, 1350]];
         const idx = dims.findIndex(d => d[0] === p.outW && d[1] === p.outH);
         const next = dims[(idx + 1) % dims.length];
@@ -3538,6 +3833,7 @@
       document.getElementById('btnAddMarker').addEventListener('click', () => {
         const p = activeProject();
         if (!p) return;
+        pushUndo();
         p.markers = p.markers || [];
         p.markers.push(Math.round(state.timeMs));
         saveProjects();
@@ -3567,23 +3863,51 @@
 
       document.getElementById('fileInputMedia').addEventListener('change', (e) => {
         const files = Array.from(e.target.files || []);
+        e.target.value = '';
         if (!files.length) return;
+        const images = files.filter(f => f.type.startsWith('image/'));
+        if (images.length < files.length) showToast(t('imageOnly'));
+        if (!images.length) return;
         const p = activeProject();
-        files.forEach(file => {
+        pushUndo();
+        images.forEach(file => {
           const url = URL.createObjectURL(file);
           const img = new Image();
           const key = uid();
-          img.onload = () => {
-            uploadedImages[key] = img;
-            renderPreviewFrame();
-          };
-          img.src = url;
-          p.clips.push({
+          const clip = {
             id: uid(), type: 'image', imgKey: key, name: file.name,
             startMs: 0, durationMs: 3500, speed: 1, volume: 1, scale: 1,
             brightness: 0, contrast: 1, saturation: 1, warmth: 0, opacity: 1,
             filter: 'none', transitionIn: 'fade', transitionMs: 600
-          });
+          };
+          img.onload = () => {
+            // Keep a downscaled JPEG copy in the project so the clip survives a reload.
+            const maxSide = 1280;
+            const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+            const cv = document.createElement('canvas');
+            cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+            cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+            cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+            clip.imgData = cv.toDataURL('image/jpeg', 0.85);
+            URL.revokeObjectURL(url);
+            uploadedImages[key] = img;
+            if (!saveProjects()) {
+              delete clip.imgData;
+              saveProjects();
+              showToast(t('imageTooLarge'));
+            }
+            renderPreviewFrame();
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            p.clips = p.clips.filter(c => c.id !== clip.id);
+            relayoutMainClips(p);
+            saveProjects();
+            refreshEditorUI();
+            showToast(t('imageLoadFailed') + ': ' + file.name);
+          };
+          img.src = url;
+          p.clips.push(clip);
         });
         relayoutMainClips(p);
         saveProjects();
@@ -3611,7 +3935,7 @@
             if (Math.abs(vx - tl.posX) < 0.24 && Math.abs(vy - tl.posY) < 0.14) {
               state.selectedType = 'text';
               state.selectedId = tl.id;
-              previewDrag = { mode: 'layer', target: tl };
+              previewDrag = { mode: 'layer', target: tl, undoPushed: false };
               refreshEditorUI();
               return;
             }
@@ -3623,7 +3947,7 @@
             if (Math.abs(vx - s.posX) < 0.2 && Math.abs(vy - s.posY) < 0.2) {
               state.selectedType = 'shape';
               state.selectedId = s.id;
-              previewDrag = { mode: 'layer', target: s };
+              previewDrag = { mode: 'layer', target: s, undoPushed: false };
               refreshEditorUI();
               return;
             }
@@ -3650,6 +3974,10 @@
         if (state.snapGuideX) vx = 0.5;
         if (state.snapGuideY) vy = 0.5;
 
+        if (!previewDrag.undoPushed) {
+          pushUndo();
+          previewDrag.undoPushed = true;
+        }
         previewDrag.target.posX = vx;
         previewDrag.target.posY = vy;
         renderPreviewFrame();
@@ -3690,10 +4018,10 @@
         }
 
         if (hit) {
-          pushUndo();
           state.selectedType = hit.type;
           state.selectedId = hit.item.id;
           tlDrag = {
+            undoPushed: false,
             mode: hit.mode,
             targetType: hit.type,
             target: hit.item,
@@ -3747,6 +4075,12 @@
 
         const deltaMs = Math.round(((x - tlDrag.startX) / state.pxPerSec) * 1000);
         const item = tlDrag.target;
+        if (!tlDrag.undoPushed) {
+          if (Math.abs(x - tlDrag.startX) < 3) return;
+          // Nothing has moved yet: save an undo step now, so a plain click doesn't add one.
+          pushUndo();
+          tlDrag.undoPushed = true;
+        }
         if (tlDrag.mode === 'trim-r') {
           const rawEnd = tlDrag.origStart + Math.max(500, tlDrag.origDur + deltaMs);
           const snappedEnd = snapMs(rawEnd, item.id);
@@ -3780,28 +4114,35 @@
 
       // Global Pro Keyboard Shortcuts
       window.addEventListener('keydown', (e) => {
+        const backdrop = document.getElementById('modalBackdrop');
+        if (backdrop && !backdrop.classList.contains('hidden')) {
+          if (e.key === 'Escape') closeModal();
+          return;
+        }
         if (state.view !== 'editor') return;
         const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
-        if (tag === 'input' || tag === 'textarea') return;
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+        if (e.altKey) return;
+        const plainKey = !e.ctrlKey && !e.metaKey;
 
-        if (e.code === 'Space') {
+        if (e.code === 'Space' && plainKey) {
           e.preventDefault();
           togglePlay();
-        } else if (e.key === 's' || e.key === 'S') {
+        } else if (plainKey && (e.key === 's' || e.key === 'S')) {
           e.preventDefault();
           splitSelectedClip();
-        } else if (e.key === 'd' || e.key === 'D') {
+        } else if (plainKey && (e.key === 'd' || e.key === 'D')) {
           e.preventDefault();
           duplicateSelectedItem();
-        } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        } else if (plainKey && (e.key === 'Delete' || e.key === 'Backspace')) {
           e.preventDefault();
           deleteSelectedItem();
-        } else if (e.key === 'm' || e.key === 'M') {
+        } else if (plainKey && (e.key === 'm' || e.key === 'M')) {
           e.preventDefault();
           document.getElementById('btnAddMarker').click();
         } else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
           e.preventDefault();
-          undo();
+          if (e.shiftKey) redo(); else undo();
         } else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) {
           e.preventDefault();
           redo();
@@ -3835,11 +4176,29 @@
               state.playing = false;
             }
           }
-          refreshEditorUI();
+          if (state.playing) {
+            // Light per-frame update: rebuilding the inspector every frame would steal focus from its inputs.
+            updateVuMeter(p, state.timeMs, true);
+            renderPreviewFrame();
+            renderTimeline();
+            document.getElementById('tcCurrent').textContent = fmtTimeShort(state.timeMs);
+          } else {
+            refreshEditorUI();
+          }
         }
         requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
+
+      // Redraw once the self-hosted fonts are ready so canvas text uses them.
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(() => { if (state.view === 'editor') refreshEditorUI(); });
+      }
+
+      // Offline support and "Install app" (needs http(s); skipped when opened from disk).
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.register('sw.js').catch(err => console.warn('NovaCut: service worker not registered', err));
+      }
     });
   </script>
 </body>
