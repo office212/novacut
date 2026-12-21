@@ -162,10 +162,20 @@ public class EditorActivity extends Activity {
         // Stop playback so it doesn't keep running in background.
         if (preview != null) preview.pause();
         syncPlayOverlay();
+        // Don't keep the microphone open in the background: finish the take.
+        if (voiceRecorder != null && voiceRecorder.isRecording()) {
+            stopVoiceRecord();
+        }
         // Auto-save on leaving.
         if (project != null) {
             store.save(project);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        thumbExecutor.shutdownNow();
+        super.onDestroy();
     }
 
     // ---------------- UI ----------------
@@ -1003,13 +1013,16 @@ public class EditorActivity extends Activity {
         timeline.setThumbProvider(c -> {
             android.graphics.Bitmap b = thumbCache.get(c.id);
             if (b != null && !b.isRecycled()) return b;
-            new Thread(() -> {
+            // Thumbnails depend on the source; a clip whose src changed gets a new attempt.
+            String key = c.id + "|" + c.src;
+            if (!thumbRequested.add(key) || thumbExecutor.isShutdown()) return null;
+            thumbExecutor.execute(() -> {
                 android.graphics.Bitmap t = makeThumb(c);
                 if (t != null) {
                     thumbCache.put(c.id, t);
                     timeline.post(() -> timeline.invalidate());
                 }
-            }).start();
+            });
             return null;
         });
         // ---- Info line ----
@@ -1480,7 +1493,7 @@ public class EditorActivity extends Activity {
         };
         // Color presets
         final int[] colors = {0xFFFFFFFF,
-                0xFFFFD60A, 0xFF6366F1, 0xFFEF4444,
+                0xFFFFD60A, 0xFFF97316, 0xFFEF4444,
                 0xFF22C55E, 0xFF3B82F6, 0xFF000000};
         final String[] cnames = {"White",
                 "Yellow", "Orange", "Red", "Green",
@@ -4541,7 +4554,13 @@ public class EditorActivity extends Activity {
     }
 
     private final java.util.Map<String, android.graphics.Bitmap>
-            thumbCache = new java.util.HashMap<>();
+            thumbCache = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Clips whose timeline thumbnail is being made or could not be made (so we try once). */
+    private final java.util.Set<String> thumbRequested =
+            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+    /** One background worker for thumbnails instead of a new thread per redraw. */
+    private final java.util.concurrent.ExecutorService thumbExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
 
     /** Async thumbnail into an ImageView (tagged by clip id). */
     private void loadThumb(android.widget.ImageView iv, Clip c) {
@@ -5928,30 +5947,57 @@ public class EditorActivity extends Activity {
     /** Imports every selected URI in order, in one pass. */
     private void importMediaList(List<Uri> uris) {
         if (uris.isEmpty()) {
-            toast("Nothing selected");
+            toast(I18n.t(this, "Nothing selected", "\u05DC\u05D0 \u05E0\u05D1\u05D7\u05E8 \u05D3\u05D1\u05E8"));
             return;
         }
-        pushUndo();
-        int ok = 0;
-        for (Uri uri : uris) {
-            if (importSingleMedia(uri)) ok++;
-        }
-        store.save(project);
-        refreshClips();
-        if (ok == 0) {
-            toast("Could not import media");
-        } else if (uris.size() == 1) {
-            toast("Media added OK");
-        } else {
-            toast(ok + " of " + uris.size() + " added");
-        }
+        prepareClipsAsync(uris, clips -> {
+            if (clips.isEmpty()) {
+                toast(I18n.t(this, "Could not import media", "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05E0\u05D5 \u05DC\u05D9\u05D9\u05D1\u05D0"));
+                return;
+            }
+            pushUndo();
+            for (Clip c : clips) project.appendClip(c);
+            store.save(project);
+            refreshClips();
+            toast(I18n.t(this, clips.size() + " added \u2713", "\u05E0\u05D5\u05E1\u05E4\u05D5 " + clips.size() + " \u2713"));
+        });
     }
 
     /**
-     * Imports one URI as a clip appended at the timeline end.
-     * Returns true on success.
+     * Copies the picked media into app storage and probes durations on a background
+     * thread, with a progress dialog, then hands the ready clips to {@code onReady}
+     * on the UI thread. Large videos no longer freeze the app while they copy.
      */
-    private boolean importSingleMedia(Uri uri) {
+    private void prepareClipsAsync(List<Uri> uris, java.util.function.Consumer<List<Clip>> onReady) {
+        final ProgressDialog pd = new ProgressDialog(this);
+        pd.setMessage(I18n.t(this, "Importing media\u2026", "\u05DE\u05D9\u05D9\u05D1\u05D0 \u05DE\u05D3\u05D9\u05D4\u2026",
+                "Importando\u2026", "Importation\u2026", "Importiere\u2026"));
+        pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+        pd.setMax(uris.size());
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(() -> {
+            final List<Clip> ready = new java.util.ArrayList<>();
+            int i = 0;
+            for (Uri uri : uris) {
+                Clip c = buildClipFromUri(uri);
+                if (c != null) ready.add(c);
+                final int done = ++i;
+                runOnUiThread(() -> pd.setProgress(done));
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                try {
+                    pd.dismiss();
+                } catch (Exception ignored) {
+                }
+                onReady.accept(ready);
+            });
+        }, "novacut-import").start();
+    }
+
+    /** Copies one URI into app storage and returns a clip for it (null on failure). */
+    private Clip buildClipFromUri(Uri uri) {
         String mime = getContentResolver().getType(uri);
         boolean isVideo = mime != null
                 && mime.startsWith("video");
@@ -5960,7 +6006,7 @@ public class EditorActivity extends Activity {
         // a plain file path (no content-URI permission issues).
         File dest = copyToPrivateStorage(uri, isVideo);
         if (dest == null) {
-            return false;
+            return null;
         }
 
         Clip c = new Clip();
@@ -5973,9 +6019,7 @@ public class EditorActivity extends Activity {
         } else {
             c.durationMs = 4000;
         }
-
-        project.appendClip(c);
-        return true;
+        return c;
     }
 
     // ---------------- Audio import ----------------
@@ -6364,6 +6408,7 @@ public class EditorActivity extends Activity {
             if (fromBrandIt) applyBrandKit();
         });
         body.addView(saveBtn);
+        sh.dialog.show();
     }
 
     private android.widget.EditText styledEdit() {
@@ -7168,26 +7213,43 @@ public class EditorActivity extends Activity {
     }
 
     private void importAudioList(List<Uri> uris) {
-        pushUndo();
-        int ok = 0;
-        for (Uri uri : uris) {
-            if (importSingleAudio(uri)) ok++;
-        }
-        store.save(project);
-        refreshClips();
-        if (ok == 0) {
-            toast("Could not import audio");
-        } else if (uris.size() == 1) {
-            toast("Audio added OK");
-        } else {
-            toast(ok + " of " + uris.size() + " added");
-        }
+        final ProgressDialog pd = new ProgressDialog(this);
+        pd.setMessage(I18n.t(this, "Importing audio\u2026", "\u05DE\u05D9\u05D9\u05D1\u05D0 \u05E9\u05DE\u05E2\u2026",
+                "Importando audio\u2026", "Importation audio\u2026", "Importiere Audio\u2026"));
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(() -> {
+            final List<AudioClip> ready = new java.util.ArrayList<>();
+            for (Uri uri : uris) {
+                AudioClip a = buildAudioFromUri(uri);
+                if (a != null) ready.add(a);
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                try {
+                    pd.dismiss();
+                } catch (Exception ignored) {
+                }
+                if (ready.isEmpty()) {
+                    toast(I18n.t(this, "Could not import audio", "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05E0\u05D5 \u05DC\u05D9\u05D9\u05D1\u05D0 \u05E9\u05DE\u05E2"));
+                    return;
+                }
+                pushUndo();
+                for (AudioClip a : ready) {
+                    a.startMs = maxAudioEnd();
+                    project.audioTracks.add(a);
+                }
+                store.save(project);
+                refreshClips();
+                toast(I18n.t(this, ready.size() + " added \u2713", "\u05E0\u05D5\u05E1\u05E4\u05D5 " + ready.size() + " \u2713"));
+            });
+        }, "novacut-audio-import").start();
     }
 
-    /** Imports one audio URI as a track appended at the audio end. */
-    private boolean importSingleAudio(Uri uri) {
+    /** Copies one audio URI into app storage and returns a track for it (null on failure). */
+    private AudioClip buildAudioFromUri(Uri uri) {
         File dest = copyToPrivateStorage(uri, false);
-        if (dest == null) return false;
+        if (dest == null) return null;
 
         long naturalMs = probeVideoDuration(
                 dest.getAbsolutePath());
@@ -7195,18 +7257,16 @@ public class EditorActivity extends Activity {
             try {
                 dest.delete();
             } catch (Exception ignored) {}
-            return false;
+            return null;
         }
 
         AudioClip a = new AudioClip();
         a.type = "music";
         a.src = dest.getAbsolutePath();
         a.name = displayNameOf(uri);
-        a.startMs = maxAudioEnd();
         a.durationMs = naturalMs;
         a.volume = 1.0f;
-        project.audioTracks.add(a);
-        return true;
+        return a;
     }
 
     /**
@@ -7476,21 +7536,73 @@ public class EditorActivity extends Activity {
                         doSrtExport();
                         return;
                     }
+                    // The preset changes only the exported copy, never the project.
                     if (pwhich == 0 || pwhich == 1
                             || pwhich == 2) {
-                        project.outW = 1080;
-                        project.outH = 1920;
+                        exportRatioW = 1080;
+                        exportRatioH = 1920;
                     } else if (pwhich == 3) {
-                        project.outW = 1920;
-                        project.outH = 1080;
+                        exportRatioW = 1920;
+                        exportRatioH = 1080;
+                    } else {
+                        exportRatioW = 0;
+                        exportRatioH = 0;
                     }
-                    store.save(project);
-                    refreshAll();
                     pickExportQuality();
                 });
     }
 
     /** Exports captions as SRT file. */
+    /**
+     * Saves bytes (or a file) into a public folder, in a "NovaCut" subfolder, on every
+     * Android version: MediaStore on Android 10+, the public directory before that.
+     * Returns the saved file's Uri, or null on failure. Safe to call off the UI thread.
+     */
+    private android.net.Uri savePublicFile(byte[] data, File src, String name,
+                                           String mime, String publicDir) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, publicDir + "/NovaCut");
+                android.net.Uri collection = android.os.Environment.DIRECTORY_MUSIC.equals(publicDir)
+                        ? android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                        : android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                android.net.Uri uri = getContentResolver().insert(collection, cv);
+                if (uri == null) return null;
+                try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
+                    if (os == null) return null;
+                    writeTo(os, data, src);
+                }
+                return uri;
+            }
+            File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(publicDir), "NovaCut");
+            if (!dir.exists() && !dir.mkdirs()) return null;
+            File dest = new File(dir, name);
+            try (java.io.OutputStream os = new java.io.FileOutputStream(dest)) {
+                writeTo(os, data, src);
+            }
+            android.media.MediaScannerConnection.scanFile(this,
+                    new String[]{dest.getAbsolutePath()}, new String[]{mime}, null);
+            return android.net.Uri.fromFile(dest);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void writeTo(java.io.OutputStream os, byte[] data, File src) throws java.io.IOException {
+        if (data != null) {
+            os.write(data);
+            return;
+        }
+        try (java.io.InputStream is = new java.io.FileInputStream(src)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
+        }
+    }
+
     private void doSrtExport() {
         if (project.textLayers == null
                 || project.textLayers.isEmpty()) {
@@ -7523,34 +7635,19 @@ public class EditorActivity extends Activity {
                 toast("No captions to export");
                 return;
             }
-            // Save to Downloads
+            // Save to Download/NovaCut (works on every Android version).
             String name = "NovaCut_"
                     + System.currentTimeMillis()
                     + ".srt";
-            android.content.ContentValues cv =
-                    new android.content.ContentValues();
-            cv.put(android.provider.MediaStore
-                    .Downloads.DISPLAY_NAME, name);
-            cv.put(android.provider.MediaStore
-                    .Downloads.MIME_TYPE,
-                    "application/x-subrip");
-            cv.put(android.provider.MediaStore
-                    .Downloads.RELATIVE_PATH,
-                    "Download/NovaCut");
-            android.net.Uri uri =
-                    getContentResolver().insert(
-                            android.provider.MediaStore
-                                    .Downloads
-                                    .EXTERNAL_CONTENT_URI,
-                            cv);
-            if (uri != null) {
-                java.io.OutputStream os =
-                        getContentResolver()
-                                .openOutputStream(uri);
-                os.write(sb.toString().getBytes(
-                        "UTF-8"));
-                os.close();
-                toast("SRT saved to Download/NovaCut");
+            if (savePublicFile(sb.toString().getBytes("UTF-8"), null, name,
+                    "application/x-subrip",
+                    android.os.Environment.DIRECTORY_DOWNLOADS) != null) {
+                toast(I18n.t(this, "SRT saved to Download/NovaCut",
+                        "\u05E7\u05D5\u05D1\u05E5 \u05D4\u05DB\u05EA\u05D5\u05D1\u05D9\u05D5\u05EA \u05E0\u05E9\u05DE\u05E8 \u05D1-Download/NovaCut",
+                        "SRT guardado en Download/NovaCut", "SRT enregistr\u00E9 dans Download/NovaCut",
+                        "SRT in Download/NovaCut gespeichert"));
+            } else {
+                toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
             }
         } catch (Exception e) {
             toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
@@ -7595,65 +7692,21 @@ public class EditorActivity extends Activity {
                                         pct -> runOnUiThread(
                                                 () -> pd.setProgress(
                                                         pct)));
+                // Copy into Music/NovaCut off the UI thread.
+                android.net.Uri saved = ok ? savePublicFile(null, out,
+                        "NovaCut_" + System.currentTimeMillis() + ".m4a",
+                        "audio/mp4", android.os.Environment.DIRECTORY_MUSIC) : null;
+                final long size = out.length();
+                //noinspection ResultOfMethodCallIgnored
+                out.delete();
                 runOnUiThread(() -> {
                     pd.dismiss();
-                    if (ok) {
-                        // Save to Music folder
-                        try {
-                            android.content.ContentValues
-                                    cv = new android.content
-                                    .ContentValues();
-                            cv.put(android.provider
-                                    .MediaStore
-                                    .Audio.Media
-                                    .DISPLAY_NAME,
-                                    "NovaCut_"
-                                            + System.currentTimeMillis()
-                                            + ".m4a");
-                            cv.put(android.provider
-                                    .MediaStore
-                                    .Audio.Media
-                                    .MIME_TYPE,
-                                    "audio/mp4");
-                            cv.put(android.provider
-                                    .MediaStore
-                                    .Audio.Media
-                                    .RELATIVE_PATH,
-                                    "Music/NovaCut");
-                            android.net.Uri uri =
-                                    getContentResolver()
-                                            .insert(android.provider
-                                                    .MediaStore
-                                                    .Audio.Media
-                                                    .EXTERNAL_CONTENT_URI,
-                                                    cv);
-                            if (uri != null) {
-                                java.io.OutputStream os =
-                                        getContentResolver()
-                                                .openOutputStream(
-                                                        uri);
-                                java.io.InputStream is =
-                                        new java.io
-                                                .FileInputStream(
-                                                        out);
-                                byte[] buf =
-                                        new byte[65536];
-                                int n;
-                                while ((n = is.read(buf))
-                                        > 0) {
-                                    os.write(buf, 0, n);
-                                }
-                                is.close();
-                                os.close();
-                                toast("Audio saved to Music/NovaCut");
-                                logExportHistory(
-                                        project.name
-                                                + " (audio)",
-                                        out.length());
-                            }
-                        } catch (Exception e) {
-                            toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
-                        }
+                    if (saved != null) {
+                        toast(I18n.t(this, "Audio saved to Music/NovaCut",
+                                "\u05D4\u05E9\u05DE\u05E2 \u05E0\u05E9\u05DE\u05E8 \u05D1-Music/NovaCut",
+                                "Audio guardado en Music/NovaCut", "Audio enregistr\u00E9 dans Music/NovaCut",
+                                "Audio in Music/NovaCut gespeichert"));
+                        logExportHistory(project.name + " (audio)", size);
                     } else {
                         toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
                     }
@@ -7665,6 +7718,28 @@ public class EditorActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    /** Aspect ratio chosen by the export preset (0 = keep the project's own ratio). */
+    private int exportRatioW = 0, exportRatioH = 0;
+
+    /** True when the phone's H.264 encoder can make a video of this size. */
+    private static boolean isAvcSizeSupported(int w, int h) {
+        try {
+            android.media.MediaCodecList list =
+                    new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
+            for (android.media.MediaCodecInfo info : list.getCodecInfos()) {
+                if (!info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (!"video/avc".equalsIgnoreCase(type)) continue;
+                    android.media.MediaCodecInfo.VideoCapabilities vc =
+                            info.getCapabilitiesForType(type).getVideoCapabilities();
+                    if (vc != null && vc.isSizeSupported(w, h)) return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     private void pickExportQuality() {
@@ -7697,11 +7772,20 @@ public class EditorActivity extends Activity {
         exporting = true;
 
         ProgressDialog pd = new ProgressDialog(this);
-        pd.setTitle("Exporting");
-        pd.setMessage("Rendering video...");
+        final java.util.concurrent.atomic.AtomicBoolean cancelExport =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        pd.setTitle(I18n.t(this, "Exporting video", "\u05DE\u05D9\u05D9\u05E6\u05D0 \u05D5\u05D9\u05D3\u05D0\u05D5",
+                "Exportando video", "Export de la vid\u00E9o", "Video wird exportiert"));
+        pd.setMessage(I18n.t(this, "Rendering your video\u2026 keep the app open.",
+                "\u05D4\u05E1\u05E8\u05D8\u05D5\u05DF \u05E0\u05D5\u05E6\u05E8\u2026 \u05D4\u05E9\u05D0\u05D9\u05E8\u05D5 \u05D0\u05EA \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4.",
+                "Renderizando\u2026 mant\u00E9n la app abierta.", "Rendu en cours\u2026 gardez l'app ouverte.",
+                "Video wird erstellt\u2026 App ge\u00F6ffnet lassen."));
         pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
         pd.setMax(100);
         pd.setCancelable(false);
+        pd.setButton(android.content.DialogInterface.BUTTON_NEGATIVE,
+                I18n.t(this, "Cancel", "\u05D1\u05D9\u05D8\u05D5\u05DC", "Cancelar", "Annuler", "Abbrechen"),
+                (d, w) -> cancelExport.set(true));
         pd.show();
 
         // Render to a temp file first, then publish to the gallery.
@@ -7712,7 +7796,13 @@ public class EditorActivity extends Activity {
         final TimelineRenderer expRenderer = new TimelineRenderer();
         expRenderer.setExportMode(true);
         final VideoExporter exporter = new VideoExporter(expRenderer);
-        final Project snapshot = project;
+        // Export a copy: an export preset may use a different aspect ratio than the
+        // project, and later edits must not change a video that is being rendered.
+        final Project snapshot = Project.fromJsonString(project.toJsonString());
+        if (exportRatioW > 0 && exportRatioH > 0) {
+            snapshot.outW = exportRatioW;
+            snapshot.outH = exportRatioH;
+        }
 
         new Thread(() -> {
             String error = null;
@@ -7720,16 +7810,20 @@ public class EditorActivity extends Activity {
             long outBytes = 0;
             long outDurMs = 0;
             try {
-                // Scale project dimensions to the quality's
-                // long edge, keeping aspect (even numbers).
+                // "720p / 1080p / 4K" name the short edge, as on every platform:
+                // 1080p vertical = 1080x1920. If the phone's encoder can't make
+                // that size, step down until it can.
                 int pw = Math.max(1, snapshot.outW);
                 int ph = Math.max(1, snapshot.outH);
-                float sc = (float) longEdge
-                        / Math.max(pw, ph);
-                int ew = Math.max(2,
-                        Math.round(pw * sc / 2) * 2);
-                int eh = Math.max(2,
-                        Math.round(ph * sc / 2) * 2);
+                int ew = 2, eh = 2;
+                int[] steps = {longEdge, 1440, 1080, 720};
+                for (int shortEdge : steps) {
+                    if (shortEdge > longEdge) continue;
+                    float sc = (float) shortEdge / Math.min(pw, ph);
+                    ew = Math.max(2, Math.round(pw * sc / 2) * 2);
+                    eh = Math.max(2, Math.round(ph * sc / 2) * 2);
+                    if (isAvcSizeSupported(ew, eh)) break;
+                }
                 exporter.export(snapshot, tmpFile,
                         ew, eh,
                         bitrate, snapshot.fps,
@@ -7743,7 +7837,7 @@ public class EditorActivity extends Activity {
 
                             @Override
                             public boolean isCancelled() {
-                                return false;
+                                return cancelExport.get();
                             }
                         });
                 outBytes = tmpFile.length();
@@ -7804,7 +7898,11 @@ public class EditorActivity extends Activity {
                     pd.dismiss();
                 } catch (Exception ignored) {}
                 exporting = false;
-                if (errF != null) {
+                if (isFinishing() || isDestroyed()) return;
+                if (cancelExport.get()) {
+                    toast(I18n.t(this, "Export cancelled", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05D1\u05D5\u05D8\u05DC",
+                            "Exportaci\u00F3n cancelada", "Export annul\u00E9", "Export abgebrochen"));
+                } else if (errF != null) {
                     showExportError(errF);
                 } else {
                     showExportSuccess(uriF, bytesF, durF,

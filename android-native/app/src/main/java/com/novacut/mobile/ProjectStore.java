@@ -32,18 +32,22 @@ public class ProjectStore {
     public void save(Project p) {
         if (p == null || p.id == null) return;
         File f = new File(projectsDir, p.id + ".json");
-        FileOutputStream fos = null;
+        // Write to a temporary file and rename it over the old one, so a crash or a
+        // full disk in the middle of saving can never leave a half-written project.
+        File tmp = new File(projectsDir, p.id + ".json.tmp");
         try {
-            fos = new FileOutputStream(f);
             byte[] data = p.toJsonString()
                     .getBytes(StandardCharsets.UTF_8);
-            fos.write(data);
-            fos.flush();
-        } catch (Exception ignored) {
-        } finally {
-            if (fos != null) {
-                try { fos.close(); } catch (Exception ignored) {}
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                fos.write(data);
+                fos.flush();
+                fos.getFD().sync();
             }
+            if (!tmp.renameTo(f)) {
+                tmp.delete();
+            }
+        } catch (Exception ignored) {
+            tmp.delete();
         }
     }
 

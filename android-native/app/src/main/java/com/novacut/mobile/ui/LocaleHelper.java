@@ -28,11 +28,22 @@ public class LocaleHelper {
     };
 
     public static String getLang(Context ctx) {
-        if (ctx == null) return "he";
+        if (ctx == null) return systemLang();
         SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String code = p.getString(KEY_LANG, "he");
+        String code = p.getString(KEY_LANG, null);
+        if (code == null) return systemLang();
         if ("iw".equals(code)) return "he";
         return code;
+    }
+
+    /** The phone's language if NovaCut supports it, otherwise English. */
+    private static String systemLang() {
+        String sys = java.util.Locale.getDefault().getLanguage();
+        if ("iw".equals(sys)) sys = "he";
+        for (String c : CODES) {
+            if (c.equals(sys)) return c;
+        }
+        return "en";
     }
 
     public static void setLang(Context ctx, String lang) {

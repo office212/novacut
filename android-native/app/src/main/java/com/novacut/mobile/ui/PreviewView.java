@@ -218,10 +218,48 @@ public class PreviewView extends View
     public void updateProject(Project p) {
         if (project != p) {
             project = p;
+            lastAudioSignature = audioSignature(p);
             markAudioDirty();
             prefetchVideo();
             invalidate();
+            return;
         }
+        // Same project object, but edits (new music, mute, split, delete...) may have
+        // changed what should be heard: re-render the preview mix when they did.
+        String sig = audioSignature(p);
+        if (!sig.equals(lastAudioSignature)) {
+            lastAudioSignature = sig;
+            markAudioDirty();
+            if (playing) ensureAudio();
+        }
+    }
+
+    private String lastAudioSignature = "";
+
+    /** Everything that affects the preview audio mix, as a compact string. */
+    private static String audioSignature(Project p) {
+        if (p == null) return "";
+        StringBuilder sb = new StringBuilder(256);
+        if (p.audioTracks != null) {
+            for (com.novacut.mobile.models.AudioClip a : p.audioTracks) {
+                if (a == null) continue;
+                sb.append(a.id).append(':').append(a.src).append(':').append(a.startMs).append(':')
+                        .append(a.durationMs).append(':').append(a.srcOffsetMs).append(':').append(a.volume)
+                        .append(':').append(a.muted).append(':').append(a.solo).append(':')
+                        .append(a.fadeInMs).append(':').append(a.fadeOutMs).append('|');
+            }
+        }
+        sb.append('#');
+        if (p.clips != null) {
+            for (com.novacut.mobile.models.Clip c : p.clips) {
+                if (c == null) continue;
+                sb.append(c.id).append(':').append(c.src).append(':').append(c.startMs).append(':')
+                        .append(c.durationMs).append(':').append(c.srcStartMs).append(':').append(c.speed)
+                        .append(':').append(c.volume).append(':').append(c.muted).append(':')
+                        .append(c.reversed).append(':').append(c.freezeFrame).append('|');
+            }
+        }
+        return sb.toString();
     }
 
     public void setProject(Project p) {
@@ -372,6 +410,7 @@ public class PreviewView extends View
         if (decodeHandler != null) {
             decodeHandler.removeCallbacksAndMessages(null);
         }
+        final android.os.HandlerThread oldThread = decodeThread;
         if (decodeThread != null) {
             decodeThread.quitSafely();
             decodeThread = null;
@@ -380,6 +419,17 @@ public class PreviewView extends View
         if (previewAudio != null) {
             previewAudio.release();
             previewAudio = null;
+        }
+        // Release the video decoders and cached frames once the prefetch thread has finished.
+        final TimelineRenderer r = renderer;
+        if (r != null) {
+            new Thread(() -> {
+                try {
+                    if (oldThread != null) oldThread.join(2000);
+                } catch (InterruptedException ignored) {
+                }
+                r.clearCache();
+            }, "novacut-preview-release").start();
         }
     }
 
