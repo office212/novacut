@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.1.1] - 2026-12-21
+
+### Changed
+- Both Android APKs are now signed with the NovaCut release key, so future versions install as updates over this one. If you installed the 96.1.0 APKs, which used a temporary key, export your projects, uninstall, and install this version once.
+- The release notes list the APK signing certificate fingerprint, so you can verify a download.
+- Tailwind CSS 3.4.19, and `actions/checkout` and `actions/setup-node` v7 in CI.
+
+### Fixed
+- The emulator smoke test waits for Android to finish booting and retries when the emulator itself fails to start a process. App crashes still fail the build.
+
 ## [96.1.0] - 2026-12-21
 
 Android apps are here: every release now includes two APKs.
@@ -59,6 +69,7 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.1.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.1.1...HEAD
+[96.1.1]: https://github.com/office212/novacut/compare/v96.1.0...v96.1.1
 [96.1.0]: https://github.com/office212/novacut/compare/v96.0.0...v96.1.0
 [96.0.0]: https://github.com/office212/novacut/releases/tag/v96.0.0
