@@ -1,0 +1,35 @@
+// Builds dist/NovaCut-Pro-<version>.zip containing the ready-to-run app.
+// Usage: node tools/package-release.mjs [version]   (defaults to package.json version)
+import { readFileSync, mkdirSync, rmSync, cpSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const version = (process.argv[2] || `v${pkg.version}`).replace(/^v?/, 'v');
+const name = `NovaCut-Pro-${version}`;
+const dist = join(root, 'dist');
+const stage = join(dist, name);
+
+rmSync(dist, { recursive: true, force: true });
+mkdirSync(stage, { recursive: true });
+cpSync(join(root, 'app'), stage, { recursive: true });
+cpSync(join(root, 'LICENSE'), join(stage, 'LICENSE'));
+writeFileSync(join(stage, 'README.txt'), [
+  `NovaCut Pro ${version}`,
+  '',
+  'Open index.html in a modern browser (Chrome, Edge, Firefox or Safari) to start editing.',
+  'Everything runs locally; nothing is uploaded.',
+  '',
+  'For offline mode and "Install app", serve this folder over HTTP, for example:',
+  '  npx http-server . -p 8080',
+  'then open http://localhost:8080',
+  '',
+  'Source code, issues and updates: https://github.com/office212/novacut',
+  'License: MIT (see LICENSE). Fonts: SIL Open Font License 1.1 (see fonts/*-OFL.txt).',
+  '',
+].join('\n'));
+
+execFileSync('zip', ['-qr', `${name}.zip`, name], { cwd: dist, stdio: 'inherit' });
+console.log(join(dist, `${name}.zip`));
