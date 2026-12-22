@@ -44,73 +44,82 @@ public class ThemeHelper {
 
     /** App canvas background. */
     public static int bg(Context ctx) {
-        return isLight(ctx) ? 0xFFF5F6FA : 0xFF08090D;
+        return isLight(ctx) ? 0xFFFFFFFF : 0xFF0B0B0D;
     }
 
     /** Secondary surface (recessed panels, toolbars, docks). */
     public static int surface(Context ctx) {
-        return isLight(ctx) ? 0xFFEDEFF5 : 0xFF0F1117;
+        return isLight(ctx) ? 0xFFFFFFFF : 0xFF121214;
     }
 
     /** Elevated card / header / top bar background. */
     public static int cardBg(Context ctx) {
-        return isLight(ctx) ? 0xFFFFFFFF : 0xFF15171F;
+        return isLight(ctx) ? 0xFFF3F3F5 : 0xFF18181B;
     }
 
     /** Secondary card / nested item / hover surface. */
     public static int cardAlt(Context ctx) {
-        return isLight(ctx) ? 0xFFF2F3F8 : 0xFF1C1F2A;
+        return isLight(ctx) ? 0xFFE9E9ED : 0xFF242428;
     }
 
     /** Bottom sheet / modal dialog background. */
     public static int sheetBg(Context ctx) {
-        return isLight(ctx) ? 0xFFFFFFFF : 0xFF13151D;
+        return isLight(ctx) ? 0xFFFFFFFF : 0xFF18181B;
     }
 
     /** Input field background. */
     public static int inputBg(Context ctx) {
-        return isLight(ctx) ? 0xFFF2F3F8 : 0xFF0D0F15;
+        return isLight(ctx) ? 0xFFF3F3F5 : 0xFF242428;
     }
 
     /** Primary high-contrast text. */
     public static int text(Context ctx) {
-        return isLight(ctx) ? 0xFF12141C : 0xFFF4F5FA;
+        return isLight(ctx) ? 0xFF111114 : 0xFFFFFFFF;
     }
 
     /** Secondary readable text (subtitles, metadata, labels). */
     public static int text2(Context ctx) {
-        return isLight(ctx) ? 0xFF5B6275 : 0xFF9CA3B4;
+        return isLight(ctx) ? 0xFF6B6B74 : 0xFFA0A0A8;
     }
 
     /** Muted text (hints, disabled icons, minor captions). */
     public static int textMuted(Context ctx) {
-        return isLight(ctx) ? 0xFF7A8194 : 0xFF6B7385;
+        return isLight(ctx) ? 0xFF9A9AA3 : 0xFF6E6E77;
     }
 
     /** Crisp hairline border for cards, inputs, and dividers. */
     public static int border(Context ctx) {
-        return isLight(ctx) ? 0xFFE2E5EE : 0xFF262A36;
+        return isLight(ctx) ? 0xFFE3E3E8 : 0xFF2A2A2F;
     }
 
     /** Subtle divider line inside lists/sheets. */
     public static int divider(Context ctx) {
-        return isLight(ctx) ? 0xFFE9EBF2 : 0xFF1D2029;
+        return isLight(ctx) ? 0xFFECECF0 : 0xFF222226;
     }
 
     /** Unselected pill chip fill. */
     public static int chipBg(Context ctx) {
-        return isLight(ctx) ? 0xFFE9EBF2 : 0xFF1F2230;
+        return isLight(ctx) ? 0xFFECECEF : 0xFF26262B;
     }
 
     /** Pill chip text color based on selection state. */
     public static int chipText(Context ctx, boolean selected) {
-        if (selected) return 0xFFFFFFFF;
-        return isLight(ctx) ? 0xFF22263A : 0xFFE6E8F0;
+        return selected ? bg(ctx) : text(ctx);
+    }
+
+    /** Text and icons on top of the orange accent. */
+    public static int onAccent() {
+        return 0xFF1A0E02;
+    }
+
+    /** Selected chips and the like: white on dark, black on light. */
+    public static int selected(Context ctx) {
+        return text(ctx);
     }
 
     /** Timeline workspace background. */
     public static int timelineBg(Context ctx) {
-        return isLight(ctx) ? 0xFFEEF0F6 : 0xFF0A0B10;
+        return isLight(ctx) ? 0xFFFFFFFF : 0xFF0B0B0D;
     }
 
     /** Timeline ruler strip background. */
@@ -135,27 +144,27 @@ public class ThemeHelper {
 
     /** Playhead line color. */
     public static int playhead(Context ctx) {
-        return isLight(ctx) ? 0xFF12141C : 0xFFFFFFFF;
+        return isLight(ctx) ? 0xFF111114 : 0xFFFFFFFF;
     }
 
     /** Danger button background (subtle red tint). */
     public static int dangerBg(Context ctx) {
-        return isLight(ctx) ? 0xFFFDE4E8 : 0xFF2A1219;
+        return isLight(ctx) ? 0xFFFDE7E7 : 0xFF2B1517;
     }
 
     /** Primary brand indigo accent. */
     public static int brand() {
-        return 0xFF7C5CFF;
+        return 0xFFFF7A1A;
     }
 
     /** Accent gradient start (vibrant indigo). */
     public static int accentStart() {
-        return 0xFF7C5CFF;
+        return 0xFFFF7A1A;
     }
 
     /** Accent gradient end (deep violet-indigo). */
     public static int accentEnd() {
-        return 0xFFFF4F9A;
+        return 0xFFFF7A1A;
     }
 
     /** Secondary creative accent (violet). */
@@ -203,18 +212,14 @@ public class ThemeHelper {
         return d;
     }
 
-    /** Signature "Aurora" gradient (violet to pink to orange) for hero surfaces. */
+    /** The accent as a solid fill. NovaCut uses one accent color, sparingly. */
     public static GradientDrawable aurora(float radiusPx) {
-        GradientDrawable d = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF6D4AFF, 0xFFB44CFF, 0xFFFF4F9A, 0xFFFF8A3D});
-        d.setCornerRadius(radiusPx);
-        return d;
+        return primaryGradient(radiusPx);
     }
 
-    /** Primary action gradient (violet to pink). */
+    /** Fill for the main action on a screen. Put {@link #onAccent()} text on it. */
     public static GradientDrawable primaryGradient(float radiusPx) {
-        return gradientPill(accentStart(), accentEnd(), radiusPx);
+        return rounded(brand(), radiusPx, 0, 0);
     }
 
     /** A soft tinted fill of a color, for icon tiles and badges. */
@@ -224,12 +229,24 @@ public class ThemeHelper {
 
     /** Heavy display typeface for titles. */
     public static android.graphics.Typeface display() {
-        return android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL);
+        return bold != null ? bold : android.graphics.Typeface.DEFAULT_BOLD;
     }
 
     /** Medium typeface for labels and buttons. */
     public static android.graphics.Typeface medium() {
-        return android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL);
+        return semi != null ? semi : android.graphics.Typeface.DEFAULT_BOLD;
+    }
+
+    private static android.graphics.Typeface semi, bold;
+
+    /** Loads NovaCut's typeface (Rubik, for Latin and Hebrew). Called once when the app starts. */
+    static void loadFonts(Context ctx) {
+        try {
+            semi = ctx.getResources().getFont(com.novacut.mobile.R.font.rubik_medium);
+            bold = ctx.getResources().getFont(com.novacut.mobile.R.font.rubik_bold);
+        } catch (Exception ignored) {
+            // The system font is used instead.
+        }
     }
 
     /** The Android theme matching the user's light/dark choice (dialogs follow it). */

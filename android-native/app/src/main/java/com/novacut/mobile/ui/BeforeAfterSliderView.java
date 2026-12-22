@@ -32,7 +32,7 @@ public class BeforeAfterSliderView extends View {
         linePaint.setStrokeWidth(6f);
         labelPaint.setColor(Color.WHITE);
         labelPaint.setTextSize(38f);
-        labelPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        labelPaint.setTypeface(ThemeHelper.medium());
         labelBgPaint.setColor(0xBB0F172A);
     }
 

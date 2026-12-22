@@ -57,6 +57,56 @@ final class Ui {
         v.setCompoundDrawablePadding(dp(ctx, 7));
     }
 
+    /** Icon button without a background. */
+    static ImageView plainIcon(Context ctx, int res, String label, View.OnClickListener onTap) {
+        ImageView b = iconButton(ctx, res, label, onTap);
+        b.setImageDrawable(icon(ctx, res, ThemeHelper.text(ctx), 23));
+        b.setBackground(ripple(ctx, 0, 22));
+        return b;
+    }
+
+    /** Magic Edit style card: artwork, a fade, and the style's name on it. */
+    static View styleCard(Context ctx, MagicEdit.Style st, boolean selected, boolean withDesc, Runnable onTap) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(ctx);
+        f.setBackground(ThemeHelper.rounded(ThemeHelper.cardAlt(ctx), dp(ctx, 14), 0, 0));
+        f.setClipToOutline(true);
+        View art = new View(ctx);
+        art.setBackground(new StyleArt(st.id));
+        f.addView(art, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        View fade = new View(ctx);
+        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x00000000, 0x00000000, 0xD9000000}));
+        f.addView(fade, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        android.widget.LinearLayout t = new android.widget.LinearLayout(ctx);
+        t.setOrientation(android.widget.LinearLayout.VERTICAL);
+        t.setPadding(dp(ctx, 12), 0, dp(ctx, 10), dp(ctx, 11));
+        TextView n = new TextView(ctx);
+        n.setText(st.name(ctx));
+        n.setTextColor(0xFFFFFFFF);
+        n.setTextSize(withDesc ? 16 : 13);
+        n.setTypeface(ThemeHelper.display());
+        n.setSingleLine(true);
+        t.addView(n);
+        if (withDesc) {
+            TextView d = new TextView(ctx);
+            d.setText(st.desc(ctx));
+            d.setTextColor(0xD9FFFFFF);
+            d.setTextSize(11.5f);
+            d.setMaxLines(2);
+            d.setPadding(0, dp(ctx, 2), 0, 0);
+            t.addView(d);
+        }
+        f.addView(t, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        if (selected) {
+            View ring = new View(ctx);
+            ring.setBackground(ThemeHelper.rounded(0, dp(ctx, 14), dp(ctx, 3), ThemeHelper.brand()));
+            f.addView(ring, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        }
+        f.setContentDescription(st.name(ctx));
+        f.setOnClickListener(v -> onTap.run());
+        return f;
+    }
+
     /** Round icon button; {@code label} is read aloud by screen readers. */
     static ImageView iconButton(Context ctx, int res, String label, View.OnClickListener onTap) {
         ImageView b = new ImageView(ctx);

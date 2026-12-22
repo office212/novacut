@@ -57,6 +57,8 @@ public class MainActivity extends Activity {
     public static final String EXTRA_PROJECT_NAME = "com.novacut.mobile.ui.PROJECT_NAME";
     public static final String EXTRA_PROJECT_ID = "com.novacut.mobile.ui.PROJECT_ID";
     /** Open the editor straight into Magic Edit. */
+    /** Magic Edit style to preselect. */
+    public static final String EXTRA_MAGIC_STYLE = "com.novacut.mobile.ui.MAGIC_STYLE";
     public static final String EXTRA_MAGIC = "com.novacut.mobile.ui.MAGIC";
 
     private ProjectStore store;
@@ -133,22 +135,10 @@ public class MainActivity extends Activity {
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setBackgroundColor(ThemeHelper.bg(this));
-        topBar.setPadding(pad, dp(16), pad, dp(8));
+        topBar.setPaddingRelative(pad, dp(10), dp(8), dp(6));
         topBar.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // Brand Logo Badge
-        TextView brandIcon = new TextView(this);
-        Ui.setIcon(brandIcon, R.drawable.ic_play, 0xFFFFFFFF, 24);
-        brandIcon.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        brandIcon.setTextColor(0xFFFFFFFF);
-        brandIcon.setGravity(Gravity.CENTER);
-        brandIcon.setBackground(ThemeHelper.aurora(dp(13)));
-        LinearLayout.LayoutParams bilp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        bilp.setMarginEnd(dp(10));
-        brandIcon.setLayoutParams(bilp);
-        topBar.addView(brandIcon);
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -156,26 +146,14 @@ public class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         titleView = new TextView(this);
-        titleView.setText("NovaCut Pro");
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
+        titleView.setText("NovaCut");
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
         titleView.setTypeface(ThemeHelper.display());
         titleView.setTextColor(ThemeHelper.text(this));
         // Latin names must still start on the right in Hebrew.
         titleView.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         titleCol.addView(titleView);
 
-        TextView subTitle = new TextView(this);
-        subTitle.setText(I18n.t(this,
-                "Studio Video Editor",
-                "\u05D0\u05D5\u05DC\u05E4\u05DF \u05E2\u05E8\u05D9\u05DB\u05EA \u05D5\u05D9\u05D3\u05D0\u05D5 \u05DE\u05E7\u05E6\u05D5\u05E2\u05D9",
-                "Estudio de Video Pro",
-                "Studio Vid\u00E9o Pro",
-                "Pro Video-Studio"));
-        subTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        subTitle.setSingleLine(true);
-        subTitle.setEllipsize(TextUtils.TruncateAt.END);
-        subTitle.setTextColor(ThemeHelper.text2(this));
-        titleCol.addView(subTitle);
         topBar.addView(titleCol);
 
         // Selection Mode Controls
@@ -192,7 +170,7 @@ public class MainActivity extends Activity {
         deleteSelBtn = new TextView(this);
         deleteSelBtn.setText(I18n.t(this, "Delete", "\u05DE\u05D7\u05E7", "Eliminar", "Supprimer", "L\u00F6schen"));
         deleteSelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        deleteSelBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        deleteSelBtn.setTypeface(ThemeHelper.medium());
         deleteSelBtn.setTextColor(ThemeHelper.danger());
         deleteSelBtn.setBackground(rounded(ThemeHelper.dangerBg(this), 10));
         deleteSelBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -200,49 +178,9 @@ public class MainActivity extends Activity {
         deleteSelBtn.setOnClickListener(v -> confirmDeleteSelected());
         topBar.addView(deleteSelBtn);
 
-        // Quick Theme Toggle Button (Dark / Light)
-        TextView themeBtn = new TextView(this);
-        boolean isDark = ThemeHelper.isDark(this);
-        Ui.setIcon(themeBtn, isDark ? R.drawable.ic_sun : R.drawable.ic_moon, ThemeHelper.text(this), 20);
-        themeBtn.setContentDescription(I18n.t(this, "Light or dark", "\u05D1\u05D4\u05D9\u05E8 \u05D0\u05D5 \u05DB\u05D4\u05D4", "Claro u oscuro", "Clair ou sombre", "Hell oder dunkel"));
-        themeBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        themeBtn.setGravity(Gravity.CENTER);
-        themeBtn.setBackground(Ui.ripple(this, ThemeHelper.chipBg(this), 20));
-        LinearLayout.LayoutParams tblp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        tblp.setMarginEnd(dp(8));
-        themeBtn.setLayoutParams(tblp);
-        themeBtn.setOnClickListener(v -> {
-            ThemeHelper.toggle(this);
-            recreate();
-        });
-        topBar.addView(themeBtn);
-
-        // Quick Language Pill Button
-        TextView langPill = new TextView(this);
-        langPill.setText(LocaleHelper.getLang(this).toUpperCase(Locale.US));
-        langPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        langPill.setTypeface(Typeface.DEFAULT_BOLD);
-        langPill.setTextColor(ThemeHelper.text(this));
-        langPill.setGravity(Gravity.CENTER);
-        langPill.setBackground(Ui.ripple(this, ThemeHelper.chipBg(this), 20));
-        LinearLayout.LayoutParams lplp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        lplp.setMarginEnd(dp(8));
-        langPill.setLayoutParams(lplp);
-        langPill.setOnClickListener(v -> showQuickLanguageDialog());
-        topBar.addView(langPill);
-
-        // Settings Button
-        TextView settingsBtn = new TextView(this);
-        Ui.setIcon(settingsBtn, R.drawable.ic_settings, ThemeHelper.text(this), 20);
-        settingsBtn.setContentDescription(I18n.t(this, "Settings", "\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA", "Ajustes", "Param\u00E8tres", "Einstellungen"));
-        settingsBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        settingsBtn.setTextColor(ThemeHelper.text(this));
-        settingsBtn.setGravity(Gravity.CENTER);
-        settingsBtn.setBackground(Ui.ripple(this, ThemeHelper.chipBg(this), 20));
-        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        settingsBtn.setLayoutParams(sblp);
-        settingsBtn.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
-        topBar.addView(settingsBtn);
+        topBar.addView(Ui.plainIcon(this, R.drawable.ic_settings,
+                I18n.t(this, "Settings", "\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA", "Ajustes", "Param\u00E8tres", "Einstellungen"),
+                v -> startActivity(new Intent(this, SettingsActivity.class))), new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         root.addView(topBar);
 
@@ -255,138 +193,55 @@ public class MainActivity extends Activity {
 
         LinearLayout scrollInner = new LinearLayout(this);
         scrollInner.setOrientation(LinearLayout.VERTICAL);
+        scrollInner.setClipToPadding(false);
         scrollInner.setPadding(pad, pad, pad, dp(32));
         scroll.addView(scrollInner);
 
-        // ---- Magic Edit hero (Aurora gradient) ----
-        LinearLayout heroCard = new LinearLayout(this);
-        heroCard.setOrientation(LinearLayout.VERTICAL);
-        heroCard.setBackground(ThemeHelper.aurora(dp(26)));
-        heroCard.setPadding(dp(22), dp(22), dp(22), dp(20));
-        heroCard.setElevation(dp(8));
-        LinearLayout.LayoutParams hclp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        hclp.topMargin = dp(4);
-        hclp.bottomMargin = dp(14);
-        heroCard.setLayoutParams(hclp);
+        // ---- New project ----
+        LinearLayout create = new LinearLayout(this);
+        create.setGravity(Gravity.CENTER);
+        create.setBackground(Ui.ripple(this, ThemeHelper.brand(), 16));
+        ImageView plus = new ImageView(this);
+        plus.setImageDrawable(Ui.icon(this, R.drawable.ic_plus, ThemeHelper.onAccent(), 26));
+        create.addView(plus, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        TextView createText = new TextView(this);
+        createText.setText(I18n.t(this, "New project", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05D7\u05D3\u05E9", "Nuevo proyecto", "Nouveau projet", "Neues Projekt"));
+        createText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        createText.setTypeface(ThemeHelper.display());
+        createText.setTextColor(ThemeHelper.onAccent());
+        createText.setPadding(dp(8), 0, dp(6), 0);
+        create.addView(createText);
+        create.setOnClickListener(v -> createProject(1080, 1920));
+        scrollInner.addView(create, new LinearLayout.LayoutParams(-1, dp(92)));
 
-        TextView heroKicker = new TextView(this);
-        heroKicker.setText(I18n.t(this, "NEW", "\u05D7\u05D3\u05E9", "NUEVO", "NOUVEAU", "NEU"));
-        heroKicker.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        heroKicker.setTypeface(ThemeHelper.display());
-        heroKicker.setLetterSpacing(0.12f);
-        heroKicker.setTextColor(0xFFFFFFFF);
-        heroKicker.setBackground(rounded(0x33FFFFFF, 12));
-        heroKicker.setPadding(dp(10), dp(4), dp(10), dp(4));
-        LinearLayout kickerWrap = new LinearLayout(this);
-        kickerWrap.addView(heroKicker);
-        heroCard.addView(kickerWrap);
-
-        TextView heroTitle = new TextView(this);
-        heroTitle.setText(I18n.t(this, "Magic Edit", "\u05E2\u05E8\u05D9\u05DB\u05EA \u05E7\u05E1\u05DD",
-                "Edici\u00F3n m\u00E1gica", "Montage magique", "Magischer Schnitt"));
-        heroTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
-        heroTitle.setTypeface(ThemeHelper.display());
-        heroTitle.setTextColor(0xFFFFFFFF);
-        heroTitle.setPadding(0, dp(12), 0, 0);
-        heroCard.addView(heroTitle);
-
-        TextView heroSub = new TextView(this);
-        heroSub.setText(I18n.t(this,
-                "Pick your photos and videos. Get a finished video with music, transitions and a title in seconds.",
-                "\u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05E1\u05E8\u05D8\u05D5\u05E0\u05D9\u05DD, \u05D5\u05DE\u05E7\u05D1\u05DC\u05D9\u05DD \u05E1\u05E8\u05D8\u05D5\u05DF \u05DE\u05D5\u05DB\u05DF \u05E2\u05DD \u05DE\u05D5\u05D6\u05D9\u05E7\u05D4, \u05DE\u05E2\u05D1\u05E8\u05D9\u05DD \u05D5\u05DB\u05D5\u05EA\u05E8\u05EA \u05EA\u05D5\u05DA \u05E9\u05E0\u05D9\u05D5\u05EA.",
-                "Elige fotos y videos y obt\u00E9n un video terminado con m\u00FAsica, transiciones y t\u00EDtulo en segundos.",
-                "Choisissez photos et vid\u00E9os, obtenez une vid\u00E9o finie avec musique, transitions et titre en quelques secondes.",
-                "Fotos und Videos ausw\u00E4hlen und in Sekunden ein fertiges Video mit Musik, \u00DCberg\u00E4ngen und Titel erhalten."));
-        heroSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        heroSub.setTextColor(0xEEFFFFFF);
-        heroSub.setLineSpacing(0, 1.15f);
-        heroSub.setPadding(0, dp(6), 0, dp(16));
-        heroCard.addView(heroSub);
-
-        TextView heroBtn = new TextView(this);
-        Ui.leadingIcon(heroBtn, R.drawable.ic_magic, 0xFF7C2CFF, 19);
-        heroBtn.setText(I18n.t(this, "Create with Magic", "\u05E6\u05E8\u05D5 \u05D1\u05E7\u05E1\u05DD",
-                "Crear con magia", "Cr\u00E9er avec la magie", "Mit Magie erstellen"));
-        heroBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        heroBtn.setTypeface(ThemeHelper.display());
-        heroBtn.setTextColor(0xFF2A1450);
-        heroBtn.setGravity(Gravity.CENTER);
-        heroBtn.setBackground(Ui.ripple(this, 0xFFFFFFFF, 24));
-        heroBtn.setPadding(dp(20), dp(13), dp(22), dp(13));
-        heroBtn.setElevation(dp(2));
-        LinearLayout btnWrap = new LinearLayout(this);
-        btnWrap.addView(heroBtn);
-        heroCard.addView(btnWrap);
-        View.OnClickListener magic = v -> startMagicEdit();
-        heroCard.setOnClickListener(magic);
-        heroBtn.setOnClickListener(magic);
-        scrollInner.addView(heroCard);
-
-        // ---- Quick actions ----
-        LinearLayout quickRow = new LinearLayout(this);
-        quickRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams qrlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        qrlp.bottomMargin = dp(14);
-        quickRow.setLayoutParams(qrlp);
-        quickRow.addView(quickAction(R.drawable.ic_plus, I18n.t(this, "New project", "\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05D7\u05D3\u05E9",
-                        "Nuevo proyecto", "Nouveau projet", "Neues Projekt"),
-                I18n.t(this, "Start from scratch", "\u05DE\u05EA\u05D7\u05D9\u05DC\u05D9\u05DD \u05DE\u05D0\u05E4\u05E1",
-                        "Desde cero", "Depuis z\u00E9ro", "Von Grund auf"),
-                ThemeHelper.brand(), v -> createProject(1080, 1920), false));
-        quickRow.addView(quickAction(R.drawable.ic_media, I18n.t(this, "Demo reel", "\u05E1\u05E8\u05D8\u05D5\u05DF \u05D4\u05D3\u05D2\u05DE\u05D4",
-                        "Demo", "D\u00E9mo", "Demo"),
-                I18n.t(this, "See what's possible", "\u05DE\u05D4 \u05D0\u05E4\u05E9\u05E8 \u05DC\u05E2\u05E9\u05D5\u05EA",
-                        "Mira lo posible", "D\u00E9couvrir", "Was geht"),
-                ThemeHelper.coral(), v -> createAndOpenDemoProject(), true));
-        scrollInner.addView(quickRow);
-
-        // ---- Start blank in a format ----
-        TextView fmtLabel = new TextView(this);
-        fmtLabel.setText(I18n.t(this, "START IN A FORMAT", "\u05D4\u05EA\u05D7\u05DC\u05D4 \u05D1\u05E4\u05D5\u05E8\u05DE\u05D8",
-                "EMPEZAR EN UN FORMATO", "COMMENCER DANS UN FORMAT", "IN EINEM FORMAT STARTEN"));
-        fmtLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        fmtLabel.setTypeface(ThemeHelper.display());
-        fmtLabel.setLetterSpacing(0.1f);
-        fmtLabel.setTextColor(ThemeHelper.text2(this));
-        fmtLabel.setPadding(dp(2), 0, 0, dp(8));
-        scrollInner.addView(fmtLabel);
-        HorizontalScrollView presetScroll = new HorizontalScrollView(this);
-        presetScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout.LayoutParams pslp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pslp.bottomMargin = dp(18);
-        presetScroll.setLayoutParams(pslp);
-        LinearLayout presetRow = new LinearLayout(this);
-        presetRow.setOrientation(LinearLayout.HORIZONTAL);
-        String[] presetLabels = {
-                "9:16 \u00B7 " + I18n.t(this, "Reels / TikTok", "\u05E8\u05D9\u05DC\u05E1 / \u05D8\u05D9\u05E7\u05D8\u05D5\u05E7", "Reels / Shorts", "Reels / Shorts", "Reels / Shorts"),
-                "16:9 \u00B7 " + I18n.t(this, "YouTube", "\u05D9\u05D5\u05D8\u05D9\u05D5\u05D1", "YouTube", "YouTube", "YouTube"),
-                "1:1 \u00B7 " + I18n.t(this, "Square", "\u05E8\u05D9\u05D1\u05D5\u05E2", "Cuadrado", "Carr\u00E9", "Quadrat"),
-                "4:5 \u00B7 " + I18n.t(this, "Portrait", "\u05DC\u05D0\u05D5\u05E8\u05DA", "Retrato", "Portrait", "Hochformat")
-        };
-        final int[][] presetDims = {{1080, 1920}, {1920, 1080}, {1080, 1080}, {1080, 1350}};
-        for (int i = 0; i < presetLabels.length; i++) {
-            final int[] dims = presetDims[i];
-            TextView pill = new TextView(this);
-            pill.setText(presetLabels[i]);
-            pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            pill.setTypeface(ThemeHelper.medium());
-            pill.setTextColor(ThemeHelper.text(this));
-            pill.setPadding(dp(14), dp(9), dp(14), dp(9));
-            pill.setBackground(Ui.ripple(this, ThemeHelper.rounded(ThemeHelper.cardBg(this), dp(20), dp(1), ThemeHelper.border(this)), 20));
-            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) plp.setMarginStart(dp(8));
-            pill.setLayoutParams(plp);
-            pill.setOnClickListener(v -> createProject(dims[0], dims[1]));
-            presetRow.addView(pill);
+        // ---- Magic Edit styles ----
+        TextView magicTitle = sectionTitle(I18n.t(this, "Magic Edit", "\u05E2\u05E8\u05D9\u05DB\u05EA \u05E7\u05E1\u05DD", "Edici\u00F3n m\u00E1gica", "Montage magique", "Magischer Schnitt"));
+        magicTitle.setPadding(0, dp(26), 0, 0);
+        scrollInner.addView(magicTitle);
+        TextView magicSub = new TextView(this);
+        magicSub.setText(I18n.t(this, "Your clips, edited for you. Pick a style:",
+                "\u05D4\u05E7\u05DC\u05D9\u05E4\u05D9\u05DD \u05E9\u05DC\u05DA, \u05E2\u05E8\u05D5\u05DB\u05D9\u05DD \u05D1\u05E9\u05D1\u05D9\u05DC\u05DA. \u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05E1\u05D2\u05E0\u05D5\u05DF:",
+                "Tus clips, editados por ti. Elige un estilo:", "Vos clips, mont\u00E9s pour vous. Choisissez un style :",
+                "Deine Clips, f\u00FCr dich geschnitten. W\u00E4hle einen Stil:"));
+        magicSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        magicSub.setTextColor(ThemeHelper.text2(this));
+        magicSub.setPadding(0, dp(3), 0, dp(12));
+        scrollInner.addView(magicSub);
+        HorizontalScrollView styles = new HorizontalScrollView(this);
+        styles.setHorizontalScrollBarEnabled(false);
+        styles.setClipToPadding(false);
+        styles.setPadding(pad, 0, pad, 0);
+        LinearLayout styleRow = new LinearLayout(this);
+        for (int i = 0; i < MagicEdit.STYLES.length; i++) {
+            final MagicEdit.Style st = MagicEdit.STYLES[i];
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(136), dp(184));
+            if (i > 0) lp.setMarginStart(dp(10));
+            styleRow.addView(Ui.styleCard(this, st, false, true, () -> startMagicEdit(st.id)), lp);
         }
-        presetScroll.addView(presetRow);
-        scrollInner.addView(presetScroll);
+        styles.addView(styleRow);
+        LinearLayout.LayoutParams stlp = new LinearLayout.LayoutParams(-1, -2);
+        stlp.setMargins(-pad, 0, -pad, dp(26)); // the row runs to the screen edges
+        scrollInner.addView(styles, stlp);
 
         // ---- Search & Recent Projects Header ----
         EditText searchInput = new EditText(this);
@@ -442,13 +297,14 @@ public class MainActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         secHeader.addView(secTitle);
 
-        countBadge = new TextView(this);
-        countBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        countBadge.setTypeface(Typeface.DEFAULT_BOLD);
-        countBadge.setTextColor(ThemeHelper.brand());
-        countBadge.setBackground(rounded(ThemeHelper.chipBg(this), 10));
-        countBadge.setPadding(dp(10), dp(4), dp(10), dp(4));
-        secHeader.addView(countBadge);
+        TextView demo = new TextView(this);
+        demo.setText(I18n.t(this, "Demo reel", "\u05E1\u05E8\u05D8\u05D5\u05DF \u05D4\u05D3\u05D2\u05DE\u05D4", "Demo", "D\u00E9mo", "Demo"));
+        demo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        demo.setTypeface(ThemeHelper.medium());
+        demo.setTextColor(ThemeHelper.brand());
+        demo.setPadding(dp(12), dp(8), 0, dp(8));
+        demo.setOnClickListener(v -> createAndOpenDemoProject());
+        secHeader.addView(demo);
         scrollInner.addView(secHeader);
         scrollInner.addView(searchInput);
 
@@ -456,13 +312,11 @@ public class MainActivity extends Activity {
         emptyStateView = new LinearLayout(this);
         emptyStateView.setOrientation(LinearLayout.VERTICAL);
         emptyStateView.setGravity(Gravity.CENTER);
-        emptyStateView.setBackground(roundedBorder(
-                ThemeHelper.cardBg(this), 18, ThemeHelper.border(this)));
+        emptyStateView.setBackground(rounded(ThemeHelper.cardBg(this), 14));
         emptyStateView.setPadding(dp(24), dp(30), dp(24), dp(30));
 
         TextView emptyIcon = new TextView(this);
-        Ui.setIcon(emptyIcon, R.drawable.ic_media, ThemeHelper.brand(), 30);
-        emptyIcon.setBackground(rounded(ThemeHelper.tint(this, ThemeHelper.brand()), 32));
+        Ui.setIcon(emptyIcon, R.drawable.ic_film, ThemeHelper.textMuted(this), 34);
         emptyStateView.addView(emptyIcon, new LinearLayout.LayoutParams(dp(64), dp(64)));
 
         TextView emptyTitle = new TextView(this);
@@ -473,7 +327,7 @@ public class MainActivity extends Activity {
                 "Aucun projet pour le moment",
                 "Noch keine Projekte"));
         emptyTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        emptyTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        emptyTitle.setTypeface(ThemeHelper.medium());
         emptyTitle.setTextColor(ThemeHelper.text(this));
         emptyTitle.setGravity(Gravity.CENTER);
         emptyTitle.setPadding(0, dp(10), 0, dp(4));
@@ -481,11 +335,8 @@ public class MainActivity extends Activity {
 
         TextView emptySub = new TextView(this);
         emptySub.setText(I18n.t(this,
-                "Try Magic Edit above, or start a new project",
-                "\u05E0\u05E1\u05D5 \u05D0\u05EA \u05E2\u05E8\u05D9\u05DB\u05EA \u05D4\u05E7\u05E1\u05DD \u05DC\u05DE\u05E2\u05DC\u05D4, \u05D0\u05D5 \u05D4\u05EA\u05D7\u05D9\u05DC\u05D5 \u05E4\u05E8\u05D5\u05D9\u05E7\u05D8 \u05D7\u05D3\u05E9",
-                "Prueba la Edici\u00F3n m\u00E1gica o empieza un proyecto",
-                "Essayez le Montage magique ou cr\u00E9ez un projet",
-                "Probiere den Magischen Schnitt oder starte ein Projekt"));
+                "Your videos will appear here", "\u05D4\u05E1\u05E8\u05D8\u05D5\u05E0\u05D9\u05DD \u05E9\u05DC\u05DA \u05D9\u05D5\u05E4\u05D9\u05E2\u05D5 \u05DB\u05D0\u05DF",
+                "Tus videos aparecer\u00E1n aqu\u00ED", "Vos vid\u00E9os appara\u00EEtront ici", "Deine Videos erscheinen hier"));
         emptySub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         emptySub.setTextColor(ThemeHelper.text2(this));
         emptySub.setGravity(Gravity.CENTER);
@@ -606,7 +457,7 @@ public class MainActivity extends Activity {
         boolean sel = selectedIds.contains(p.id);
 
         android.widget.FrameLayout cover = new android.widget.FrameLayout(this);
-        cover.setBackground(ThemeHelper.rounded(ThemeHelper.cardAlt(this), dp(20), 0, 0));
+        cover.setBackground(ThemeHelper.rounded(ThemeHelper.cardAlt(this), dp(12), 0, 0));
         cover.setClipToOutline(true);
         TextView ph = new TextView(this);
         Ui.setIcon(ph, R.drawable.ic_media, ThemeHelper.textMuted(this), 34);
@@ -627,7 +478,7 @@ public class MainActivity extends Activity {
         if (d > 0) cover.addView(coverBadge(formatDur(d)), badgeParams(Gravity.BOTTOM | Gravity.END));
         if (sel) {
             View ring = new View(this);
-            ring.setBackground(ThemeHelper.rounded(ThemeHelper.tint(this, ThemeHelper.brand()), dp(20), dp(3), ThemeHelper.brand()));
+            ring.setBackground(ThemeHelper.rounded(ThemeHelper.tint(this, ThemeHelper.brand()), dp(12), dp(3), ThemeHelper.brand()));
             cover.addView(ring, new android.widget.FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
@@ -736,7 +587,7 @@ public class MainActivity extends Activity {
             closeSelBtn.setVisibility(View.VISIBLE);
             deleteSelBtn.setVisibility(View.VISIBLE);
         } else {
-            titleView.setText("NovaCut Pro");
+            titleView.setText("NovaCut");
             closeSelBtn.setVisibility(View.GONE);
             deleteSelBtn.setVisibility(View.GONE);
         }
@@ -808,7 +659,7 @@ public class MainActivity extends Activity {
         TextView title = new TextView(this);
         title.setText(p.name);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(ThemeHelper.medium());
         title.setTextColor(ThemeHelper.text(this));
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -848,7 +699,7 @@ public class MainActivity extends Activity {
         TextView row = new TextView(this);
         row.setText(label);
         row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        row.setTypeface(Typeface.DEFAULT_BOLD);
+        row.setTypeface(ThemeHelper.medium());
         row.setTextColor(color);
         row.setPadding(dp(8), dp(14), dp(8), dp(14));
         row.setOnClickListener(v -> onTap.run());
@@ -1022,38 +873,17 @@ public class MainActivity extends Activity {
         openEditor(p);
     }
 
-    /** A quick-action card: icon in a tinted tile, a title and a hint. */
-    private View quickAction(int icon, String title, String hint, int accent,
-                             View.OnClickListener onTap, boolean last) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(14), dp(14), dp(14));
-        card.setBackground(Ui.ripple(this, ThemeHelper.rounded(ThemeHelper.cardBg(this), dp(20), dp(1), ThemeHelper.border(this)), 20));
-        TextView ic = new TextView(this);
-        Ui.setIcon(ic, icon, accent, 24);
-        ic.setBackground(rounded(ThemeHelper.tint(this, accent), 14));
-        card.addView(ic, new LinearLayout.LayoutParams(dp(42), dp(42)));
+    private TextView sectionTitle(String s) {
         TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         t.setTypeface(ThemeHelper.display());
         t.setTextColor(ThemeHelper.text(this));
-        t.setPadding(0, dp(10), 0, dp(2));
-        card.addView(t);
-        TextView h = new TextView(this);
-        h.setText(hint);
-        h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        h.setTextColor(ThemeHelper.text2(this));
-        card.addView(h);
-        card.setOnClickListener(onTap);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (last) lp.setMarginStart(dp(10));
-        card.setLayoutParams(lp);
-        return card;
+        return t;
     }
 
     /** Creates an empty 9:16 project and opens the editor directly in Magic Edit. */
-    private void startMagicEdit() {
+    private void startMagicEdit(String style) {
         Project p = new Project();
         p.outW = 1080;
         p.outH = 1920;
@@ -1062,6 +892,7 @@ public class MainActivity extends Activity {
         i.putExtra(EXTRA_PROJECT_ID, p.id);
         i.putExtra(EXTRA_PROJECT_NAME, p.name);
         i.putExtra(EXTRA_MAGIC, true);
+        i.putExtra(EXTRA_MAGIC_STYLE, style);
         startActivity(i);
     }
 

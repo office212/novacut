@@ -208,7 +208,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started and the [Code of Conduct]
 
 ## 📄 License
 
-[MIT](LICENSE) © 2026 CC DESIGN. Bundled fonts are licensed under the [SIL Open Font License 1.1](app/fonts/).
+[MIT](LICENSE) © 2026 CC DESIGN. Bundled fonts are licensed under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro for Android uses the [Rubik](android-native/FONT-LICENSE-Rubik.txt) typeface (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC).
 
 ---
 

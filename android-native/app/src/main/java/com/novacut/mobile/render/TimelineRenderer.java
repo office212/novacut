@@ -255,6 +255,17 @@ public class TimelineRenderer {
         vignettePaint.setShader(null);
     }
 
+    /** A copy of {@code frame} with the clip's filter and color settings, for filter previews. */
+    public static Bitmap lookPreview(Bitmap frame, Clip look) {
+        TimelineRenderer r = new TimelineRenderer();
+        Bitmap out = Bitmap.createBitmap(frame.getWidth(), frame.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        r.applyCombinedColorFilter(look);
+        c.drawBitmap(frame, 0, 0, r.bitmapPaint);
+        if ("vignette".equals(look.filter)) r.drawVignetteOverlay(c, out.getWidth(), out.getHeight());
+        return out;
+    }
+
     /**
      * Combines named filter preset + brightness/contrast/saturation/warmth into a single
      * ColorMatrixColorFilter so adjustments never erase the active filter.
@@ -430,14 +441,6 @@ public class TimelineRenderer {
             canvas.drawCircle(rx, ry, rad, orbP);
         }
 
-        Paint lineP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        lineP.setColor(0x1CFFFFFF);
-        lineP.setStrokeWidth(Math.max(1f, H / 480f));
-        float step = Math.max(16f, H / 11f);
-        float offset = (tSec * 42f) % step;
-        for (float y = offset; y < H; y += step) {
-            canvas.drawLine(0, y, W, y, lineP);
-        }
         canvas.restore();
     }
 
@@ -1022,7 +1025,7 @@ public class TimelineRenderer {
         } else if ("display".equals(t.font)) {
             textPaint.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
         } else {
-            textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            textPaint.setTypeface(com.novacut.mobile.ui.ThemeHelper.display());
         }
         textPaint.setColor(t.color);
         textPaint.setAlpha((int) (alpha * 255));

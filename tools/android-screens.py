@@ -130,19 +130,17 @@ for f in ("a-video.mp4", "b-photo.png", "c-photo.png"):
     adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file:///sdcard/Download/{f}")
 
 # --- Magic Edit, start to finish
-tap("Create with Magic", wait=3)
+tap("Energetic", wait=3)
 if tap("Video title"):
     adb("shell", "input", "text", "My%strip")
     back()  # hide the keyboard
 shot("03-magic")
-tap("Energetic", wait=4)
+tap("Choose photos and videos", wait=4)
 shot("04-picker")
 if tap("a-video", hold=900) and tap("b-photo") and tap("c-photo"):
     tap("Select", wait=2)
 time.sleep(14)
 shot("05-magic-result", 0)
-adb("shell", "input", "tap", "540", "700")  # pause
-time.sleep(2)
 shot("06-magic-paused")
 if tap("Export"):
     shot("07-export")
@@ -175,19 +173,22 @@ shot("10-home-with-project", 3)
 # --- Editor screens on the demo project
 tap("Demo reel", wait=5)
 shot("11-editor")
-swipe(950, 2150, 100, 2150)
+swipe(950, 2200, 100, 2200)
 if tap("Format"):
     shot("12-format")
     back()
 if tap("More"):
     shot("13-more")
     back()
-swipe(100, 2150, 950, 2150)
+swipe(100, 2200, 950, 2200)
 if tap("Text"):
     shot("14-text")
     back()
     back()
-adb("shell", "input", "tap", "260", "1715")  # first clip
+# First clip on the timeline: the video lane is 89 dp below the playback buttons.
+play = find("Undo")
+if play:
+    adb("shell", "input", "tap", "690", str(play[1] + 234))
 time.sleep(1.5)
 shot("15-clip-tools")
 for i, panel in enumerate(("Filter", "Adjust", "Speed")):
@@ -197,7 +198,8 @@ for i, panel in enumerate(("Filter", "Adjust", "Speed")):
 back()
 back()
 shot("17-home-gallery", 3)
-if tap("Light or dark", wait=3):
+if tap("Settings") and tap("Light Mode", wait=3):
+    back()
     shot("18-home-light")
     tap("Demo reel", wait=5)
     shot("19-editor-light")

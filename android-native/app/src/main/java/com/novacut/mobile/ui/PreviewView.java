@@ -487,7 +487,7 @@ public class PreviewView extends View
             canvas.save();
             canvas.translate(videoRect.left, videoRect.top);
             roundClip.reset();
-            roundClip.addRoundRect(0, 0, rw, rh, 14f * d, 14f * d, android.graphics.Path.Direction.CW);
+            roundClip.addRoundRect(0, 0, rw, rh, 4f * d, 4f * d, android.graphics.Path.Direction.CW);
             canvas.clipPath(roundClip);
 
             if (abCompareMode) {
@@ -556,8 +556,6 @@ public class PreviewView extends View
 
             canvas.restore();
 
-            // Subtle monitor frame border
-            canvas.drawRoundRect(videoRect, 14f * d, 14f * d, borderPaint);
 
         } catch (Exception ignored) {
         }

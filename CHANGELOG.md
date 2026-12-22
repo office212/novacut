@@ -17,7 +17,11 @@ A major upgrade of **NovaCut Pro for Android**.
 - Rename a project by tapping its name in the editor.
 
 ### Changed
-- A new design throughout: a project gallery with real covers, consistent icons, clearer panels, and dialogs that match the light or dark theme.
+- **A new design.** Black, white and NovaCut's orange, one icon family, and the Rubik typeface for Latin and Hebrew. Nothing covers the video any more.
+- **A new timeline.** The playhead stays in the middle and your project slides under it, with momentum. Clips show real frames, sound shows its waveform, a button on every cut sets the transition, and touch-and-hold moves things around.
+- **Filters and styles are previewed on your own picture.**
+- A gallery of projects with real covers, and Magic Edit styles right on the home screen.
+- Changing a video clip's speed now changes how long it lasts.
 - Hebrew is now laid out right to left everywhere, with the timeline and player kept left to right. Many texts that were always in English are translated into all five languages.
 - The app starts in the phone's language.
 - Back closes the open tool, then the selection, and only then the editor.

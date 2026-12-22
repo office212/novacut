@@ -2,34 +2,38 @@
 <resources>
     <!-- Dark "Studio Aurora" theme (default). -->
     <style name="Theme.NovaCut" parent="android:Theme.Material.NoActionBar">
-        <item name="android:colorPrimary">#7C5CFF</item>
-        <item name="android:colorPrimaryDark">#08090D</item>
-        <item name="android:colorAccent">#9D85FF</item>
-        <item name="android:windowBackground">#08090D</item>
-        <item name="android:colorBackground">#13151D</item>
-        <item name="android:textColorPrimary">#F4F5FA</item>
-        <item name="android:textColorSecondary">#9CA3B4</item>
+        <item name="android:colorPrimary">#FF7A1A</item>
+        <item name="android:fontFamily">@font/rubik_regular</item>
+        <item name="android:colorPrimaryDark">#0B0B0D</item>
+        <item name="android:colorAccent">#FF7A1A</item>
+        <item name="android:windowBackground">#0B0B0D</item>
+        <item name="android:colorBackground">#18181B</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#A0A0A8</item>
         <item name="android:alertDialogTheme">@style/NovaCut.Dialog</item>
     </style>
     <style name="NovaCut.Dialog" parent="android:Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">#9D85FF</item>
-        <item name="android:colorBackground">#15171F</item>
+        <item name="android:colorAccent">#FF7A1A</item>
+        <item name="android:fontFamily">@font/rubik_regular</item>
+        <item name="android:colorBackground">#18181B</item>
         <item name="android:windowBackground">@drawable/dialog_bg_dark</item>
     </style>
 
     <!-- Light theme: Android's own dialogs, pickers and switches follow it. -->
     <style name="Theme.NovaCut.Light" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:colorPrimary">#7C5CFF</item>
-        <item name="android:colorPrimaryDark">#F5F6FA</item>
-        <item name="android:colorAccent">#6D4AFF</item>
-        <item name="android:windowBackground">#F5F6FA</item>
+        <item name="android:colorPrimary">#FF7A1A</item>
+        <item name="android:fontFamily">@font/rubik_regular</item>
+        <item name="android:colorPrimaryDark">#FFFFFF</item>
+        <item name="android:colorAccent">#FF7A1A</item>
+        <item name="android:windowBackground">#FFFFFF</item>
         <item name="android:colorBackground">#FFFFFF</item>
-        <item name="android:textColorPrimary">#12141C</item>
-        <item name="android:textColorSecondary">#5B6275</item>
+        <item name="android:textColorPrimary">#111114</item>
+        <item name="android:textColorSecondary">#6B6B74</item>
         <item name="android:alertDialogTheme">@style/NovaCut.Dialog.Light</item>
     </style>
     <style name="NovaCut.Dialog.Light" parent="android:Theme.Material.Light.Dialog.Alert">
-        <item name="android:colorAccent">#6D4AFF</item>
+        <item name="android:colorAccent">#FF7A1A</item>
+        <item name="android:fontFamily">@font/rubik_regular</item>
         <item name="android:colorBackground">#FFFFFF</item>
         <item name="android:windowBackground">@drawable/dialog_bg_light</item>
     </style>
