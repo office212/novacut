@@ -184,7 +184,6 @@ swipe(100, 2200, 950, 2200)
 if tap("Text"):
     shot("14-text")
     back()
-    back()
 # First clip on the timeline: the video lane is 89 dp below the playback buttons.
 play = find("Undo")
 if play:

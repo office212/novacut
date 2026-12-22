@@ -77,6 +77,25 @@
 
 ## 📸 Screenshots
 
+### NovaCut Pro for Android
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/android-home.jpg" alt="Home screen with Magic Edit styles and projects" /></td>
+    <td width="25%"><img src="docs/screenshots/android-editor.jpg" alt="Editor with the video, a filmstrip timeline and tools" /></td>
+    <td width="25%"><img src="docs/screenshots/android-export.jpg" alt="Export: format and quality on one screen" /></td>
+    <td width="25%"><img src="docs/screenshots/android-magic-he.jpg" alt="Magic Edit in Hebrew" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Home</sub></td>
+    <td align="center"><sub>Editor</sub></td>
+    <td align="center"><sub>Export</sub></td>
+    <td align="center"><sub>Magic Edit · Hebrew</sub></td>
+  </tr>
+</table>
+
+### NovaCut Web
+
 <table>
   <tr>
     <td width="62%"><img src="docs/screenshots/editor-light-he.jpg" alt="Light theme, Hebrew right-to-left interface" /></td>
@@ -109,6 +128,7 @@
 | | **NovaCut Pro** (Android) | **NovaCut Web** (browser & Android) |
 | --- | :---: | :---: |
 | Code | Native Java, `android-native/` | HTML/JS, `app/` (+ `android-web/` wrapper) |
+| Magic Edit: a finished video from your clips in one tap | ✅ | — |
 | Import videos from your phone | ✅ | Photos for now |
 | Import your own music | ✅ | Built-in soundtrack |
 | Voice-over recording & text-to-speech | ✅ | — |
