@@ -67,6 +67,13 @@ public class PreviewView extends View
     private final RectF videoRect = new RectF();
     private final RectF tempRect = new RectF();
 
+    private Runnable onEnded;
+
+    /** Called when playback reaches the end and stops by itself. */
+    public void setOnEnded(Runnable r) {
+        onEnded = r;
+    }
+
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
@@ -88,6 +95,7 @@ public class PreviewView extends View
                 pause();
                 timeMs = dur;
                 invalidate();
+                if (onEnded != null) onEnded.run();
                 return;
             }
             postDelayed(this, 33);
@@ -469,6 +477,9 @@ public class PreviewView extends View
         int rw = Math.max(1, Math.round(videoRect.width()));
         int rh = Math.max(1, Math.round(videoRect.height()));
         long nowMs = getTimeMs();
+        // At the very end keep showing the last frame instead of black.
+        long endMs = project != null ? project.videoDurationMs() : 0;
+        if (endMs > 0 && nowMs >= endMs) nowMs = endMs - 1;
         float d = getResources().getDisplayMetrics().density;
 
         try {

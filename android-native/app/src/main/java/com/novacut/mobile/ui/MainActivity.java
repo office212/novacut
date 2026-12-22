@@ -160,6 +160,8 @@ public class MainActivity extends Activity {
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
         titleView.setTypeface(ThemeHelper.display());
         titleView.setTextColor(ThemeHelper.text(this));
+        // Latin names must still start on the right in Hebrew.
+        titleView.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         titleCol.addView(titleView);
 
         TextView subTitle = new TextView(this);
@@ -536,6 +538,7 @@ public class MainActivity extends Activity {
         }
         if (countBadge != null) {
             countBadge.setText(String.valueOf(filtered.size()));
+            countBadge.setVisibility(filtered.isEmpty() ? View.GONE : View.VISIBLE);
         }
         emptyStateView.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
         SimpleDateFormat fmt = new SimpleDateFormat("d MMM", Locale.getDefault());
@@ -642,6 +645,7 @@ public class MainActivity extends Activity {
         name.setTextColor(ThemeHelper.text(this));
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         texts.addView(name);
         TextView meta = new TextView(this);
         int n = p.clips != null ? p.clips.size() : 0;
@@ -652,6 +656,7 @@ public class MainActivity extends Activity {
         meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         meta.setTextColor(ThemeHelper.text2(this));
         meta.setSingleLine(true);
+        meta.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         texts.addView(meta);
         info.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         ImageView more = Ui.iconButton(this, R.drawable.ic_dots,

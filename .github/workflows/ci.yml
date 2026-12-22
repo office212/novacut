@@ -45,7 +45,7 @@ jobs:
           cache: gradle
       - run: npm ci
       - name: Build NovaCut Pro (native)
-        run: cd android-native && ./gradlew --no-daemon assembleRelease
+        run: cd android-native && ./gradlew --no-daemon testReleaseUnitTest assembleRelease
       - name: Build NovaCut Web
         run: |
           npm run android:sync

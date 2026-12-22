@@ -71,7 +71,7 @@ public final class MagicEdit {
                     new String[]{"Fast cuts, punchy color, upbeat beat", "\u05D7\u05D9\u05EA\u05D5\u05DB\u05D9\u05DD \u05DE\u05D4\u05D9\u05E8\u05D9\u05DD, \u05E6\u05D1\u05E2\u05D9\u05DD \u05D7\u05D6\u05E7\u05D9\u05DD, \u05E7\u05E6\u05D1 \u05E7\u05E6\u05D1\u05D9",
                             "Cortes r\u00E1pidos y ritmo alegre", "Coupes rapides et rythme entra\u00EEnant", "Schnelle Schnitte, kr\u00E4ftige Farben"},
                     1600, new String[]{"zoom", "glitch", "slide", "zoom"}, 350,
-                    "vivid", 0.05f, 1.2f, 1.4f, 0f, "upbeat", "pop", 0xFFFF4F9A),
+                    "vivid", 0.02f, 1.05f, 1.05f, 0f, "upbeat", "pop", 0xFFFF4F9A),
             new Style("cinematic", "\uD83C\uDFAC",
                     new String[]{"Cinematic", "\u05E7\u05D5\u05DC\u05E0\u05D5\u05E2\u05D9", "Cinem\u00E1tico", "Cin\u00E9matique", "Filmisch"},
                     new String[]{"Slow fades, warm film look, epic music", "\u05DE\u05E2\u05D1\u05E8\u05D9\u05DD \u05E8\u05DB\u05D9\u05DD, \u05DE\u05E8\u05D0\u05D4 \u05E7\u05D5\u05DC\u05E0\u05D5\u05E2\u05D9 \u05D7\u05DD, \u05DE\u05D5\u05D6\u05D9\u05E7\u05D4 \u05D3\u05E8\u05DE\u05D8\u05D9\u05EA",

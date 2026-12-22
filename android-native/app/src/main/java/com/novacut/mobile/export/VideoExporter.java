@@ -305,6 +305,45 @@ public class VideoExporter {
         }
     }
 
+    /** Maps the encoder's wall-clock frame stamps back to exact timeline times. */
+    static final class FrameClock {
+        private final long[] postedUs;
+        private final int[] frame;
+        private final long durUs;
+        private final int total;
+        private int posted = 0, next = 0;
+        private long lastUs = -1;
+
+        FrameClock(int totalFrames, long durMs) {
+            total = Math.max(1, totalFrames);
+            postedUs = new long[total];
+            frame = new int[total];
+            durUs = durMs * 1000L;
+        }
+
+        void posting(int frameIndex) {
+            posting(frameIndex, System.nanoTime() / 1000L);
+        }
+
+        void posting(int frameIndex, long nowUs) {
+            if (posted >= total) return;
+            postedUs[posted] = nowUs;
+            frame[posted++] = frameIndex;
+        }
+
+        /** Output frames arrive in order; a frame's stamp is taken just after it was posted. */
+        long timelineUs(long stampUs) {
+            int i = Math.min(next, Math.max(0, posted - 1));
+            // Skip frames the encoder dropped: move on while a later post is still before the stamp.
+            while (i + 1 < posted && postedUs[i + 1] <= stampUs) i++;
+            next = i + 1;
+            long us = posted == 0 ? 0 : frame[i] * durUs / total;
+            if (us <= lastUs) us = lastUs + 1;
+            lastUs = us;
+            return us;
+        }
+    }
+
     /**
      * Renders the video track only into videoFile.
      */
@@ -343,6 +382,11 @@ public class VideoExporter {
         // duration was the render-loop time (e.g. 0.2s for an
         // 11s timeline) with frames dropped by the encoder.
         long t0Ns = System.nanoTime();
+
+        // On a slow phone frames are posted late, and their wall-clock stamps would stretch
+        // the video and pull it out of sync with the sound. Remember when each frame was
+        // posted, and write it to the file with its exact timeline time instead.
+        final FrameClock clock = new FrameClock(totalFrames, durMs);
 
         try {
             // --- video encoder ---
@@ -389,6 +433,7 @@ public class VideoExporter {
                 } finally {
                     if (canvas != null) {
                         try {
+                            clock.posting(fi);
                             surf.unlockCanvasAndPost(canvas);
                         } catch (Exception ignored) {
                         }
@@ -424,8 +469,8 @@ public class VideoExporter {
                             copy.flip();
                             MediaCodec.BufferInfo ci =
                                     new MediaCodec.BufferInfo();
-                            ci.set(info.offset, info.size,
-                                    info.presentationTimeUs, info.flags);
+                            ci.set(0, info.size,
+                                    clock.timelineUs(info.presentationTimeUs), info.flags);
                             if (muxStarted) {
                                 muxer.writeSampleData(vTrack, copy, ci);
                             } else {
@@ -473,7 +518,10 @@ public class VideoExporter {
                         ByteBuffer bb = venc.getOutputBuffer(oidx);
                         bb.position(info.offset);
                         bb.limit(info.offset + info.size);
-                        muxer.writeSampleData(vTrack, bb, info);
+                        MediaCodec.BufferInfo ci = new MediaCodec.BufferInfo();
+                        ci.set(info.offset, info.size,
+                                clock.timelineUs(info.presentationTimeUs), info.flags);
+                        muxer.writeSampleData(vTrack, bb, ci);
                     }
                     venc.releaseOutputBuffer(oidx, false);
                     if ((info.flags

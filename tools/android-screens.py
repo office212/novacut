@@ -155,6 +155,17 @@ if tap("Export"):
     print("RESULT exported files:", files, flush=True)
     if not (done and files):
         problem("RESULT: export failed")
+    else:
+        # Three clips of 1.6 s: a slow device must not stretch the video.
+        with open(os.path.join(OUT, "exported.mp4"), "rb") as f:
+            data = f.read()
+        i = data.rfind(b"mvhd") + 4
+        wide = data[i] == 1
+        scale = int.from_bytes(data[i + 20:i + 24] if wide else data[i + 12:i + 16], "big")
+        length = int.from_bytes(data[i + 24:i + 32] if wide else data[i + 16:i + 20], "big") / scale
+        print("RESULT exported length:", round(length, 2), "s", flush=True)
+        if not 4.5 <= length <= 5.1:
+            problem("RESULT: the exported video should be about 4.8 s long")
     for f in files:
         adb("pull", f"/sdcard/Movies/NovaCut/{f}", os.path.join(OUT, "exported.mp4"))
     back()
@@ -176,7 +187,7 @@ if tap("Text"):
     shot("14-text")
     back()
     back()
-adb("shell", "input", "tap", "260", "1560")  # first clip
+adb("shell", "input", "tap", "260", "1715")  # first clip
 time.sleep(1.5)
 shot("15-clip-tools")
 for i, panel in enumerate(("Filter", "Adjust", "Speed")):

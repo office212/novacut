@@ -258,6 +258,7 @@ public class EditorActivity extends Activity {
         title.setTextColor(ThemeHelper.text(this));
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         titleCol.addView(title);
 
         TextView studioBadge = new TextView(this);
@@ -317,6 +318,7 @@ public class EditorActivity extends Activity {
         renderer = new TimelineRenderer();
         preview = new PreviewView(this);
         preview.setRenderer(renderer);
+        preview.setOnEnded(this::syncPlayOverlay);
         preview.setProject(project);
         android.graphics.drawable.GradientDrawable prvBg =
                 new android.graphics.drawable.GradientDrawable();
@@ -457,6 +459,12 @@ public class EditorActivity extends Activity {
             }
         });
         monitorTools.addView(abCompareOverlayBtn);
+
+        loopTransportBtn = monitorButton(R.drawable.ic_loop,
+                I18n.t(this, "Loop", "\u05DC\u05D5\u05DC\u05D0\u05D4", "Bucle", "Boucle", "Schleife"));
+        loopTransportBtn.setOnClickListener(v ->
+                loopTransportBtn.setBackground(monitorBg(preview.toggleLoopPlayback())));
+        monitorTools.addView(loopTransportBtn);
 
         previewWrap.addView(monitorTools);
 
@@ -607,26 +615,6 @@ public class EditorActivity extends Activity {
         });
         transportBar.addView(stepFwdBtn);
 
-        // Loop Playback Toggle (🔁)
-        loopTransportBtn = new TextView(this);
-        Ui.setIcon(loopTransportBtn, R.drawable.ic_loop, text1Color(), 18);
-        loopTransportBtn.setContentDescription(I18n.t(this, "Loop", "\u05DC\u05D5\u05DC\u05D0\u05D4", "Bucle", "Boucle", "Schleife"));
-        loopTransportBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        loopTransportBtn.setGravity(Gravity.CENTER);
-        loopTransportBtn.setBackground(Ui.ripple(this, chipBgColor(), 19));
-        LinearLayout.LayoutParams lplp = new LinearLayout.LayoutParams(dp(38), dp(38));
-        lplp.setMarginEnd(dp(6));
-        loopTransportBtn.setLayoutParams(lplp);
-        loopTransportBtn.setOnClickListener(v -> {
-            if (preview != null) {
-                boolean loopOn = preview.toggleLoopPlayback();
-                loopTransportBtn.setBackground(Ui.ripple(this, loopOn ? BRAND : chipBgColor(), 19));
-                toast(loopOn
-                        ? I18n.t(this, "Loop playback ON", "\u05E0\u05D9\u05D2\u05D5\u05DF \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9 \u05E4\u05E2\u05D9\u05DC")
-                        : I18n.t(this, "Loop playback OFF", "\u05E0\u05D9\u05D2\u05D5\u05DF \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9 \u05DB\u05D1\u05D5\u05D9"));
-            }
-        });
-        transportBar.addView(loopTransportBtn);
 
         // Timecode readout
         transportTimeLabel = new TextView(this);
@@ -2974,8 +2962,6 @@ public class EditorActivity extends Activity {
     private void openMoreSheet() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(16);
-        root.setPadding(pad, dp(4), pad, 0);
 
         int[][] tools = {
                 {R.drawable.ic_backup, 1},
@@ -3007,7 +2993,7 @@ public class EditorActivity extends Activity {
                 () -> addMarker(),
                 () -> openTextManager(),
         };
-        int cols = 3;
+        int cols = 4;
         int rows = (labels.length + cols - 1) / cols;
         for (int r = 0; r < rows; r++) {
             LinearLayout row = new LinearLayout(this);
@@ -3018,7 +3004,7 @@ public class EditorActivity extends Activity {
                 int i = r * cols + c;
                 if (i >= labels.length) break;
                 final int fi = i;
-                LinearLayout tool = makeSheetIconTool(
+                LinearLayout tool = makeTool(
                         tools[i][0], labels[i], colors[i],
                         () -> {
                         });
@@ -3029,7 +3015,7 @@ public class EditorActivity extends Activity {
                     }
                     actions[fi].run();
                 });
-                row.addView(tool);
+                row.addView(tool, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             }
         }
 
@@ -3312,6 +3298,7 @@ public class EditorActivity extends Activity {
             nm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
             nm.setTypeface(ThemeHelper.medium());
             nm.setTextColor(text1Color());
+            nm.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
             tx.addView(nm);
             if (descs != null && descs[i] != null
                     && !descs[i].isEmpty()) {
@@ -3321,6 +3308,7 @@ public class EditorActivity extends Activity {
                         TypedValue.COMPLEX_UNIT_SP, 13);
                 ds.setTextColor(text2Color());
                 ds.setPadding(0, dp(2), 0, 0);
+                ds.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
                 tx.addView(ds);
             }
 
@@ -5894,7 +5882,7 @@ public class EditorActivity extends Activity {
                     toast(I18n.t(this, "No gallery app found", "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D4 \u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D9\u05EA \u05D2\u05DC\u05E8\u05D9\u05D4"));
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
             if (i % 2 == 1) lp.setMarginStart(dp(10));
             lp.bottomMargin = dp(10);
             grid.addView(card, lp);
@@ -6276,7 +6264,7 @@ public class EditorActivity extends Activity {
     }
 
     private LinearLayout.LayoutParams tileParams(int index) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         if (index > 0) lp.setMarginStart(dp(8));
         lp.bottomMargin = dp(8);
         return lp;
@@ -7794,6 +7782,8 @@ public class EditorActivity extends Activity {
         }
         // Save latest state before exporting.
         store.save(project);
+        if (preview != null) preview.pause();
+        syncPlayOverlay();
         openExportSheet();
     }
 

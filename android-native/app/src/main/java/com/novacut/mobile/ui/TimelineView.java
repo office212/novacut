@@ -1117,14 +1117,19 @@ public class TimelineView extends View {
             m.setScale(sc, sc);
             m.postTranslate(rect.left, rect.top);
             shader.setLocalMatrix(m);
+            // Full opacity: a leftover translucent paint made every clip after the first look dim.
+            paint.setColor(0xFFFFFFFF);
             paint.setShader(shader);
-            canvas.drawRoundRect(rect, dp(7), dp(7), paint);
+            canvas.drawRoundRect(rect, dp(9), dp(9), paint);
+            // Dark fade at the top and bottom only, under the labels.
+            paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
+                    new int[]{0x99000000, 0x00000000, 0x00000000, 0x80000000},
+                    new float[]{0f, 0.42f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(rect, dp(9), dp(9), paint);
             paint.setShader(null);
-            // Subtle dark gradient scrim at top for legible clip label
-            paint.setColor(0x55000000);
-            canvas.drawRoundRect(rect, dp(7), dp(7), paint);
         } else {
             int baseCol = colorFor(c);
+            paint.setColor(0xFFFFFFFF);
             paint.setShader(new LinearGradient(rect.left, rect.top, rect.left, rect.bottom,
                     baseCol, (baseCol & 0x00FFFFFF) | 0xCC000000, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(rect, dp(7), dp(7), paint);
