@@ -45,7 +45,7 @@ jobs:
           cache: gradle
       - run: npm ci
       - name: Build NovaCut Pro (native)
-        run: cd android-native && ./gradlew --no-daemon assembleRelease
+        run: cd android-native && ./gradlew --no-daemon testReleaseUnitTest assembleRelease
       - name: Build NovaCut Web
         run: |
           npm run android:sync
@@ -66,8 +66,11 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          profile: pixel_6
           disable-animations: true
-          script: bash tools/android-smoke-test.sh apks
+          script: |
+            bash tools/android-smoke-test.sh apks
+            python3 tools/android-screens.py apks/screens
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -76,4 +79,5 @@ jobs:
             apks/*.apk
             apks/*.png
             apks/*.log
+            apks/screens/*
           retention-days: 14

@@ -2,7 +2,6 @@ package com.novacut.mobile.ui;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -70,6 +69,11 @@ public class EditorActivity extends Activity {
     private static final int REQ_PICK_BA_IMAGE = 1007;
     private static final int REQ_WRITE_STORAGE = 1002;
     private static final int REQ_PICK_AUDIO = 1003;
+    private static final int REQ_MAGIC_PICK = 1010;
+    /** Style chosen in the Magic Edit sheet, waiting for the media picker result. */
+    private MagicEdit.Style pendingMagic;
+    /** Optional title typed in the Magic Edit sheet. */
+    private String pendingMagicTitle = "";
 
     private ProjectStore store;
     private Project project;
@@ -95,7 +99,6 @@ public class EditorActivity extends Activity {
     private String lastTapShapeId;
     private long lastTapShapeTime;
     private TextView transportPlayBtn;
-    private TextView ratioTopBtn;
     private TextView gridOverlayBtn;
     private TextView abCompareOverlayBtn;
     private TextView loopTransportBtn;
@@ -115,7 +118,7 @@ public class EditorActivity extends Activity {
     }
     private android.app.AlertDialog audioSheet;
     private android.app.AlertDialog textSheet;
-    private android.app.AlertDialog moreSheet;
+    private android.app.Dialog moreSheet;
     private com.novacut.mobile.audio.VoiceRecorder
             voiceRecorder =
             new com.novacut.mobile.audio.VoiceRecorder();
@@ -129,6 +132,7 @@ public class EditorActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        setTheme(ThemeHelper.themeRes(this));
         super.onCreate(savedInstanceState);
         LocaleHelper.applyDirection(this);
         ThemeHelper.applySystemBars(this);
@@ -154,6 +158,12 @@ public class EditorActivity extends Activity {
 
         setContentView(buildLayout());
         refreshClips();
+        // Started from "Magic Edit" on the home screen: go straight to the style picker.
+        if (savedInstanceState == null
+                && getIntent().getBooleanExtra(MainActivity.EXTRA_MAGIC, false)
+                && project.clips.isEmpty()) {
+            getWindow().getDecorView().post(this::openMagicEdit);
+        }
     }
 
     @Override
@@ -162,10 +172,53 @@ public class EditorActivity extends Activity {
         // Stop playback so it doesn't keep running in background.
         if (preview != null) preview.pause();
         syncPlayOverlay();
+        // Don't keep the microphone open in the background: finish the take.
+        if (voiceRecorder != null && voiceRecorder.isRecording()) {
+            stopVoiceRecord();
+        }
+        // Backing out of Magic Edit without picking anything leaves no empty project behind.
+        if (isFinishing() && project != null && getIntent().getBooleanExtra(MainActivity.EXTRA_MAGIC, false)
+                && project.clips.isEmpty() && project.textLayers.isEmpty() && project.audioTracks.isEmpty()) {
+            store.delete(project.id);
+            return;
+        }
         // Auto-save on leaving.
         if (project != null) {
             store.save(project);
         }
+    }
+
+    /** True while a tool panel (with its own "Back" row) is open in the dock. */
+    private boolean inlinePanelOpen = false;
+    private TextView titleLabel;
+
+    @Override
+    public void onBackPressed() {
+        // Back steps out one level at a time: tool panel -> selection -> leave the editor.
+        if (inlinePanelOpen) {
+            refreshDock();
+            return;
+        }
+        if (selectedClipId != null || selectedAudioId != null
+                || selectedTextId != null || selectedShapeId != null) {
+            clearSelection();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        thumbExecutor.execute(() -> {
+            if (frameReader != null) {
+                try {
+                    frameReader.release();
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        thumbExecutor.shutdown();
+        super.onDestroy();
     }
 
     // ---------------- UI ----------------
@@ -184,118 +237,56 @@ public class EditorActivity extends Activity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(ThemeHelper.cardBg(this));
+        topBar.setBackgroundColor(ThemeHelper.bg(this));
         int pad = dp(12);
-        topBar.setPadding(pad, dp(10), pad, dp(10));
-        topBar.setElevation(dp(4));
+        topBar.setPaddingRelative(dp(4), dp(4), pad, dp(4));
         topBar.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView back = new TextView(this);
-        back.setText(LocaleHelper.isRtl(this) ? "\u2192" : "\u2190");
-        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        back.setTypeface(Typeface.DEFAULT_BOLD);
-        back.setTextColor(ThemeHelper.text(this));
-        back.setGravity(Gravity.CENTER);
-        back.setBackground(ThemeHelper.rounded(chipBgColor(), dp(12), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(dp(38), dp(38));
-        backLp.setMarginEnd(dp(10));
-        back.setLayoutParams(backLp);
-        back.setOnClickListener(v -> finish());
-        topBar.addView(back);
+        android.widget.ImageView back = Ui.plainIcon(this, R.drawable.ic_back,
+                getString(R.string.action_back), v -> finish());
+        topBar.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView title = new TextView(this);
+        titleLabel = title;
         title.setText(project.name);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        title.setTypeface(ThemeHelper.display());
         title.setTextColor(ThemeHelper.text(this));
         title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         titleCol.addView(title);
 
-        TextView studioBadge = new TextView(this);
-        studioBadge.setText("NovaCut Studio v96 Ultra");
-        studioBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        studioBadge.setTextColor(BRAND);
-        studioBadge.setTypeface(Typeface.DEFAULT_BOLD);
-        titleCol.addView(studioBadge);
+        titleCol.setOnClickListener(v -> openTextInputSheet(
+                I18n.t(this, "Rename project", "\u05E9\u05D9\u05E0\u05D5\u05D9 \u05E9\u05DD \u05D4\u05E4\u05E8\u05D5\u05D9\u05E7\u05D8",
+                        "Renombrar proyecto", "Renommer le projet", "Projekt umbenennen"),
+                project.name,
+                I18n.t(this, "Save", "\u05E9\u05DE\u05D5\u05E8", "Guardar", "Enregistrer", "Speichern"),
+                false,
+                name -> {
+                    if (name == null || name.trim().isEmpty()) return;
+                    project.name = name.trim();
+                    store.save(project);
+                    title.setText(project.name);
+                }));
         topBar.addView(titleCol);
-
-        // Quick Aspect Ratio Pill in Top Bar
-        ratioTopBtn = new TextView(this);
-        ratioTopBtn.setText("\uD83D\uDCD0 " + currentRatioLabel());
-        ratioTopBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        ratioTopBtn.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        ratioTopBtn.setTextColor(ThemeHelper.text(this));
-        ratioTopBtn.setGravity(Gravity.CENTER);
-        ratioTopBtn.setPadding(dp(10), 0, dp(10), 0);
-        ratioTopBtn.setBackground(ThemeHelper.rounded(chipBgColor(), dp(10), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
-        rlp.setMarginEnd(dp(6));
-        ratioTopBtn.setLayoutParams(rlp);
-        ratioTopBtn.setOnClickListener(v -> openRatioDialog());
-        topBar.addView(ratioTopBtn);
-
-        // Theme quick toggle in top bar
-        TextView themeTop = new TextView(this);
-        themeTop.setText(ThemeHelper.isDark(this) ? "\u2600\uFE0F" : "\uD83C\uDF19");
-        themeTop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        themeTop.setGravity(Gravity.CENTER);
-        themeTop.setBackground(ThemeHelper.rounded(chipBgColor(), dp(10), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams thlp = new LinearLayout.LayoutParams(dp(34), dp(34));
-        thlp.setMarginEnd(dp(5));
-        themeTop.setLayoutParams(thlp);
-        themeTop.setOnClickListener(v -> {
-            if (project != null) store.save(project);
-            ThemeHelper.toggle(this);
-            recreate();
-        });
-        topBar.addView(themeTop);
-
-        // Undo / redo (sleek pills, top bar)
-        TextView undoTop = new TextView(this);
-        undoTop.setText("\u21B6");
-        undoTop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        undoTop.setTypeface(Typeface.DEFAULT_BOLD);
-        undoTop.setTextColor(ThemeHelper.text(this));
-        undoTop.setGravity(Gravity.CENTER);
-        undoTop.setBackground(ThemeHelper.rounded(chipBgColor(), dp(10), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(dp(34), dp(34));
-        ulp.setMarginEnd(dp(4));
-        undoTop.setLayoutParams(ulp);
-        undoTop.setOnClickListener(v -> undo());
-        topBar.addView(undoTop);
-
-        TextView redoTop = new TextView(this);
-        redoTop.setText("\u21B7");
-        redoTop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        redoTop.setTypeface(Typeface.DEFAULT_BOLD);
-        redoTop.setTextColor(ThemeHelper.text(this));
-        redoTop.setGravity(Gravity.CENTER);
-        redoTop.setBackground(ThemeHelper.rounded(chipBgColor(), dp(10), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams rdlp = new LinearLayout.LayoutParams(dp(34), dp(34));
-        rdlp.setMarginEnd(dp(8));
-        redoTop.setLayoutParams(rdlp);
-        redoTop.setOnClickListener(v -> redo());
-        topBar.addView(redoTop);
 
         // Export (hero action, top right)
         TextView exportTop = new TextView(this);
-        exportTop.setText("\u2B06 " + getString(R.string.export_title));
+        exportTop.setText(getString(R.string.export_title));
         exportTop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        exportTop.setTypeface(Typeface.DEFAULT_BOLD);
-        exportTop.setTextColor(0xFFFFFFFF);
+        exportTop.setTypeface(ThemeHelper.medium());
+        exportTop.setTextColor(ThemeHelper.onAccent());
         exportTop.setGravity(Gravity.CENTER);
-        exportTop.setPadding(dp(14), dp(8), dp(14), dp(8));
-        exportTop.setMinimumHeight(dp(38));
-        exportTop.setBackground(ThemeHelper.gradientPill(
-                ThemeHelper.accentStart(), ThemeHelper.accentEnd(), dp(14)));
-        exportTop.setElevation(dp(4));
+        exportTop.setPadding(dp(16), dp(8), dp(16), dp(8));
+        exportTop.setMinimumHeight(dp(36));
+        exportTop.setBackground(Ui.ripple(this, ThemeHelper.primaryGradient(dp(10)), 10));
         exportTop.setOnClickListener(v -> startExport());
         topBar.addView(exportTop);
 
@@ -305,6 +296,10 @@ public class EditorActivity extends Activity {
         renderer = new TimelineRenderer();
         preview = new PreviewView(this);
         preview.setRenderer(renderer);
+        preview.setOnEnded(() -> {
+            syncPlayOverlay();
+            if (timeline != null) timeline.sync();
+        });
         preview.setProject(project);
         android.graphics.drawable.GradientDrawable prvBg =
                 new android.graphics.drawable.GradientDrawable();
@@ -404,77 +399,19 @@ public class EditorActivity extends Activity {
         });
 
         android.widget.FrameLayout previewWrap = new android.widget.FrameLayout(this);
+        // Time runs left to right in every language: preview, transport and timeline stay LTR.
+        previewWrap.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.2f);
-        prevLp.setMargins(pad, dp(6), pad, 0);
+        prevLp.setMargins(0, dp(2), 0, 0);
         previewWrap.setLayoutParams(prevLp);
         previewWrap.addView(preview,
                 new android.widget.FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Floating Studio Monitor Utility Pills (Grid, A/B Compare, 1-Tap Scene)
-        LinearLayout monitorTools = new LinearLayout(this);
-        monitorTools.setOrientation(LinearLayout.HORIZONTAL);
-        android.widget.FrameLayout.LayoutParams mtLp =
-                new android.widget.FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        Gravity.TOP | Gravity.END);
-        mtLp.setMargins(dp(10), dp(10), dp(22), 0);
-        monitorTools.setLayoutParams(mtLp);
-
-        gridOverlayBtn = new TextView(this);
-        gridOverlayBtn.setText("\u229E " + I18n.t(this, "Grid", "\u05E8\u05E9\u05EA", "Gu\u00EDa", "Grille", "Raster"));
-        gridOverlayBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-        gridOverlayBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        gridOverlayBtn.setTextColor(0xFFFFFFFF);
-        gridOverlayBtn.setPadding(dp(9), dp(5), dp(9), dp(5));
-        gridOverlayBtn.setBackground(ThemeHelper.rounded(0xAA0F172A, dp(10), dp(1), 0x44FFFFFF));
-        gridOverlayBtn.setOnClickListener(v -> {
-            boolean on = preview.toggleSafeGrid();
-            gridOverlayBtn.setBackground(ThemeHelper.rounded(on ? BRAND : 0xAA0F172A, dp(10), dp(1), 0x44FFFFFF));
-        });
-        monitorTools.addView(gridOverlayBtn);
-
-        abCompareOverlayBtn = new TextView(this);
-        abCompareOverlayBtn.setText("\uD83C\uDF13 A/B");
-        abCompareOverlayBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-        abCompareOverlayBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        abCompareOverlayBtn.setTextColor(0xFFFFFFFF);
-        abCompareOverlayBtn.setPadding(dp(9), dp(5), dp(9), dp(5));
-        abCompareOverlayBtn.setBackground(ThemeHelper.rounded(0xAA0F172A, dp(10), dp(1), 0x44FFFFFF));
-        LinearLayout.LayoutParams abLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        abLp.setMarginStart(dp(6));
-        abCompareOverlayBtn.setLayoutParams(abLp);
-        abCompareOverlayBtn.setOnClickListener(v -> {
-            boolean on = preview.toggleAbCompareMode();
-            abCompareOverlayBtn.setBackground(ThemeHelper.rounded(on ? BRAND : 0xAA0F172A, dp(10), dp(1), 0x44FFFFFF));
-            toast(on
-                    ? I18n.t(this, "Drag split line on video to compare before/after", "\u05D2\u05E8\u05D5\u05E8 \u05D0\u05EA \u05E7\u05D5 \u05D4\u05D4\u05E9\u05D5\u05D5\u05D0\u05D4 \u05E2\u05DC \u05D4\u05DE\u05E1\u05DA")
-                    : I18n.t(this, "A/B Compare off", "\u05D4\u05E9\u05D5\u05D5\u05D0\u05EA \u05DC\u05E4\u05E0\u05D9/\u05D0\u05D7\u05E8\u05D9 \u05DB\u05D1\u05D5\u05D9\u05D4"));
-        });
-        monitorTools.addView(abCompareOverlayBtn);
-
-        TextView sceneOverlayBtn = new TextView(this);
-        sceneOverlayBtn.setText("\u2728 " + I18n.t(this, "+Scene", "+\u05E1\u05E6\u05E0\u05D4", "+Escena", "+Sc\u00E8ne", "+Szene"));
-        sceneOverlayBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-        sceneOverlayBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        sceneOverlayBtn.setTextColor(0xFFFFFFFF);
-        sceneOverlayBtn.setPadding(dp(9), dp(5), dp(9), dp(5));
-        sceneOverlayBtn.setBackground(ThemeHelper.rounded(0xAA0F172A, dp(10), dp(1), 0x44FFFFFF));
-        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        scLp.setMarginStart(dp(6));
-        sceneOverlayBtn.setLayoutParams(scLp);
-        sceneOverlayBtn.setOnClickListener(v -> openStudioScenePicker());
-        monitorTools.addView(sceneOverlayBtn);
-
-        previewWrap.addView(monitorTools);
-
         playOverlay = new TextView(this);
-        playOverlay.setText("\u25B6");
+        Ui.setIcon(playOverlay, R.drawable.ic_play, 0xFFFFFFFF, 34);
         playOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
         playOverlay.setTextColor(0xFFFFFFFF);
         playOverlay.setGravity(Gravity.CENTER);
@@ -489,7 +426,6 @@ public class EditorActivity extends Activity {
                 new android.widget.FrameLayout.LayoutParams(ols, ols, Gravity.CENTER);
         playOverlay.setLayoutParams(olp);
         playOverlay.setOnClickListener(v -> togglePlay());
-        previewWrap.addView(playOverlay);
 
         // Empty state: illustration + 1-tap studio actions when no clips.
         emptyState = new LinearLayout(this);
@@ -503,263 +439,104 @@ public class EditorActivity extends Activity {
                         Gravity.CENTER);
         emptyState.setLayoutParams(eslp);
 
-        ImageView esImg = new ImageView(this);
-        esImg.setImageResource(R.drawable.empty_timeline_art);
-        int esw = dp(170);
-        LinearLayout.LayoutParams esilp =
-                new LinearLayout.LayoutParams(esw, (int) (esw * 507f / 760f));
-        esImg.setLayoutParams(esilp);
-        esImg.setAlpha(0.92f);
-        emptyState.addView(esImg);
-
         TextView esTitle = new TextView(this);
-        esTitle.setText(getString(R.string.empty_timeline));
-        esTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        esTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        esTitle.setTextColor(0xFFFFFFFF);
+        esTitle.setText(I18n.t(this, "Start your video", "\u05DE\u05EA\u05D7\u05D9\u05DC\u05D9\u05DD \u05E1\u05E8\u05D8\u05D5\u05DF",
+                "Empieza tu video", "Commencez votre vid\u00E9o", "Starte dein Video"));
+        esTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        esTitle.setTypeface(ThemeHelper.display());
+        esTitle.setTextColor(text1Color());
         esTitle.setGravity(Gravity.CENTER);
-        esTitle.setPadding(0, dp(10), 0, 0);
         emptyState.addView(esTitle);
-
-        LinearLayout esBtnRow = new LinearLayout(this);
-        esBtnRow.setOrientation(LinearLayout.HORIZONTAL);
-        esBtnRow.setGravity(Gravity.CENTER);
-        esBtnRow.setPadding(0, dp(12), 0, 0);
-
-        TextView esMediaBtn = new TextView(this);
-        esMediaBtn.setText("\uD83D\uDCC2 " + getString(R.string.dock_media));
-        esMediaBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        esMediaBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        esMediaBtn.setTextColor(0xFFFFFFFF);
-        esMediaBtn.setPadding(dp(14), dp(9), dp(14), dp(9));
-        esMediaBtn.setBackground(ThemeHelper.gradientPill(ThemeHelper.accentStart(), ThemeHelper.accentEnd(), dp(12)));
-        esMediaBtn.setOnClickListener(v -> openMediaPicker());
-        esBtnRow.addView(esMediaBtn);
-
-        TextView esSceneBtn = new TextView(this);
-        esSceneBtn.setText("\u2728 " + I18n.t(this, "Studio Scene", "\u05E1\u05E6\u05E0\u05EA \u05D0\u05D5\u05DC\u05E4\u05DF", "Escena Estudio", "Sc\u00E8ne Studio", "Studio-Szene"));
-        esSceneBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        esSceneBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        esSceneBtn.setTextColor(0xFFFFFFFF);
-        esSceneBtn.setPadding(dp(14), dp(9), dp(14), dp(9));
-        esSceneBtn.setBackground(ThemeHelper.rounded(0xFF1E2638, dp(12), dp(1), 0x556366F1));
-        LinearLayout.LayoutParams esScLp = new LinearLayout.LayoutParams(
+        TextView esSub = new TextView(this);
+        esSub.setText(I18n.t(this, "Add clips yourself, or let Magic Edit do it",
+                "\u05DE\u05D5\u05E1\u05D9\u05E4\u05D9\u05DD \u05E7\u05DC\u05D9\u05E4\u05D9\u05DD \u05DC\u05D1\u05D3, \u05D0\u05D5 \u05E0\u05D5\u05EA\u05E0\u05D9\u05DD \u05DC\u05E2\u05E8\u05D9\u05DB\u05EA \u05D4\u05E7\u05E1\u05DD \u05DC\u05E2\u05D1\u05D5\u05D3",
+                "A\u00F1ade clips o usa la Edici\u00F3n m\u00E1gica", "Ajoutez des clips ou utilisez le Montage magique",
+                "Clips hinzuf\u00FCgen oder den Magischen Schnitt nutzen"));
+        esSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        esSub.setTextColor(text2Color());
+        esSub.setGravity(Gravity.CENTER);
+        esSub.setPadding(0, dp(6), 0, dp(20));
+        emptyState.addView(esSub);
+        LinearLayout esRow = new LinearLayout(this);
+        esRow.setGravity(Gravity.CENTER);
+        TextView esMedia = pillButton(getString(R.string.dock_media), R.drawable.ic_plus, true, () -> openMediaPicker());
+        TextView esMagic = pillButton(I18n.t(this, "Magic Edit", "\u05E2\u05E8\u05D9\u05DB\u05EA \u05E7\u05E1\u05DD", "Edici\u00F3n m\u00E1gica", "Montage magique", "Magischer Schnitt"),
+                R.drawable.ic_magic, false, () -> openMagicEdit());
+        LinearLayout.LayoutParams esmLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        esScLp.setMarginStart(dp(8));
-        esSceneBtn.setLayoutParams(esScLp);
-        esSceneBtn.setOnClickListener(v -> openStudioScenePicker());
-        esBtnRow.addView(esSceneBtn);
-
-        emptyState.addView(esBtnRow);
+        esmLp.setMarginStart(dp(10));
+        esRow.addView(esMedia);
+        esRow.addView(esMagic, esmLp);
+        emptyState.addView(esRow);
         previewWrap.addView(emptyState);
         root.addView(previewWrap);
 
-        // ---- Pro Transport & Timeline Zoom Bar ----
-        LinearLayout transportBar = new LinearLayout(this);
-        transportBar.setOrientation(LinearLayout.HORIZONTAL);
-        transportBar.setGravity(Gravity.CENTER_VERTICAL);
-        transportBar.setPadding(pad, dp(6), pad, dp(2));
-        transportBar.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // Play / Pause pill button
-        transportPlayBtn = new TextView(this);
-        transportPlayBtn.setText("\u25B6");
-        transportPlayBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        transportPlayBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        transportPlayBtn.setTextColor(0xFFFFFFFF);
-        transportPlayBtn.setGravity(Gravity.CENTER);
-        transportPlayBtn.setBackground(ThemeHelper.rounded(BRAND, dp(10), 0, 0));
-        LinearLayout.LayoutParams tplp = new LinearLayout.LayoutParams(dp(38), dp(32));
-        tplp.setMarginEnd(dp(6));
-        transportPlayBtn.setLayoutParams(tplp);
-        transportPlayBtn.setOnClickListener(v -> togglePlay());
-        transportBar.addView(transportPlayBtn);
-
-        // Step backward (-0.2s)
-        TextView stepBackBtn = new TextView(this);
-        stepBackBtn.setText("\u23EE");
-        stepBackBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        stepBackBtn.setTextColor(text1Color());
-        stepBackBtn.setGravity(Gravity.CENTER);
-        stepBackBtn.setBackground(ThemeHelper.rounded(chipBgColor(), dp(8), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(dp(32), dp(32));
-        sblp.setMarginEnd(dp(4));
-        stepBackBtn.setLayoutParams(sblp);
-        stepBackBtn.setOnClickListener(v -> {
-            if (preview != null) {
-                preview.seekTo(Math.max(0, preview.getTimeMs() - 200));
-                syncPlayOverlay();
-                if (timeline != null) timeline.sync();
-            }
-        });
-        transportBar.addView(stepBackBtn);
-
-        // Step forward (+0.2s)
-        TextView stepFwdBtn = new TextView(this);
-        stepFwdBtn.setText("\u23ED");
-        stepFwdBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        stepFwdBtn.setTextColor(text1Color());
-        stepFwdBtn.setGravity(Gravity.CENTER);
-        stepFwdBtn.setBackground(ThemeHelper.rounded(chipBgColor(), dp(8), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams sflp = new LinearLayout.LayoutParams(dp(32), dp(32));
-        sflp.setMarginEnd(dp(8));
-        stepFwdBtn.setLayoutParams(sflp);
-        stepFwdBtn.setOnClickListener(v -> {
-            if (preview != null) {
-                preview.seekTo(Math.min(project.videoDurationMs(), preview.getTimeMs() + 200));
-                syncPlayOverlay();
-                if (timeline != null) timeline.sync();
-            }
-        });
-        transportBar.addView(stepFwdBtn);
-
-        // Loop Playback Toggle (🔁)
-        loopTransportBtn = new TextView(this);
-        loopTransportBtn.setText("\uD83D\uDD01");
-        loopTransportBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        loopTransportBtn.setGravity(Gravity.CENTER);
-        loopTransportBtn.setBackground(ThemeHelper.rounded(chipBgColor(), dp(8), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams lplp = new LinearLayout.LayoutParams(dp(30), dp(32));
-        lplp.setMarginEnd(dp(6));
-        loopTransportBtn.setLayoutParams(lplp);
-        loopTransportBtn.setOnClickListener(v -> {
-            if (preview != null) {
-                boolean loopOn = preview.toggleLoopPlayback();
-                loopTransportBtn.setBackground(ThemeHelper.rounded(loopOn ? BRAND : chipBgColor(), dp(8), dp(1), cardBorderColor()));
-                toast(loopOn
-                        ? I18n.t(this, "Loop playback ON", "\u05E0\u05D9\u05D2\u05D5\u05DF \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9 \u05E4\u05E2\u05D9\u05DC")
-                        : I18n.t(this, "Loop playback OFF", "\u05E0\u05D9\u05D2\u05D5\u05DF \u05DE\u05D7\u05D6\u05D5\u05E8\u05D9 \u05DB\u05D1\u05D5\u05D9"));
-            }
-        });
-        transportBar.addView(loopTransportBtn);
-
-        // Timecode readout
+        // ---- Playback row: time, play, undo and redo ----
+        android.widget.FrameLayout transportBar = new android.widget.FrameLayout(this);
+        transportBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        transportBar.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
         transportTimeLabel = new TextView(this);
-        transportTimeLabel.setText("0:00 / 0:00");
         transportTimeLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        transportTimeLabel.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        transportTimeLabel.setTypeface(ThemeHelper.medium());
+        transportTimeLabel.setFontFeatureSettings("tnum");
+        transportTimeLabel.setSingleLine(true);
         transportTimeLabel.setTextColor(text2Color());
-        transportTimeLabel.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        transportBar.addView(transportTimeLabel);
-
-        // Quick Split button
-        TextView quickSplitBtn = new TextView(this);
-        quickSplitBtn.setText("\u2702 " + getString(R.string.action_split));
-        quickSplitBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        quickSplitBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        quickSplitBtn.setTextColor(text1Color());
-        quickSplitBtn.setGravity(Gravity.CENTER);
-        quickSplitBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
-        quickSplitBtn.setBackground(ThemeHelper.rounded(chipBgColor(), dp(8), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams qslp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
-        qslp.setMarginEnd(dp(6));
-        quickSplitBtn.setLayoutParams(qslp);
-        quickSplitBtn.setOnClickListener(v -> {
-            if (selectedClip() != null) splitSelected();
-            else if (selectedAudio() != null) splitAudioSelected();
-            else {
-                Clip active = renderer != null ? renderer.findActiveClip(project, preview != null ? preview.getTimeMs() : 0) : null;
-                if (active != null) {
-                    selectClip(active.id);
-                    splitSelected();
-                } else {
-                    toast(I18n.t(this, "Select a clip to split", "\u05D1\u05D7\u05E8 \u05E7\u05DC\u05D9\u05E4 \u05DC\u05E4\u05D9\u05E6\u05D5\u05DC", "Selecciona un clip", "S\u00E9lectionnez un clip", "Clip ausw\u00E4hlen"));
-                }
-            }
-        });
-        transportBar.addView(quickSplitBtn);
-
-        // Quick Beat Marker button (🚩)
-        TextView quickMarkerBtn = new TextView(this);
-        quickMarkerBtn.setText("\uD83D\uDEA9");
-        quickMarkerBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        quickMarkerBtn.setGravity(Gravity.CENTER);
-        quickMarkerBtn.setBackground(ThemeHelper.rounded(chipBgColor(), dp(8), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams qmlp = new LinearLayout.LayoutParams(dp(30), dp(32));
-        qmlp.setMarginEnd(dp(5));
-        quickMarkerBtn.setLayoutParams(qmlp);
-        quickMarkerBtn.setOnClickListener(v -> addMarker());
-        transportBar.addView(quickMarkerBtn);
-
-        // Zoom Out (-)
-        TextView zoomOutBtn = new TextView(this);
-        zoomOutBtn.setText("\u2212");
-        zoomOutBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        zoomOutBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        zoomOutBtn.setTextColor(text1Color());
-        zoomOutBtn.setGravity(Gravity.CENTER);
-        zoomOutBtn.setBackground(ThemeHelper.rounded(chipBgColor(), dp(8), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams zolp = new LinearLayout.LayoutParams(dp(30), dp(32));
-        zolp.setMarginEnd(dp(4));
-        zoomOutBtn.setLayoutParams(zolp);
-        zoomOutBtn.setOnClickListener(v -> {
-            if (timeline != null) timeline.setZoom(timeline.getZoom() * 0.75f);
-        });
-        transportBar.addView(zoomOutBtn);
-
-        // Zoom Fit
-        TextView zoomFitBtn = new TextView(this);
-        zoomFitBtn.setText(I18n.t(this, "Fit", "\u05D4\u05EA\u05D0\u05DD", "Ajustar", "Ajuster", "Passend"));
-        zoomFitBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        zoomFitBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        zoomFitBtn.setTextColor(text1Color());
-        zoomFitBtn.setGravity(Gravity.CENTER);
-        zoomFitBtn.setPadding(dp(8), 0, dp(8), 0);
-        zoomFitBtn.setBackground(ThemeHelper.rounded(chipBgColor(), dp(8), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams zflp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
-        zflp.setMarginEnd(dp(4));
-        zoomFitBtn.setLayoutParams(zflp);
-        zoomFitBtn.setOnClickListener(v -> {
-            if (timeline != null) timeline.zoomToFit(getResources().getDisplayMetrics().widthPixels - dp(32));
-        });
-        transportBar.addView(zoomFitBtn);
-
-        // Zoom In (+)
-        TextView zoomInBtn = new TextView(this);
-        zoomInBtn.setText("+");
-        zoomInBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        zoomInBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        zoomInBtn.setTextColor(text1Color());
-        zoomInBtn.setGravity(Gravity.CENTER);
-        zoomInBtn.setBackground(ThemeHelper.rounded(chipBgColor(), dp(8), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams zilp = new LinearLayout.LayoutParams(dp(30), dp(32));
-        zoomInBtn.setLayoutParams(zilp);
-        zoomInBtn.setOnClickListener(v -> {
-            if (timeline != null) timeline.setZoom(timeline.getZoom() * 1.33f);
-        });
-        transportBar.addView(zoomInBtn);
-
+        android.widget.FrameLayout.LayoutParams ttlp = new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        ttlp.leftMargin = dp(16);
+        transportBar.addView(transportTimeLabel, ttlp);
+        transportPlayBtn = new TextView(this);
+        Ui.setIcon(transportPlayBtn, R.drawable.ic_play, text1Color(), 26);
+        transportPlayBtn.setContentDescription(I18n.t(this, "Play", "\u05E0\u05D2\u05DF", "Reproducir", "Lire", "Abspielen"));
+        transportPlayBtn.setBackground(Ui.ripple(this, 0, 24));
+        transportPlayBtn.setOnClickListener(v -> togglePlay());
+        transportBar.addView(transportPlayBtn, new android.widget.FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER));
+        LinearLayout history = new LinearLayout(this);
+        history.addView(Ui.plainIcon(this, R.drawable.ic_undo,
+                I18n.t(this, "Undo", "\u05D1\u05D9\u05D8\u05D5\u05DC \u05E4\u05E2\u05D5\u05DC\u05D4", "Deshacer", "Annuler", "R\u00FCckg\u00E4ngig"), v -> undo()),
+                new LinearLayout.LayoutParams(dp(44), dp(44)));
+        history.addView(Ui.plainIcon(this, R.drawable.ic_redo,
+                I18n.t(this, "Redo", "\u05D1\u05D9\u05E6\u05D5\u05E2 \u05D7\u05D5\u05D6\u05E8", "Rehacer", "R\u00E9tablir", "Wiederholen"), v -> redo()),
+                new LinearLayout.LayoutParams(dp(44), dp(44)));
+        android.widget.FrameLayout.LayoutParams hlp = new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        hlp.rightMargin = dp(6);
+        transportBar.addView(history, hlp);
         root.addView(transportBar);
 
         // ---- Visual timeline (scrub + tap to edit) ----
-        // Horizontally scrollable for long timelines.
-        HorizontalScrollView timelineScroll =
-                new HorizontalScrollView(this);
-        timelineScroll.setHorizontalScrollBarEnabled(
-                false);
-        timelineScroll.setBackground(ThemeHelper.rounded(
-                ThemeHelper.timelineBg(this), dp(14), dp(1), cardBorderColor()));
-        LinearLayout.LayoutParams tlp =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(178));
-        tlp.setMargins(pad, dp(4), pad, 0);
-        timelineScroll.setLayoutParams(tlp);
         timeline = new TimelineView(this);
-        timeline.setLayoutParams(
-                new ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams
-                                .WRAP_CONTENT,
-                        ViewGroup.LayoutParams
-                                .MATCH_PARENT));
-        timelineScroll.addView(timeline);
-        root.addView(timelineScroll);
+        root.addView(timeline, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(214)));
         timeline.setListener(new TimelineView.TimelineListener() {
+            @Override
+            public void onScrubStart() {
+                if (preview != null && preview.isPlaying()) {
+                    preview.pause();
+                    syncPlayOverlay();
+                }
+            }
+
+            @Override
+            public void onAddMedia() {
+                openMediaPicker();
+            }
+
+            @Override
+            public void onAddAudio() {
+                openAudioManager();
+            }
+
+            @Override
+            public void onAddText() {
+                openTextEditor(null);
+            }
+
+            @Override
+            public void onTransitionTap(Clip clip) {
+                selectClip(clip.id);
+                showInlineTransition(clip);
+            }
+
             @Override
             public void onSeek(long ms) {
                 if (preview != null) {
@@ -1000,48 +777,30 @@ public class EditorActivity extends Activity {
         });
         timeline.setTimeSource(preview);
         timeline.setProject(project);
-        timeline.setThumbProvider(c -> {
-            android.graphics.Bitmap b = thumbCache.get(c.id);
-            if (b != null && !b.isRecycled()) return b;
-            new Thread(() -> {
-                android.graphics.Bitmap t = makeThumb(c);
-                if (t != null) {
-                    thumbCache.put(c.id, t);
-                    timeline.post(() -> timeline.invalidate());
-                }
-            }).start();
-            return null;
-        });
-        // ---- Info line ----
-        infoLabel = new TextView(this);
-        infoLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        infoLabel.setTextColor(text2Color());
-        infoLabel.setPadding(pad, dp(6), pad, dp(4));
-        root.addView(infoLabel);
-
-        // ---- Bottom Studio Dock (Elevated Glass Pill Card) ----
+        timeline.setThumbProvider(this::frameFor);
+        // ---- Tools: one edge-to-edge bar; panels open in the same place ----
         LinearLayout dockWrap = new LinearLayout(this);
-        dockWrap.setOrientation(LinearLayout.HORIZONTAL);
-        dockWrap.setGravity(Gravity.CENTER_HORIZONTAL);
-        dockWrap.setPadding(pad, dp(2), pad, dp(12));
-        dockWrap.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        root.addView(dockWrap);
+        dockWrap.setBackgroundColor(ThemeHelper.surface(this));
+        root.addView(dockWrap, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        android.widget.HorizontalScrollView dockScroll =
-                new android.widget.HorizontalScrollView(this);
-        dockScroll.setHorizontalScrollBarEnabled(false);
-        dockScroll.setBackground(ThemeHelper.rounded(cardBgColor(), dp(20), dp(1), cardBorderColor()));
-        dockScroll.setElevation(dp(4));
-        dockScroll.setLayoutParams(new LinearLayout.LayoutParams(
+        CappedScrollView dockV = new CappedScrollView(this, dp(250));
+        dockV.setVerticalScrollBarEnabled(false);
+        dockV.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        dockWrap.addView(dockScroll);
+        dockWrap.addView(dockV);
+        android.widget.HorizontalScrollView dockScroll = new DockScroll(this);
+        dockScroll.setHorizontalScrollBarEnabled(false);
+        // Panels fill the dock's width (sliders need a real width); tool rows still scroll.
+        dockScroll.setFillViewport(true);
+        dockV.addView(dockScroll, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
         dock = new LinearLayout(this);
         dock.setOrientation(LinearLayout.HORIZONTAL);
         dock.setGravity(Gravity.CENTER_VERTICAL);
-        dock.setPadding(dp(8), dp(4), dp(8), dp(4));
+        dock.setPadding(dp(4), dp(6), dp(4), dp(6));
         dockScroll.addView(dock,
                 new android.widget.FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1203,17 +962,8 @@ public class EditorActivity extends Activity {
     private void showInlineAudioToolbar(
             com.novacut.mobile.models.AudioClip a) {
         if (dock == null) return;
-        dock.removeAllViews();
-        HorizontalScrollView hsv =
-                new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        hsv.addView(row);
-        dock.addView(hsv);
-
-        row.addView(makeTool(R.drawable.ic_edit,
+        LinearLayout row = toolRow();
+        row.addView(makeTool(R.drawable.ic_volume,
                 I18n.t(this, "Volume", "\u05E2\u05D5\u05E6\u05DE\u05D4", "Volumen", "Volume", "Lautst\u00E4rke"), 0xFF8B5CF6,
                 () -> showInlineAudioVolume(a)));
         row.addView(makeTool(R.drawable.ic_split,
@@ -1223,10 +973,10 @@ public class EditorActivity extends Activity {
                 R.drawable.ic_duplicate, "Copy",
                 text1Color(),
                 this::duplicateAudioSelected));
-        row.addView(makeTool(R.drawable.ic_audio,
+        row.addView(makeTool(R.drawable.ic_sfx,
                 I18n.t(this, "Trim Silence", "\u05D7\u05EA\u05D5\u05DA \u05E9\u05E7\u05D8", "Cortar silencio", "Couper silence", "Stille k\u00FCrzen"), text1Color(),
                 () -> trimSilence(a)));
-        row.addView(makeTool(R.drawable.ic_audio,
+        row.addView(makeTool(R.drawable.ic_mute,
                 a.muted ? getString(R.string.action_unmute) : getString(R.string.action_mute),
                 text1Color(), () -> {
                     pushUndo();
@@ -1252,27 +1002,8 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
-        TextView back = new TextView(this);
-        back.setText("\u25C0 " + getString(R.string.action_back));
-        back.setTextColor(0xFF6366F1);
-        back.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 16);
-        back.setTypeface(Typeface.DEFAULT_BOLD);
-        back.setPadding(dp(16), dp(12), dp(16),
-                dp(12));
-        back.setOnClickListener(v ->
-                showInlineAudioToolbar(a));
-        col.addView(back);
-
-        TextView title = new TextView(this);
-        title.setText("\uD83D\uDD0A " + I18n.t(this, "Volume", "\u05E2\u05D5\u05E6\u05DE\u05D4", "Volumen", "Volume", "Lautst\u00E4rke"));
-        title.setTextColor(com.novacut.mobile.ui.ThemeHelper.text(this));
-        title.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-
+        dock.addView(col, panelParams());
+        panelHeader(col, I18n.t(this, "Volume", "\u05E2\u05D5\u05E6\u05DE\u05D4", "Volumen", "Volume", "Lautst\u00E4rke"), () -> showInlineAudioToolbar(a));
         col.addView(makeHint("0-150%"));
         SeekBar vSb = makeSlider(150,
                 (int) (a.volume * 100));
@@ -1280,7 +1011,7 @@ public class EditorActivity extends Activity {
         TextView vVal = new TextView(this);
         vVal.setText(
                 Math.round(a.volume * 100) + "%");
-        vVal.setTextColor(0xFF6366F1);
+        vVal.setTextColor(BRAND);
         col.addView(vVal);
         vSb.setOnSeekBarChangeListener(
                 new SeekBar.OnSeekBarChangeListener() {
@@ -1293,10 +1024,10 @@ public class EditorActivity extends Activity {
                     }
                     public void onStartTrackingTouch(
                             SeekBar sb) {
+                        pushUndo();
                     }
                     public void onStopTrackingTouch(
                             SeekBar sb) {
-                        pushUndo();
                         store.save(project);
                     }
                 });
@@ -1305,16 +1036,7 @@ public class EditorActivity extends Activity {
     /** Inline text toolbar. */
     private void showInlineTextToolbar(TextLayer t) {
         if (dock == null) return;
-        dock.removeAllViews();
-        HorizontalScrollView hsv =
-                new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        hsv.addView(row);
-        dock.addView(hsv);
-
+        LinearLayout row = toolRow();
         row.addView(makeTool(R.drawable.ic_edit,
                 getString(R.string.action_edit), BRAND,
                 () -> openTextEditor(t)));
@@ -1363,89 +1085,6 @@ public class EditorActivity extends Activity {
                 }));
     }
 
-    /** Inline text edit (content, size, color, position). */
-    private void showInlineTextEdit(TextLayer t) {
-        if (dock == null) return;
-        dock.removeAllViews();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
-        TextView back = new TextView(this);
-        back.setText("\u25C0 " + getString(R.string.action_back));
-        back.setTextColor(0xFF6366F1);
-        back.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 16);
-        back.setTypeface(Typeface.DEFAULT_BOLD);
-        back.setPadding(dp(16), dp(12), dp(16),
-                dp(12));
-        back.setOnClickListener(v ->
-                showInlineTextToolbar(t));
-        col.addView(back);
-
-        TextView title = new TextView(this);
-        title.setText("\u270F\uFE0F " + I18n.t(this, "Edit Text", "\u05E2\u05E8\u05D9\u05DB\u05EA \u05D8\u05E7\u05E1\u05D8", "Editar Texto", "Modifier le Texte", "Text bearbeiten"));
-        title.setTextColor(com.novacut.mobile.ui.ThemeHelper.text(this));
-        title.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-
-        Runnable live = () -> {
-            if (preview != null)
-                preview.invalidate();
-        };
-        // Text content
-        EditText et = new EditText(this);
-        et.setHint(I18n.t(this, "Type something...", "\u05D4\u05E7\u05DC\u05D3 \u05D8\u05E7\u05E1\u05D8...", "Escribe algo...", "\u00C9crivez quelque chose...", "Text eingeben..."));
-        et.setText(t.text);
-        et.setTextColor(text1Color());
-        col.addView(et);
-        et.addTextChangedListener(
-                new android.text.TextWatcher() {
-                    public void beforeTextChanged(
-                            CharSequence s, int st,
-                            int c, int a) {
-                    }
-                    public void onTextChanged(
-                            CharSequence s, int st,
-                            int b, int c) {
-                        t.text = s.toString();
-                        live.run();
-                    }
-                    public void afterTextChanged(
-                            android.text.Editable s) {
-                        store.save(project);
-                    }
-                });
-        // Size slider
-        col.addView(makeHint("Size"));
-        SeekBar szSb = makeSlider(100,
-                (int) t.sizeSp);
-        col.addView(szSb);
-        szSb.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(
-                            SeekBar sb, int p,
-                            boolean f) {
-                        if (!f) return;
-                        t.sizeSp = Math.max(8, p);
-                        live.run();
-                    }
-                    public void onStartTrackingTouch(
-                            SeekBar sb) {
-                    }
-                    public void onStopTrackingTouch(
-                            SeekBar sb) {
-                        pushUndo();
-                        store.save(project);
-                    }
-                });
-        // Tip
-        col.addView(makeHint(
-                I18n.t(this, "Tip: drag directly on preview to move", "\u05D8\u05D9\u05E4: \u05D2\u05E8\u05D5\u05E8 \u05D9\u05E9\u05D9\u05E8\u05D5\u05EA \u05E2\u05DC \u05D4\u05EA\u05E6\u05D5\u05D2\u05D4 \u05DC\u05D4\u05D6\u05D6\u05D4", "Consejo: arrastra en la vista previa", "Astuce : glissez sur l'aper\u00E7u", "Tipp: Direkt in der Vorschau ziehen")));
-    }
-
     /** Inline text style (colors, presets). */
     private void showInlineTextStyle(TextLayer t) {
         if (dock == null) return;
@@ -1453,34 +1092,15 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
-        TextView back = new TextView(this);
-        back.setText("\u25C0 " + getString(R.string.action_back));
-        back.setTextColor(0xFF6366F1);
-        back.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 16);
-        back.setTypeface(Typeface.DEFAULT_BOLD);
-        back.setPadding(dp(16), dp(12), dp(16),
-                dp(12));
-        back.setOnClickListener(v ->
-                showInlineTextToolbar(t));
-        col.addView(back);
-
-        TextView title = new TextView(this);
-        title.setText("\uD83C\uDFA8 " + getString(R.string.tool_style));
-        title.setTextColor(com.novacut.mobile.ui.ThemeHelper.text(this));
-        title.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-
+        dock.addView(col, panelParams());
+        panelHeader(col, getString(R.string.tool_style), () -> showInlineTextToolbar(t));
         Runnable live = () -> {
             if (preview != null)
                 preview.invalidate();
         };
         // Color presets
         final int[] colors = {0xFFFFFFFF,
-                0xFFFFD60A, 0xFF6366F1, 0xFFEF4444,
+                0xFFFFD60A, 0xFFF97316, 0xFFEF4444,
                 0xFF22C55E, 0xFF3B82F6, 0xFF000000};
         final String[] cnames = {"White",
                 "Yellow", "Orange", "Red", "Green",
@@ -1502,7 +1122,7 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             ViewGroup.LayoutParams
                                     .WRAP_CONTENT);
-            if (i > 0) lp.leftMargin = dp(8);
+            if (i > 0) lp.setMarginStart(dp(8));
             chip.setLayoutParams(lp);
             chip.setOnClickListener(v -> {
                 pushUndo();
@@ -1525,101 +1145,38 @@ public class EditorActivity extends Activity {
      */
     private void showInlineClipToolbar(Clip c) {
         if (dock == null) return;
-        dock.removeAllViews();
-        // Two rows of tools, all visible, no scrolling
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(8), dp(8), dp(8), dp(8));
-        dock.addView(col);
-
-        LinearLayout row1 = new LinearLayout(this);
-        row1.setOrientation(LinearLayout.HORIZONTAL);
-        row1.setGravity(Gravity.CENTER);
-        col.addView(row1);
-
-        LinearLayout row2 = new LinearLayout(this);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        row2.setGravity(Gravity.CENTER);
-        col.addView(row2);
-
-        // Row 1: Trim, Style, Speed, Effects, Filter
-        addClipTool(row1, R.drawable.ic_split,
-                getString(R.string.tool_trim),
-                0xFF6366F1,
-                () -> showInlineTrim(c));
-        addClipTool(row1, R.drawable.ic_star,
-                getString(R.string.tool_style),
-                0xFF8B5CF6,
-                () -> showInlineStyle(c));
-        addClipTool(row1, R.drawable.ic_add,
-                getString(R.string.tool_speed),
-                0xFF22C55E,
-                () -> showInlineSpeed(c));
-        addClipTool(row1, R.drawable.ic_text,
-                getString(R.string.tool_effects),
-                text1Color(),
-                () -> showInlineEffects(c));
-        addClipTool(row1, R.drawable.ic_add,
-                getString(R.string.tool_filter),
-                0xFF3B82F6,
-                () -> showInlineFilter(c));
-        // Row 2: Transform, Adjust, Transition, Copy, Delete
-        addClipTool(row2, R.drawable.ic_fit,
-                I18n.t(this, "Transform", "\u05E9\u05D9\u05E0\u05D5\u05D9 \u05E6\u05D5\u05E8\u05D4", "Transformar", "Transformer", "Transform"),
-                0xFF06B6D4,
-                () -> showInlineTransform(c));
-        addClipTool(row2, R.drawable.ic_edit,
-                getString(R.string.tool_adjust),
-                0xFFF59E0B,
-                () -> showInlineAdjust(c));
-        addClipTool(row2, R.drawable.ic_add,
-                getString(R.string.tool_transition),
-                0xFF22C55E,
-                () -> showInlineTransition(c));
-        addClipTool(row2,
-                R.drawable.ic_duplicate,
-                getString(R.string.tool_copy),
-                text1Color(),
-                this::duplicateSelected);
-        addClipTool(row2, R.drawable.ic_delete,
-                getString(R.string.tool_delete),
-                0xFFEF4444,
-                this::deleteSelected);
+        LinearLayout row = toolRow();
+        row.addView(makeTool(R.drawable.ic_split, "Split", 0, this::splitSelected));
+        row.addView(makeTool(R.drawable.ic_trim, getString(R.string.tool_trim), 0, () -> showInlineTrim(c)));
+        row.addView(makeTool(R.drawable.ic_speed, getString(R.string.tool_speed), 0, () -> showInlineSpeed(c)));
+        row.addView(makeTool(R.drawable.ic_filter, getString(R.string.tool_filter), 0, () -> showInlineFilter(c)));
+        row.addView(makeTool(R.drawable.ic_adjust, getString(R.string.tool_adjust), 0, () -> showInlineAdjust(c)));
+        row.addView(makeTool(R.drawable.ic_style, getString(R.string.tool_style), 0, () -> showInlineStyle(c)));
+        row.addView(makeTool(R.drawable.ic_transition, getString(R.string.tool_transition), 0, () -> showInlineTransition(c)));
+        row.addView(makeTool(R.drawable.ic_effects, getString(R.string.tool_effects), 0, () -> showInlineEffects(c)));
+        row.addView(makeTool(R.drawable.ic_transform, I18n.t(this, "Transform", "\u05E9\u05D9\u05E0\u05D5\u05D9 \u05E6\u05D5\u05E8\u05D4", "Transformar", "Transformer", "Transform"), 0, () -> showInlineTransform(c)));
+        row.addView(makeTool(R.drawable.ic_duplicate, getString(R.string.tool_copy), 0, this::duplicateSelected));
+        row.addView(makeTool(R.drawable.ic_delete, getString(R.string.tool_delete), 0, this::deleteSelected));
     }
 
     /** Helper to add a tool to a row. */
-    private void addClipTool(LinearLayout row,
-                             int icon, String label,
-                             int color,
-                             Runnable action) {
-        LinearLayout tool = makeTool(icon, label,
-                color, action);
-        LinearLayout.LayoutParams lp =
-                new LinearLayout.LayoutParams(
-                        0,
-                        ViewGroup.LayoutParams
-                                .WRAP_CONTENT,
-                        1f);
-        lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-        tool.setLayoutParams(lp);
-        row.addView(tool);
+    /** Header of a tool panel: its name, and a check mark that closes it. */
+    private void panelHeader(LinearLayout parent, String title, Runnable close) {
+        inlinePanelOpen = true;
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        t.setTypeface(ThemeHelper.medium());
+        t.setTextColor(text1Color());
+        head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(Ui.plainIcon(this, R.drawable.ic_check, tr("Done"), v -> close.run()),
+                new LinearLayout.LayoutParams(dp(44), dp(40)));
+        parent.addView(head);
     }
 
-    /** Back button to return to toolbar. */
-    private void addInlineBack(LinearLayout parent,
-                               Clip c) {
-        TextView back = new TextView(this);
-        back.setText("\u25C0 " + getString(R.string.action_back));
-        back.setTextColor(0xFF6366F1);
-        back.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 16);
-        back.setTypeface(Typeface.DEFAULT_BOLD);
-        back.setPadding(dp(16), dp(12), dp(16),
-                dp(12));
-        back.setOnClickListener(v ->
-                showInlineClipToolbar(c));
-        parent.addView(back);
-    }
+
 
     /** Inline trim controls. */
     private void showInlineTrim(Clip c) {
@@ -1628,17 +1185,8 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
-        addInlineBack(col, c);
-
-        TextView title = new TextView(this);
-        title.setText("\u2702\uFE0F " + getString(R.string.tool_trim));
-        title.setTextColor(com.novacut.mobile.ui.ThemeHelper.text(this));
-        title.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-
+        dock.addView(col, panelParams());
+        panelHeader(col, getString(R.string.tool_trim), () -> showInlineClipToolbar(c));
         Runnable live = () -> {
             if (preview != null)
                 preview.invalidate();
@@ -1650,7 +1198,6 @@ public class EditorActivity extends Activity {
                 ? probeVideoDuration(c.src) : 0;
         long maxDur = (isVideo && srcDur > 1000)
                 ? srcDur : 600000;
-
         // Length slider
         col.addView(makeHint("Length"));
         SeekBar lenSb = makeSlider(
@@ -1659,7 +1206,7 @@ public class EditorActivity extends Activity {
         col.addView(lenSb);
         TextView lenVal = new TextView(this);
         lenVal.setText(fmtTime(c.durationMs));
-        lenVal.setTextColor(0xFF6366F1);
+        lenVal.setTextColor(BRAND);
         col.addView(lenVal);
         lenSb.setOnSeekBarChangeListener(
                 new SeekBar.OnSeekBarChangeListener() {
@@ -1678,13 +1225,13 @@ public class EditorActivity extends Activity {
                     }
                     public void onStartTrackingTouch(
                             SeekBar sb) {
+                        pushUndo();
                     }
                     public void onStopTrackingTouch(
                             SeekBar sb) {
                         store.save(project);
                     }
                 });
-
         TextView splitBtn = makeChip("\u2702\uFE0F " + getString(R.string.split_at_playhead), true);
         LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1695,24 +1242,24 @@ public class EditorActivity extends Activity {
     }
 
     /** Inline style controls (one-tap looks). */
+    /** A look preset: name, filter, then brightness, contrast, saturation and warmth in percent. */
+    private static void applyLook(Clip c, String[] look) {
+        c.filter = look[1];
+        c.brightness = Integer.parseInt(look[2]) / 100f;
+        c.contrast = Integer.parseInt(look[3]) / 100f;
+        c.saturation = Integer.parseInt(look[4]) / 100f;
+        c.warmth = Integer.parseInt(look[5]) / 100f;
+    }
+
     private void showInlineStyle(Clip c) {
         if (dock == null) return;
         dock.removeAllViews();
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
-        addInlineBack(col, c);
-
-        TextView title = new TextView(this);
-        title.setText("\u2728 " + getString(R.string.tool_style));
-        title.setTextColor(com.novacut.mobile.ui.ThemeHelper.text(this));
-        title.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
+        dock.addView(col, panelParams());
+        panelHeader(col, getString(R.string.tool_style), () -> showInlineClipToolbar(c));
         col.addView(makeHint(I18n.t(this, "One tap — full cinematic look", "\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05D7\u05EA \u2014 \u05DE\u05E8\u05D0\u05D4 \u05DE\u05DC\u05D0", "Un toque — estilo completo", "Un geste — style complet", "Ein Tippen — kompletter Look")));
-
         Runnable live = () -> {
             if (preview != null)
                 preview.invalidate();
@@ -1729,48 +1276,27 @@ public class EditorActivity extends Activity {
                 {"B&W Film", "bw", "0", "110",
                         "0", "0"},
         };
-        HorizontalScrollView hsv =
-                new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        hsv.addView(row);
-        col.addView(hsv);
+        Clip[] looks = new Clip[styles.length];
+        String[] names = new String[styles.length];
+        int sel = -1;
         for (int i = 0; i < styles.length; i++) {
-            final int fi = i;
-            TextView chip = makeChip(styles[i][0],
-                    styles[i][1].equals(c.filter));
-            LinearLayout.LayoutParams lp =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT);
-            if (i > 0) lp.leftMargin = dp(8);
-            chip.setLayoutParams(lp);
-            chip.setOnClickListener(v -> {
-                pushUndo();
-                c.filter = styles[fi][1];
-                c.brightness = Integer.parseInt(
-                        styles[fi][2]) / 100f;
-                c.contrast = Integer.parseInt(
-                        styles[fi][3]) / 100f;
-                c.saturation = Integer.parseInt(
-                        styles[fi][4]) / 100f;
-                c.warmth = Integer.parseInt(
-                        styles[fi][5]) / 100f;
-                for (int j = 0;
-                     j < row.getChildCount(); j++) {
-                    styleChip((TextView) row
-                            .getChildAt(j), j == fi);
-                }
-                store.save(project);
-                live.run();
-            });
-            row.addView(chip);
+            looks[i] = c.copy();
+            names[i] = styles[i][0];
+            applyLook(looks[i], styles[i]);
+            if (styles[i][1].equals(c.filter) && Math.abs(looks[i].contrast - c.contrast) < 0.01f
+                    && Math.abs(looks[i].saturation - c.saturation) < 0.01f) sel = i;
         }
+        addLookTiles(col, c, looks, names, sel, i -> {
+            pushUndo();
+            applyLook(c, styles[i]);
+            store.save(project);
+            live.run();
+            showInlineStyle(c);
+        });
 
-        // Split screen
+        // Split screen can't work with clips that play one after another, so it is only
+        // shown for older projects that already use it (to let people turn it off).
+        if (c.splitMode == null || "none".equals(c.splitMode)) return;
         TextView splitTitle = new TextView(this);
         splitTitle.setText(getString(R.string.split_screen));
         splitTitle.setTextColor(text2Color());
@@ -1796,7 +1322,7 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             ViewGroup.LayoutParams
                                     .WRAP_CONTENT);
-            if (i > 0) lp2.leftMargin = dp(8);
+            if (i > 0) lp2.setMarginStart(dp(8));
             chip2.setLayoutParams(lp2);
             chip2.setOnClickListener(v -> {
                 pushUndo();
@@ -1816,8 +1342,6 @@ public class EditorActivity extends Activity {
             });
             splitRow.addView(chip2);
         }
-        col.addView(makeHint(
-                "Tip: add two clips, set one Left and one Right"));
     }
 
     /** Sub-panel filter chips. */
@@ -1826,76 +1350,39 @@ public class EditorActivity extends Activity {
         dock.removeAllViews();
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
-        addInlineBack(col, c);
-
-        TextView title = new TextView(this);
-        title.setText("\uD83C\uDFA8 " + getString(R.string.tool_filter));
-        title.setTextColor(com.novacut.mobile.ui.ThemeHelper.text(this));
-        title.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-
-        Runnable live = () -> {
-            if (preview != null)
-                preview.invalidate();
-        };
-        final String[] filters = {"none", "bw",
-                "sepia", "warm", "cool", "vivid",
-                "vignette", "vhs", "film8mm"};
-        final String[] names = {"None", "B&W",
-                "Sepia", "Warm", "Cool", "Vivid",
-                "Vignette", "VHS", "8mm"};
-        HorizontalScrollView hsv =
-                new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        hsv.addView(row);
-        col.addView(hsv);
+        col.setPadding(dp(16), dp(2), dp(16), dp(10));
+        dock.addView(col, panelParams());
+        panelHeader(col, getString(R.string.tool_filter), () -> showInlineClipToolbar(c));
+        final String[] filters = {"none", "warm", "cool", "vivid", "film8mm", "vhs", "bw", "sepia", "vignette"};
+        final String[] names = {"None", "Warm", "Cool", "Vivid", "8mm", "VHS", "B&W", "Sepia", "Vignette"};
+        Clip[] looks = new Clip[filters.length];
+        int sel = 0;
         for (int i = 0; i < filters.length; i++) {
-            final int fi = i;
-            TextView chip = makeChip(names[i],
-                    filters[i].equals(c.filter));
-            LinearLayout.LayoutParams lp =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT);
-            if (i > 0) lp.leftMargin = dp(8);
-            chip.setLayoutParams(lp);
-            chip.setOnClickListener(v -> {
-                pushUndo();
-                c.filter = filters[fi];
-                store.save(project);
-                for (int j = 0;
-                     j < row.getChildCount(); j++) {
-                    styleChip((TextView) row
-                            .getChildAt(j), j == fi);
-                }
-                live.run();
-            });
-            row.addView(chip);
+            looks[i] = c.copy();
+            looks[i].filter = filters[i];
+            if (filters[i].equals(c.filter)) sel = i;
         }
-        TextView applyAllChip = makeChip("\u2728 " + I18n.t(this, "Apply to all clips", "\u05D4\u05D7\u05DC \u05E2\u05DC \u05DB\u05DC \u05D4\u05E7\u05DC\u05D9\u05E4\u05D9\u05DD", "Aplicar a todos", "Appliquer \u00E0 tous", "Auf alle anwenden"), false);
-        LinearLayout.LayoutParams aalp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        aalp.topMargin = dp(8);
-        applyAllChip.setLayoutParams(aalp);
-        applyAllChip.setOnClickListener(v -> {
+        addLookTiles(col, c, looks, names, sel, i -> {
             pushUndo();
-            for (Clip cl : project.clips) {
-                if (cl != null) cl.filter = c.filter;
-            }
+            c.filter = filters[i];
             store.save(project);
-            live.run();
-            if (timeline != null) timeline.invalidate();
-            toast(I18n.t(this, "Filter applied to all clips", "\u05D4\u05E4\u05D9\u05DC\u05D8\u05E8 \u05D4\u05D5\u05D7\u05DC \u05E2\u05DC \u05DB\u05DC \u05D4\u05E7\u05DC\u05D9\u05E4\u05D9\u05DD"));
+            if (preview != null) preview.invalidate();
+            showInlineFilter(c);
         });
-        col.addView(applyAllChip);
+        if (project.clips.size() > 1) {
+            TextView all = makeChip(I18n.t(this, "Apply to all clips", "\u05D4\u05D7\u05DC \u05E2\u05DC \u05DB\u05DC \u05D4\u05E7\u05DC\u05D9\u05E4\u05D9\u05DD", "Aplicar a todos", "Appliquer \u00E0 tous", "Auf alle anwenden"), false);
+            all.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(8);
+            all.setOnClickListener(v -> {
+                pushUndo();
+                for (Clip k : project.clips) if (k != null) k.filter = c.filter;
+                store.save(project);
+                if (preview != null) preview.invalidate();
+                toast(I18n.t(this, "Filter applied to all clips", "\u05D4\u05E4\u05D9\u05DC\u05D8\u05E8 \u05D4\u05D5\u05D7\u05DC \u05E2\u05DC \u05DB\u05DC \u05D4\u05E7\u05DC\u05D9\u05E4\u05D9\u05DD", "Filtro aplicado a todos", "Filtre appliqu\u00E9 \u00E0 tous", "Filter auf alle angewendet"));
+            });
+            col.addView(all, lp);
+        }
     }
 
     /** Inline Transform & Crop controls (Rotate, Flip H/V, Scale, Position, Volume). */
@@ -1905,28 +1392,18 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
-        addInlineBack(col, c);
-
-        TextView title = new TextView(this);
-        title.setText("\uD83D\uDD04 " + I18n.t(this, "Transform & Audio", "\u05E1\u05D9\u05D1\u05D5\u05D1, \u05D6\u05D5\u05DD \u05D5\u05E9\u05DE\u05E2", "Transformar y Audio", "Transformer & Audio", "Transformieren & Audio"));
-        title.setTextColor(ThemeHelper.text(this));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-
+        dock.addView(col, panelParams());
+        panelHeader(col, I18n.t(this, "Transform & Audio", "\u05E1\u05D9\u05D1\u05D5\u05D1, \u05D6\u05D5\u05DD \u05D5\u05E9\u05DE\u05E2", "Transformar y Audio", "Transformer & Audio", "Transformieren & Audio"), () -> showInlineClipToolbar(c));
         Runnable live = () -> {
             if (preview != null) {
                 preview.markAudioDirty();
                 preview.invalidate();
             }
         };
-
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         actionRow.setPadding(0, dp(8), 0, dp(8));
         col.addView(actionRow);
-
         TextView rotBtn = makeChip("\u21BB 90\u00B0", false);
         rotBtn.setOnClickListener(v -> {
             pushUndo();
@@ -1935,7 +1412,6 @@ public class EditorActivity extends Activity {
             live.run();
         });
         actionRow.addView(rotBtn);
-
         TextView flipHBtn = makeChip("\u2194 " + I18n.t(this, "Flip H", "\u05D4\u05E4\u05D5\u05DA \u05D0\u05D5\u05E4\u05E7\u05D9", "Voltear H", "Miroir H", "Spiegeln H"), c.flipH);
         LinearLayout.LayoutParams fhlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1949,7 +1425,6 @@ public class EditorActivity extends Activity {
             live.run();
         });
         actionRow.addView(flipHBtn);
-
         TextView flipVBtn = makeChip("\u2195 " + I18n.t(this, "Flip V", "\u05D4\u05E4\u05D5\u05DA \u05D0\u05E0\u05DB\u05D9", "Voltear V", "Miroir V", "Spiegeln V"), c.flipV);
         LinearLayout.LayoutParams fvlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1963,14 +1438,12 @@ public class EditorActivity extends Activity {
             live.run();
         });
         actionRow.addView(flipVBtn);
-
         col.addView(labeledSlider(I18n.t(this, "Zoom %", "\u05D6\u05D5\u05DD %", "Zoom %", "Zoom %", "Zoom %"),
                 50, 300, Math.round(c.scale * 100), v -> {
                     c.scale = v / 100f;
                     store.save(project);
                     live.run();
                 }));
-
         if ("video".equals(c.type)) {
             col.addView(labeledSlider(I18n.t(this, "Clip Volume %", "\u05E2\u05D5\u05E6\u05DE\u05EA \u05E7\u05DC\u05D9\u05E4 %", "Volumen %", "Volume %", "Lautst\u00E4rke %"),
                     0, 150, c.muted ? 0 : Math.round(c.volume * 100), v -> {
@@ -1989,21 +1462,8 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
-        addInlineBack(col, c);
-
-        LinearLayout headerRow = new LinearLayout(this);
-        headerRow.setOrientation(LinearLayout.HORIZONTAL);
-        headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = new TextView(this);
-        title.setText("\uD83C\uDFA8 " + getString(R.string.tool_adjust));
-        title.setTextColor(ThemeHelper.text(this));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        headerRow.addView(title);
-
+        dock.addView(col, panelParams());
+        panelHeader(col, getString(R.string.tool_adjust), () -> showInlineClipToolbar(c));
         TextView resetBtn = makeChip(I18n.t(this, "Reset", "\u05D0\u05D9\u05E4\u05D5\u05E1", "Restablecer", "R\u00E9initialiser", "Zur\u00FCcksetzen"), false);
         resetBtn.setOnClickListener(v -> {
             pushUndo();
@@ -2016,13 +1476,11 @@ public class EditorActivity extends Activity {
             if (preview != null) preview.invalidate();
             showInlineAdjust(c);
         });
-        headerRow.addView(resetBtn);
-        col.addView(headerRow);
-
+        LinearLayout head = (LinearLayout) col.getChildAt(0);
+        head.addView(resetBtn, 1);
         Runnable live = () -> {
             if (preview != null) preview.invalidate();
         };
-
         col.addView(labeledSlider(I18n.t(this, "Brightness", "\u05D1\u05D4\u05D9\u05E8\u05D5\u05EA", "Brillo", "Luminosit\u00E9", "Helligkeit"),
                 -100, 100, Math.round(c.brightness * 100), v -> {
                     c.brightness = v / 100f;
@@ -2062,18 +1520,9 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
-        addInlineBack(col, c);
-
-        TextView title = new TextView(this);
-        title.setText("\uD83D\uDD04 " + getString(R.string.tool_transition));
-        title.setTextColor(com.novacut.mobile.ui.ThemeHelper.text(this));
-        title.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
+        dock.addView(col, panelParams());
+        panelHeader(col, getString(R.string.tool_transition), () -> showInlineClipToolbar(c));
         col.addView(makeHint(I18n.t(this, "How this clip transitions in", "\u05D0\u05D9\u05DA \u05D4\u05E7\u05DC\u05D9\u05E4 \u05E0\u05DB\u05E0\u05E1", "C\u00F3mo inicia este clip", "Transition d'entr\u00E9e", "\u00DCbergang am Clip-Anfang")));
-
         Runnable live = () -> {
             if (preview != null)
                 preview.invalidate();
@@ -2099,7 +1548,7 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             ViewGroup.LayoutParams
                                     .WRAP_CONTENT);
-            if (i > 0) lp.leftMargin = dp(8);
+            if (i > 0) lp.setMarginStart(dp(8));
             chip.setLayoutParams(lp);
             chip.setOnClickListener(v -> {
                 pushUndo();
@@ -2123,17 +1572,8 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
-        addInlineBack(col, c);
-
-        TextView title = new TextView(this);
-        title.setText("\u23E9 " + getString(R.string.tool_speed));
-        title.setTextColor(com.novacut.mobile.ui.ThemeHelper.text(this));
-        title.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-
+        dock.addView(col, panelParams());
+        panelHeader(col, getString(R.string.tool_speed), () -> showInlineClipToolbar(c));
         Runnable live = () -> {
             if (preview != null)
                 preview.invalidate();
@@ -2161,12 +1601,17 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             ViewGroup.LayoutParams
                                     .WRAP_CONTENT);
-            lp.leftMargin = dp(8);
+            lp.setMarginStart(dp(8));
             chip.setLayoutParams(lp);
             final float fsp = sp;
             chip.setOnClickListener(v -> {
                 pushUndo();
+                if ("video".equals(c.type)) {
+                    c.durationMs = Math.max(300, Math.round(c.durationMs * c.speed / fsp));
+                }
                 c.speed = fsp;
+                relayoutClips();
+                if (timeline != null) timeline.invalidate();
                 store.save(project);
                 for (int j = 0;
                      j < row.getChildCount(); j++) {
@@ -2200,17 +1645,8 @@ public class EditorActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col);
-        addInlineBack(col, c);
-
-        TextView title = new TextView(this);
-        title.setText("\u2728 " + getString(R.string.tool_effects));
-        title.setTextColor(com.novacut.mobile.ui.ThemeHelper.text(this));
-        title.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 18);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
-
+        dock.addView(col, panelParams());
+        panelHeader(col, getString(R.string.tool_effects), () -> showInlineClipToolbar(c));
         Runnable live = () -> {
             if (preview != null)
                 preview.invalidate();
@@ -2238,7 +1674,7 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             ViewGroup.LayoutParams
                                     .WRAP_CONTENT);
-            lp.leftMargin = dp(8);
+            lp.setMarginStart(dp(8));
             chip.setLayoutParams(lp);
             chip.setOnClickListener(v -> {
                 pushUndo();
@@ -2260,15 +1696,7 @@ public class EditorActivity extends Activity {
 
     private void showInlineShapeToolbar(com.novacut.mobile.models.ShapeLayer s) {
         if (dock == null) return;
-        dock.removeAllViews();
-        HorizontalScrollView hsv = new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        hsv.addView(row);
-        dock.addView(hsv);
-
+        LinearLayout row = toolRow();
         row.addView(makeTool(R.drawable.ic_edit,
                 getString(R.string.action_edit), 0xFF8B5CF6,
                 () -> openShapeEditor(s)));
@@ -2321,7 +1749,7 @@ public class EditorActivity extends Activity {
         LinearLayout colorRow = new LinearLayout(this);
         colorRow.setOrientation(LinearLayout.HORIZONTAL);
         body.addView(colorRow);
-        final int[] colorVals = {0xFF6366F1, 0xFFFF6B35, 0xFFEF4444, 0xFF22C55E, 0xFFFFD60A, 0xFFFFFFFF};
+        final int[] colorVals = {BRAND, 0xFFFF6B35, 0xFFEF4444, 0xFF22C55E, 0xFFFFD60A, 0xFFFFFFFF};
         final java.util.ArrayList<TextView> dots = new java.util.ArrayList<>();
         for (int cv : colorVals) {
             final int fCv = cv;
@@ -2349,6 +1777,7 @@ public class EditorActivity extends Activity {
     }
 
     private void refreshDock() {
+        inlinePanelOpen = false;
         if (dock == null) return;
         dock.removeAllViews();
         com.novacut.mobile.models.ShapeLayer ssel = selectedShape();
@@ -2369,10 +1798,13 @@ public class EditorActivity extends Activity {
         }
         Clip sel = selectedClip();
         if (sel == null) {
-            dock.addView(makeTool(R.drawable.ic_add,
+            dock.addView(makeTool(R.drawable.ic_magic,
+                    I18n.t(this, "Magic", "\u05E7\u05E1\u05DD", "Magia", "Magie", "Magie"), 0xFFFF4F9A,
+                    () -> openMagicEdit()));
+            dock.addView(makeTool(R.drawable.ic_media,
                     getString(R.string.dock_media), BRAND,
                     () -> openMediaPicker()));
-            dock.addView(makeTool(R.drawable.ic_star,
+            dock.addView(makeTool(R.drawable.ic_scenes,
                     I18n.t(this, "Scenes", "\u05E1\u05E6\u05E0\u05D5\u05EA", "Escenas", "Sc\u00E8nes", "Szenen"), 0xFFFF6B35,
                     () -> openStudioScenePicker()));
             dock.addView(makeTool(R.drawable.ic_audio,
@@ -2381,15 +1813,18 @@ public class EditorActivity extends Activity {
             dock.addView(makeTool(R.drawable.ic_text,
                     getString(R.string.dock_text), 0xFF06B6D4,
                     () -> openTextEditor(null)));
-            dock.addView(makeTool(R.drawable.ic_fit,
+            dock.addView(makeTool(R.drawable.ic_shapes,
                     I18n.t(this, "Shapes", "\u05E6\u05D5\u05E8\u05D5\u05EA", "Formas", "Formes", "Formen"), 0xFF8B5CF6,
                     () -> openShapePicker()));
-            dock.addView(makeTool(R.drawable.ic_star,
+            dock.addView(makeTool(R.drawable.ic_sticker,
                     I18n.t(this, "Stickers", "\u05DE\u05D3\u05D1\u05E7\u05D5\u05EA", "Stickers", "Stickers", "Sticker"), 0xFFF59E0B,
                     () -> openStickerPicker()));
-            dock.addView(makeTool(R.drawable.ic_star,
+            dock.addView(makeTool(R.drawable.ic_brand,
                     getString(R.string.menu_brand_it), 0xFFEC4899,
                     () -> applyBrandKit()));
+            dock.addView(makeTool(R.drawable.ic_ratio,
+                    I18n.t(this, "Format", "\u05E4\u05D5\u05E8\u05DE\u05D8", "Formato", "Format", "Format"), 0xFF38BDF8,
+                    () -> openRatioDialog()));
             dock.addView(makeTool(R.drawable.ic_more,
                     getString(R.string.dock_more), text2Color(),
                     () -> openMoreSheet()));
@@ -2445,56 +1880,67 @@ public class EditorActivity extends Activity {
     }
 
     /** One icon+label tool button for the dock with a soft tinted squircle badge. */
-    private LinearLayout makeTool(int iconRes, String label,
-                                  int iconColor,
-                                  Runnable onTap) {
+    private LinearLayout makeTool(int iconRes, String label, int ignoredColor, Runnable onTap) {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setGravity(Gravity.CENTER);
-        b.setLayoutParams(new LinearLayout.LayoutParams(
-                dp(74), ViewGroup.LayoutParams.WRAP_CONTENT));
-        b.setPadding(dp(4), dp(8), dp(4), dp(8));
-        b.setBackground(null);
-        b.setClickable(true);
-        b.setFocusable(true);
-
-        android.widget.FrameLayout iconBox = new android.widget.FrameLayout(this);
-        int boxSz = dp(40);
-        iconBox.setLayoutParams(new LinearLayout.LayoutParams(boxSz, boxSz));
-        int tintBg = (iconColor & 0x00FFFFFF) | (ThemeHelper.isLight(this) ? 0x18000000 : 0x26000000);
-        iconBox.setBackground(ThemeHelper.rounded(tintBg, dp(13), dp(1), (iconColor & 0x00FFFFFF) | 0x33000000));
-
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(70), dp(62)));
+        b.setBackground(Ui.ripple(this, 0, 12));
+        b.setContentDescription(tr(label));
         ImageView iv = new ImageView(this);
-        iv.setImageResource(iconRes);
-        iv.setColorFilter(iconColor, android.graphics.PorterDuff.Mode.SRC_IN);
-        int ics = dp(22);
-        android.widget.FrameLayout.LayoutParams ivLp =
-                new android.widget.FrameLayout.LayoutParams(ics, ics, Gravity.CENTER);
-        iv.setLayoutParams(ivLp);
-        iconBox.addView(iv);
-        b.addView(iconBox);
-
+        // One accent only: Magic is the single highlighted tool.
+        iv.setImageDrawable(Ui.icon(this, iconRes, iconRes == R.drawable.ic_magic ? BRAND : text1Color(), 23));
+        b.addView(iv, new LinearLayout.LayoutParams(dp(26), dp(26)));
         TextView tv = new TextView(this);
-        tv.setText(label);
+        tv.setText(tr(label));
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setTextColor(ThemeHelper.text(this));
+        tv.setTextColor(ThemeHelper.isLight(this) ? 0xFF3A3A42 : 0xFFC9C9D0);
         tv.setGravity(Gravity.CENTER);
         tv.setSingleLine(true);
-        tv.setPadding(0, dp(5), 0, 0);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tv.setPadding(0, dp(6), 0, 0);
         b.addView(tv);
-
-        b.setOnClickListener(v -> {
-            v.animate().scaleX(0.92f).scaleY(0.92f)
-                    .setDuration(75)
-                    .withEndAction(() -> v.animate()
-                            .scaleX(1f).scaleY(1f)
-                            .setDuration(75)
-                            .start())
-                    .start();
-            onTap.run();
-        });
+        b.setOnClickListener(v -> onTap.run());
         return b;
+    }
+
+    /** Starts a tool row for the selected item: a way back, then its tools side by side. */
+    private LinearLayout toolRow() {
+        inlinePanelOpen = false;
+        dock.removeAllViews();
+        android.widget.ImageView up = Ui.plainIcon(this, R.drawable.ic_back, getString(R.string.action_back), v -> clearSelection());
+        up.setBackground(ThemeHelper.rounded(chipBgColor(), dp(12), 0, 0));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(34), dp(54));
+        lp.setMarginStart(dp(6));
+        lp.setMarginEnd(dp(4));
+        dock.addView(up, lp);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        dock.addView(row);
+        return row;
+    }
+
+    private void clearSelection() {
+        selectedClipId = null;
+        selectedAudioId = null;
+        selectedTextId = null;
+        selectShape(null);
+    }
+
+    /** Main (accent) or quiet button with an icon. */
+    private TextView pillButton(String label, int icon, boolean main, Runnable onTap) {
+        TextView t = new TextView(this);
+        int fg = main ? ThemeHelper.onAccent() : text1Color();
+        t.setText(label);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        t.setTypeface(ThemeHelper.medium());
+        t.setTextColor(fg);
+        Ui.leadingIcon(t, icon, fg, 18);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(18), dp(12), dp(20), dp(12));
+        t.setBackground(Ui.ripple(this, main ? BRAND : chipBgColor(), 12));
+        t.setOnClickListener(v -> onTap.run());
+        return t;
     }
 
     private void splitSelected() {
@@ -2740,30 +2186,7 @@ public class EditorActivity extends Activity {
 
     // ---------------- Manager sheets ----------------
 
-    private TextView addSheetTool(LinearLayout parent,
-                                  String label,
-                                  Runnable onTap) {
-        TextView b = new TextView(this);
-        b.setText(label);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(0xFFFFFFFF);
-        b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(10), dp(10), dp(10), dp(10));
-        b.setMinimumHeight(dp(44));
-        android.graphics.drawable.GradientDrawable bg =
-                new android.graphics.drawable.GradientDrawable();
-        bg.setColor(chipBgColor());
-        bg.setCornerRadius(dp(10));
-        b.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        if (parent.getChildCount() > 0) lp.leftMargin = dp(6);
-        b.setLayoutParams(lp);
-        b.setOnClickListener(v -> onTap.run());
-        parent.addView(b);
-        return b;
-    }
+
 
     /** Small icon+label tool button for manager sheets. */
     private LinearLayout makeSheetIconTool(int iconRes,
@@ -2819,7 +2242,7 @@ public class EditorActivity extends Activity {
                 () -> openAudioPicker()));
         LinearLayout recTool = makeSheetIconTool(
                 R.drawable.ic_mic,
-                voiceRecorder.isRecording() ? "Stop"
+                voiceRecorder.isRecording() ? tr("Stop")
                         : "Record",
                 0xFFEF4444, () -> toggleVoiceRecord());
         tools.addView(recTool);
@@ -2869,9 +2292,9 @@ public class EditorActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(340)));
 
         audioSheet = new AlertDialog.Builder(this)
-                .setTitle("Audio")
+                .setTitle(tr("Audio"))
                 .setView(root)
-                .setPositiveButton("Done", null)
+                .setPositiveButton(tr("Done"), null)
                 .show();
     }
 
@@ -2901,7 +2324,7 @@ public class EditorActivity extends Activity {
                 text1Color(), () -> openCaptionAdder()));
         tools.addView(makeSheetIconTool(
                 R.drawable.ic_text, I18n.t(this, "Lower Third", "\u05DB\u05D5\u05EA\u05E8\u05EA \u05EA\u05D7\u05EA\u05D5\u05E0\u05D4", "Tercio Inferior", "Bandeau Titre", "Bauchbinde"),
-                0xFF6366F1, () -> addLowerThird()));
+                BRAND, () -> addLowerThird()));
         tools.addView(makeSheetIconTool(
                 R.drawable.ic_add, I18n.t(this, "Shape", "\u05E6\u05D5\u05E8\u05D4", "Forma", "Forme", "Form"),
                 0xFF22C55E, () -> openShapePicker()));
@@ -2935,7 +2358,7 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             ViewGroup.LayoutParams
                                     .WRAP_CONTENT);
-            if (i > 0) slp.leftMargin = dp(8);
+            if (i > 0) slp.setMarginStart(dp(8));
             chip.setLayoutParams(slp);
             chip.setOnClickListener(v -> {
                 // Apply to new captions via a stored pref
@@ -2977,9 +2400,9 @@ public class EditorActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(340)));
 
         textSheet = new AlertDialog.Builder(this)
-                .setTitle("Text")
+                .setTitle(tr("Text"))
                 .setView(root)
-                .setPositiveButton("Done", null)
+                .setPositiveButton(tr("Done"), null)
                 .show();
     }
 
@@ -2993,51 +2416,30 @@ public class EditorActivity extends Activity {
     private void openMoreSheet() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(16);
-        root.setPadding(pad, dp(4), pad, 0);
 
-        int[][] tools = {
-                {R.drawable.ic_ratio, 0},
-                {R.drawable.ic_backup, 1},
-                {R.drawable.ic_star, 2},
-                {R.drawable.ic_text, 3},
-                {R.drawable.ic_split, 4},
-                {R.drawable.ic_add, 5},
-                {R.drawable.ic_check, 6},
-                {R.drawable.ic_text, 7},
-                {R.drawable.ic_check, 8},
-                {R.drawable.ic_add, 9},
-                {R.drawable.ic_text, 10},
+        Object[][] items = {
+                {R.drawable.ic_grid, I18n.t(this, "Grid", "\u05E8\u05E9\u05EA", "Gu\u00EDa", "Grille", "Raster"), (Runnable) () -> preview.toggleSafeGrid()},
+                {R.drawable.ic_compare, I18n.t(this, "Compare", "\u05D4\u05E9\u05D5\u05D5\u05D0\u05D4", "Comparar", "Comparer", "Vergleich"), (Runnable) () -> {
+                    if (preview.toggleAbCompareMode()) {
+                        toast(I18n.t(this, "Drag the line to compare before and after",
+                                "\u05D2\u05E8\u05E8\u05D5 \u05D0\u05EA \u05D4\u05E7\u05D5 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05E9\u05D5\u05D5\u05EA \u05DC\u05E4\u05E0\u05D9 \u05D5\u05D0\u05D7\u05E8\u05D9",
+                                "Arrastra la l\u00EDnea para comparar", "Glissez la ligne pour comparer", "Linie ziehen zum Vergleichen"));
+                    }
+                }},
+                {R.drawable.ic_loop, I18n.t(this, "Loop", "\u05DC\u05D5\u05DC\u05D0\u05D4", "Bucle", "Boucle", "Schleife"), (Runnable) () -> toast(preview.toggleLoopPlayback()
+                        ? I18n.t(this, "Loop playback on", "\u05E0\u05D9\u05D2\u05D5\u05DF \u05D1\u05DC\u05D5\u05DC\u05D0\u05D4 \u05E4\u05E2\u05D9\u05DC", "Bucle activado", "Boucle activ\u00E9e", "Schleife an")
+                        : I18n.t(this, "Loop playback off", "\u05E0\u05D9\u05D2\u05D5\u05DF \u05D1\u05DC\u05D5\u05DC\u05D0\u05D4 \u05DB\u05D1\u05D5\u05D9", "Bucle desactivado", "Boucle d\u00E9sactiv\u00E9e", "Schleife aus"))},
+                {R.drawable.ic_flag, I18n.t(this, "Marker", "\u05E1\u05D9\u05DE\u05E0\u05D9\u05D4", "Marcador", "Marqueur", "Marker"), (Runnable) () -> addMarker()},
+                {R.drawable.ic_brand, getString(R.string.menu_brand_it), (Runnable) () -> applyBrandKit()},
+                {R.drawable.ic_edit, getString(R.string.menu_my_branding), (Runnable) () -> openBrandingEditor(false)},
+                {R.drawable.ic_split, getString(R.string.menu_before_after), (Runnable) () -> applyBeforeAfter()},
+                {R.drawable.ic_text, I18n.t(this, "Text layers", "\u05E9\u05DB\u05D1\u05D5\u05EA \u05D8\u05E7\u05E1\u05D8", "Capas de texto", "Calques texte", "Textebenen"), (Runnable) () -> openTextManager()},
+                {R.drawable.ic_backup, getString(R.string.menu_backup), (Runnable) () -> openBackupDialog()},
+                {R.drawable.ic_history, I18n.t(this, "History", "\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4", "Historial", "Historique", "Verlauf"), (Runnable) () -> showExportHistory()},
+                {R.drawable.ic_language, getString(R.string.menu_language), (Runnable) () -> openLanguagePicker()},
         };
-        String[] labels = {getString(R.string.menu_ratio),
-                getString(R.string.menu_backup),
-                getString(R.string.menu_brand_it),
-                getString(R.string.menu_my_branding),
-                getString(R.string.menu_before_after),
-                getString(R.string.menu_test_clip),
-                getString(R.string.menu_self_test),
-                getString(R.string.menu_language),
-                I18n.t(this, "History", "\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4", "Historial", "Historique", "Verlauf"), I18n.t(this, "Add Marker", "\u05D4\u05D5\u05E1\u05E3 \u05E1\u05D9\u05DE\u05E0\u05D9\u05D4", "Marcador", "Marqueur", "Marker"),
-                I18n.t(this, "Text Layers", "\u05E9\u05DB\u05D1\u05D5\u05EA \u05D8\u05E7\u05E1\u05D8", "Capas de Texto", "Calques Texte", "Textebenen")};
-        int[] colors = {text1Color(), text1Color(), BRAND,
-                text1Color(), text1Color(), text2Color(), text2Color(),
-                text1Color(), text1Color(), 0xFF6366F1,
-                text1Color()};
-        Runnable[] actions = {
-                () -> openRatioDialog(),
-                () -> openBackupDialog(),
-                () -> applyBrandKit(),
-                () -> openBrandingEditor(false),
-                () -> applyBeforeAfter(),
-                () -> addTestClip(),
-                () -> runSelfTest(),
-                () -> openLanguagePicker(),
-                () -> showExportHistory(),
-                () -> addMarker(),
-                () -> openTextManager(),
-        };
-        int cols = 3;
-        int rows = (labels.length + cols - 1) / cols;
+        int cols = 4;
+        int rows = (items.length + cols - 1) / cols;
         for (int r = 0; r < rows; r++) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -3045,10 +2447,10 @@ public class EditorActivity extends Activity {
             root.addView(row);
             for (int c = 0; c < cols; c++) {
                 int i = r * cols + c;
-                if (i >= labels.length) break;
+                if (i >= items.length) break;
                 final int fi = i;
-                LinearLayout tool = makeSheetIconTool(
-                        tools[i][0], labels[i], colors[i],
+                LinearLayout tool = makeTool(
+                        (Integer) items[i][0], (String) items[i][1], 0,
                         () -> {
                         });
                 // Dismiss first, then run (dialogs stack).
@@ -3056,32 +2458,20 @@ public class EditorActivity extends Activity {
                     if (moreSheet != null) {
                         moreSheet.dismiss();
                     }
-                    actions[fi].run();
+                    ((Runnable) items[fi][2]).run();
                 });
-                row.addView(tool);
+                row.addView(tool, new LinearLayout.LayoutParams(0, dp(74), 1f));
+            }
+            // Keep the last row aligned with the ones above.
+            for (int c = Math.min(cols, items.length - r * cols); c < cols; c++) {
+                row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
             }
         }
 
-        moreSheet = new AlertDialog.Builder(this)
-                .setTitle("More")
-                .setView(root)
-                .setNegativeButton("Close", null)
-                .show();
-    }
-
-    /** Test: adds a red color clip (no file needed) to isolate rendering issues. */
-    private void addTestClip() {
-        pushUndo();
-        com.novacut.mobile.models.Clip c =
-                new com.novacut.mobile.models.Clip();
-        c.type = "color";
-        c.src = "#FF0000";
-        c.durationMs = 3000;
-        project.appendClip(c);
-        store.save(project);
-        refreshClips();
-        refreshPreview();
-        toast("Test clip added - try Play");
+        Sheet sh = openBottomSheet(tr("More"));
+        sh.body.addView(root);
+        moreSheet = sh.dialog;
+        sh.dialog.show();
     }
 
     /**
@@ -3097,10 +2487,10 @@ public class EditorActivity extends Activity {
         }
         exporting = true;
 
-        ProgressDialog pd = new ProgressDialog(this);
+        StudioProgress pd = new StudioProgress(this);
         pd.setTitle("Self-Test");
         pd.setMessage("Building synthetic project...");
-        pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+        pd.setProgressStyle(StudioProgress.STYLE_HORIZONTAL);
         pd.setMax(100);
         pd.setCancelable(false);
         pd.show();
@@ -3191,9 +2581,9 @@ public class EditorActivity extends Activity {
         info.addView(meta);
 
         TextView editBtn = new TextView(this);
-        editBtn.setText("Edit");
+        editBtn.setText(tr("Edit"));
         editBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        editBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        editBtn.setTypeface(ThemeHelper.medium());
         editBtn.setTextColor(text1Color());
         editBtn.setGravity(Gravity.CENTER);
         editBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -3206,7 +2596,7 @@ public class EditorActivity extends Activity {
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        elp.rightMargin = dp(4);
+        elp.setMarginEnd(dp(4));
         editBtn.setLayoutParams(elp);
         row.addView(editBtn);
 
@@ -3262,7 +2652,7 @@ public class EditorActivity extends Activity {
         TextView submit = new TextView(this);
         submit.setText(submitLabel);
         submit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        submit.setTypeface(Typeface.DEFAULT_BOLD);
+        submit.setTypeface(ThemeHelper.medium());
         submit.setTextColor(0xFFFFFFFF);
         submit.setGravity(Gravity.CENTER);
         submit.setPadding(dp(12), dp(14), dp(12), dp(14));
@@ -3297,25 +2687,36 @@ public class EditorActivity extends Activity {
     private void openChoiceSheet(String title, int iconRes,
                                  String[] names, String[] descs,
                                  java.util.function.IntConsumer onPick) {
-        Sheet sh = openBottomSheet(title);
+        openChoiceSheet(title, iconRes, null, names, descs, onPick);
+    }
+
+    /** Choice sheet where each row can have its own icon. */
+    private void openChoiceSheet(String title, int iconRes, int[] icons,
+                                 String[] names, String[] descs,
+                                 java.util.function.IntConsumer onPick) {
+        Sheet sh = openBottomSheet(tr(title));
         LinearLayout body = sh.body;
         for (int i = 0; i < names.length; i++) {
             final int fi = i;
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(4), dp(12), dp(4), dp(12));
+            row.setPadding(dp(8), dp(9), dp(8), dp(9));
+            row.setBackground(Ui.ripple(this, 0, 16));
             row.setClickable(true);
             row.setFocusable(true);
 
             ImageView iv = new ImageView(this);
-            iv.setImageResource(iconRes);
+            iv.setImageResource(icons != null ? icons[i] : iconRes);
             iv.setColorFilter(BRAND,
                     android.graphics.PorterDuff.Mode.SRC_IN);
-            int ics = dp(26);
+            iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            iv.setPadding(dp(11), dp(11), dp(11), dp(11));
+            iv.setBackground(ThemeHelper.rounded(ThemeHelper.tint(this, BRAND), dp(14), 0, 0));
+            int ics = dp(44);
             LinearLayout.LayoutParams ilp =
                     new LinearLayout.LayoutParams(ics, ics);
-            ilp.rightMargin = dp(14);
+            ilp.setMarginEnd(dp(14));
             iv.setLayoutParams(ilp);
             row.addView(iv);
 
@@ -3327,19 +2728,21 @@ public class EditorActivity extends Activity {
             row.addView(tx);
 
             TextView nm = new TextView(this);
-            nm.setText(names[i]);
+            nm.setText(tr(names[i]));
             nm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-            nm.setTypeface(Typeface.DEFAULT_BOLD);
+            nm.setTypeface(ThemeHelper.medium());
             nm.setTextColor(text1Color());
+            nm.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
             tx.addView(nm);
             if (descs != null && descs[i] != null
                     && !descs[i].isEmpty()) {
                 TextView ds = new TextView(this);
-                ds.setText(descs[i]);
+                ds.setText(tr(descs[i]));
                 ds.setTextSize(
                         TypedValue.COMPLEX_UNIT_SP, 13);
                 ds.setTextColor(text2Color());
                 ds.setPadding(0, dp(2), 0, 0);
+                ds.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
                 tx.addView(ds);
             }
 
@@ -3385,12 +2788,12 @@ public class EditorActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, dp(10), 0, dp(2));
+        header.setPadding(0, dp(14), 0, dp(8));
         root.addView(header);
         TextView name = new TextView(this);
         name.setText(titleText);
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
+        name.setTypeface(ThemeHelper.display());
         name.setTextColor(
                 com.novacut.mobile.ui.ThemeHelper.text(this));
         LinearLayout.LayoutParams nlp =
@@ -3401,36 +2804,36 @@ public class EditorActivity extends Activity {
         header.addView(name);
         TextView done = new TextView(this);
         done.setText(getString(R.string.action_done));
-        done.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        done.setTypeface(Typeface.DEFAULT_BOLD);
-        done.setTextColor(BRAND);
-        done.setPadding(dp(16), dp(8), dp(4), dp(8));
+        done.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        done.setTypeface(ThemeHelper.medium());
+        done.setTextColor(text1Color());
+        done.setBackground(Ui.ripple(this, chipBgColor(), 18));
+        done.setPadding(dp(16), dp(8), dp(16), dp(8));
         done.setOnClickListener(
                 v -> sh.dialog.dismiss());
         header.addView(done);
 
-        ScrollView sv = new ScrollView(this);
+        int maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.72f);
+        ScrollView sv = new CappedScrollView(this, maxH);
         sv.setVerticalScrollBarEnabled(false);
         sh.body = new LinearLayout(this);
         sh.body.setOrientation(LinearLayout.VERTICAL);
+        sh.body.setPadding(0, dp(6), 0, dp(12));
         sv.addView(sh.body);
         root.addView(sv, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0,
-                1f));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        root.setLayoutDirection(LocaleHelper.isRtl(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         sh.dialog.setContentView(root);
         android.view.Window w = sh.dialog.getWindow();
         if (w != null) {
-            int h = (int) (getResources()
-                    .getDisplayMetrics().heightPixels
-                    * 0.88);
-            w.setLayout(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    h);
+            // As tall as its content (up to most of the screen), so short sheets have no empty space.
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setGravity(Gravity.BOTTOM);
-            w.setBackgroundDrawable(
-                    new android.graphics.drawable
-                            .ColorDrawable(0x00000000));
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+            w.setWindowAnimations(R.style.NovaCut_SheetAnimation);
+            w.setNavigationBarColor(ThemeHelper.cardBg(this));
+            w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
         return sh;
     }
@@ -3528,7 +2931,7 @@ public class EditorActivity extends Activity {
         bar.posX = 0.28f;
         bar.posY = 0.82f;
         bar.sizeSp = 42;
-        bar.color = 0xFF6366F1;
+        bar.color = BRAND;
         bar.bgColor = 0x00000000;
         bar.animIn = "slide-left";
         project.textLayers.add(bar);
@@ -3641,7 +3044,7 @@ public class EditorActivity extends Activity {
         durVal.setText(fmtTime(ft.durationMs));
         durVal.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 14);
-        durVal.setTypeface(Typeface.DEFAULT_BOLD);
+        durVal.setTypeface(ThemeHelper.medium());
         durVal.setTextColor(BRAND);
         durRow.addView(durVal);
         body.addView(durRow);
@@ -3688,7 +3091,7 @@ public class EditorActivity extends Activity {
         sizeVal.setText(((int) ft.sizeSp) + "sp");
         sizeVal.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 14);
-        sizeVal.setTypeface(Typeface.DEFAULT_BOLD);
+        sizeVal.setTypeface(ThemeHelper.medium());
         sizeVal.setTextColor(BRAND);
         sizeRow.addView(sizeVal);
         body.addView(sizeRow);
@@ -3723,7 +3126,7 @@ public class EditorActivity extends Activity {
         colorRow.setGravity(Gravity.CENTER_VERTICAL);
         body.addView(colorRow);
         final int[] colorVals = {0xFFFFFFFF, 0xFF000000,
-                0xFFFFFF00, 0xFF6366F1, 0xFF7DD3FC};
+                0xFFFFD60A, 0xFFFF4F9A, 0xFF7C5CFF, 0xFF22C55E, 0xFF7DD3FC};
         final java.util.ArrayList<TextView> dots =
                 new java.util.ArrayList<>();
         for (int cv : colorVals) {
@@ -3734,7 +3137,7 @@ public class EditorActivity extends Activity {
                     new LinearLayout.LayoutParams(ds,
                             ds);
             if (colorRow.getChildCount() > 0) {
-                dlp.leftMargin = dp(12);
+                dlp.setMarginStart(dp(12));
             }
             dot.setLayoutParams(dlp);
             styleColorDot(dot, cv,
@@ -3751,6 +3154,77 @@ public class EditorActivity extends Activity {
             });
             dots.add(dot);
             colorRow.addView(dot);
+        }
+
+        // Style presets: color + background in one tap.
+        body.addView(makeSectionLabel(I18n.t(this, "Style", "\u05E1\u05D2\u05E0\u05D5\u05DF", "Estilo", "Style", "Stil")));
+        HorizontalScrollView styleScroll = new HorizontalScrollView(this);
+        styleScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout styleRow = new LinearLayout(this);
+        styleScroll.addView(styleRow);
+        body.addView(styleScroll);
+        final String[] styleNames = {
+                I18n.t(this, "Classic", "\u05E7\u05DC\u05D0\u05E1\u05D9", "Cl\u00E1sico", "Classique", "Klassisch"),
+                I18n.t(this, "Box", "\u05EA\u05D9\u05D1\u05D4", "Caja", "Bo\u00EEte", "Box"),
+                I18n.t(this, "Neon", "\u05E0\u05D9\u05D0\u05D5\u05DF", "Ne\u00F3n", "N\u00E9on", "Neon"),
+                I18n.t(this, "Highlight", "\u05D4\u05D3\u05D2\u05E9\u05D4", "Resaltado", "Surlign\u00E9", "Marker")};
+        final int[][] styleVals = { // text color, background
+                {0xFFFFFFFF, 0}, {0xFFFFFFFF, 0xCC000000}, {0xFFFFFFFF, 0xE6FF4F9A}, {0xFF111111, 0xFFFFD60A}};
+        for (int i = 0; i < styleNames.length; i++) {
+            final int si = i;
+            TextView chip = makeChip(styleNames[i], ft.color == styleVals[i][0] && ft.bgColor == styleVals[i][1]);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) slp.setMarginStart(dp(8));
+            chip.setLayoutParams(slp);
+            chip.setOnClickListener(v -> {
+                ft.color = styleVals[si][0];
+                ft.bgColor = styleVals[si][1];
+                for (int j = 0; j < styleRow.getChildCount(); j++) {
+                    styleChip((TextView) styleRow.getChildAt(j), j == si);
+                }
+                for (int j = 0; j < dots.size(); j++) {
+                    styleColorDot(dots.get(j), colorVals[j], colorVals[j] == ft.color);
+                }
+                live.run();
+            });
+            styleRow.addView(chip);
+        }
+
+        // Font.
+        body.addView(makeSectionLabel(I18n.t(this, "Font", "\u05D2\u05D5\u05E4\u05DF", "Fuente", "Police", "Schrift")));
+        LinearLayout fontRow = new LinearLayout(this);
+        body.addView(fontRow);
+        final String[] fontVals = {"sans", "display", "serif", "mono"};
+        final String[] fontNames = {
+                I18n.t(this, "Modern", "\u05DE\u05D5\u05D3\u05E8\u05E0\u05D9", "Moderna", "Moderne", "Modern"),
+                I18n.t(this, "Bold", "\u05E2\u05D1\u05D4", "Gruesa", "Gras", "Fett"),
+                I18n.t(this, "Serif", "\u05E1\u05E8\u05D9\u05E3", "Serif", "Serif", "Serif"),
+                I18n.t(this, "Mono", "\u05DE\u05D5\u05E0\u05D5", "Mono", "Mono", "Mono")};
+        final android.graphics.Typeface[] fontFaces = {
+                android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD),
+                ThemeHelper.display(),
+                android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD),
+                android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)};
+        for (int i = 0; i < fontVals.length; i++) {
+            final int fi = i;
+            String cur = ft.font == null ? "sans" : ft.font;
+            TextView chip = makeChip(fontNames[i], cur.equals(fontVals[i]));
+            chip.setTypeface(fontFaces[i]);
+            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) flp.setMarginStart(dp(6));
+            chip.setLayoutParams(flp);
+            chip.setGravity(Gravity.CENTER);
+            chip.setOnClickListener(v -> {
+                ft.font = fontVals[fi];
+                for (int j = 0; j < fontRow.getChildCount(); j++) {
+                    TextView c = (TextView) fontRow.getChildAt(j);
+                    styleChip(c, j == fi);
+                    c.setTypeface(fontFaces[j]);
+                }
+                live.run();
+            });
+            fontRow.addView(chip);
         }
 
         // Position.
@@ -3771,7 +3245,7 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             1f);
             if (posRow.getChildCount() > 0) {
-                plp.leftMargin = dp(8);
+                plp.setMarginStart(dp(8));
             }
             chip.setLayoutParams(plp);
             chip.setOnClickListener(v -> {
@@ -3813,7 +3287,7 @@ public class EditorActivity extends Activity {
                             ViewGroup.LayoutParams
                                     .WRAP_CONTENT);
             if (arow.getChildCount() > 0) {
-                alp.leftMargin = dp(8);
+                alp.setMarginStart(dp(8));
             }
             chip.setLayoutParams(alp);
             chip.setOnClickListener(v -> {
@@ -3846,7 +3320,7 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             1f);
             if (orow.getChildCount() > 0) {
-                olp.leftMargin = dp(8);
+                olp.setMarginStart(dp(8));
             }
             chip.setLayoutParams(olp);
             chip.setOnClickListener(v -> {
@@ -3867,7 +3341,7 @@ public class EditorActivity extends Activity {
             delBtn.setText(I18n.t(this, "Delete Text", "\u05DE\u05D7\u05E7 \u05D8\u05E7\u05E1\u05D8", "Eliminar Texto", "Supprimer Texte", "Text l\u00F6schen"));
             delBtn.setTextSize(
                     TypedValue.COMPLEX_UNIT_SP, 14);
-            delBtn.setTypeface(Typeface.DEFAULT_BOLD);
+            delBtn.setTypeface(ThemeHelper.medium());
             delBtn.setTextColor(0xFFEF4444);
             delBtn.setGravity(Gravity.CENTER);
             delBtn.setPadding(dp(12), dp(14), dp(12),
@@ -3949,7 +3423,7 @@ public class EditorActivity extends Activity {
         final TextView volVal = new TextView(this);
         volVal.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 14);
-        volVal.setTypeface(Typeface.DEFAULT_BOLD);
+        volVal.setTypeface(ThemeHelper.medium());
         volVal.setTextColor(BRAND);
         volRow.addView(volVal);
         body.addView(volRow);
@@ -3997,7 +3471,7 @@ public class EditorActivity extends Activity {
         final TextView stVal = new TextView(this);
         stVal.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 14);
-        stVal.setTypeface(Typeface.DEFAULT_BOLD);
+        stVal.setTypeface(ThemeHelper.medium());
         stVal.setTextColor(BRAND);
         stRow.addView(stVal);
         body.addView(stRow);
@@ -4049,7 +3523,7 @@ public class EditorActivity extends Activity {
         final TextView lenVal = new TextView(this);
         lenVal.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 14);
-        lenVal.setTypeface(Typeface.DEFAULT_BOLD);
+        lenVal.setTypeface(ThemeHelper.medium());
         lenVal.setTextColor(BRAND);
         lenRow.addView(lenVal);
         body.addView(lenRow);
@@ -4125,7 +3599,7 @@ public class EditorActivity extends Activity {
             final TextView offVal = new TextView(this);
             offVal.setTextSize(
                     TypedValue.COMPLEX_UNIT_SP, 14);
-            offVal.setTypeface(Typeface.DEFAULT_BOLD);
+            offVal.setTypeface(ThemeHelper.medium());
             offVal.setTextColor(BRAND);
             offRow.addView(offVal);
             body.addView(offRow);
@@ -4176,7 +3650,7 @@ public class EditorActivity extends Activity {
         fiRow.addView(fiLab);
         fiVal.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 14);
-        fiVal.setTypeface(Typeface.DEFAULT_BOLD);
+        fiVal.setTypeface(ThemeHelper.medium());
         fiVal.setTextColor(BRAND);
         fiRow.addView(fiVal);
         body.addView(fiRow);
@@ -4231,7 +3705,7 @@ public class EditorActivity extends Activity {
         foRow.addView(foLab);
         foVal.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 14);
-        foVal.setTypeface(Typeface.DEFAULT_BOLD);
+        foVal.setTypeface(ThemeHelper.medium());
         foVal.setTextColor(BRAND);
         foRow.addView(foVal);
         body.addView(foRow);
@@ -4262,7 +3736,7 @@ public class EditorActivity extends Activity {
                 new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         1f);
-        duplp.leftMargin = dp(10);
+        duplp.setMarginStart(dp(10));
         dupBtn.setLayoutParams(duplp);
         dupBtn.setOnClickListener(v -> {
             sh.dialog.dismiss();
@@ -4294,7 +3768,7 @@ public class EditorActivity extends Activity {
         delBtn.setText(getString(R.string.action_delete));
         delBtn.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 14);
-        delBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        delBtn.setTypeface(ThemeHelper.medium());
         delBtn.setTextColor(0xFFEF4444);
         delBtn.setGravity(Gravity.CENTER);
         delBtn.setPadding(dp(12), dp(10), dp(12),
@@ -4307,7 +3781,7 @@ public class EditorActivity extends Activity {
                 new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         1f);
-        dlp.leftMargin = dp(10);
+        dlp.setMarginStart(dp(10));
         delBtn.setLayoutParams(dlp);
         delBtn.setOnClickListener(v -> {
             project.audioTracks.remove(ac);
@@ -4384,7 +3858,7 @@ public class EditorActivity extends Activity {
      * so you can seek and add the next line fast.
      */
     private void openCaptionAdder() {
-        openTextInputSheet("Quick captions",
+        openTextInputSheet(tr("Quick captions"),
                 "Caption line...", "Add caption", true,
                 line -> {
                     pushUndo();
@@ -4466,7 +3940,7 @@ public class EditorActivity extends Activity {
         int bs = dp(52);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 bs, bs);
-        blp.rightMargin = dp(12);
+        blp.setMarginEnd(dp(12));
         icon.setLayoutParams(blp);
         icon.setPadding(dp(13), dp(13), dp(13), dp(13));
         android.graphics.drawable.GradientDrawable ibg =
@@ -4486,7 +3960,7 @@ public class EditorActivity extends Activity {
         TextView nameView = new TextView(this);
         nameView.setText(audioDisplayName(a));
         nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        nameView.setTypeface(Typeface.DEFAULT_BOLD);
+        nameView.setTypeface(ThemeHelper.medium());
         nameView.setTextColor(text1Color());
         nameView.setSingleLine(true);
         nameView.setEllipsize(
@@ -4540,32 +4014,144 @@ public class EditorActivity extends Activity {
         return d;
     }
 
-    private final java.util.Map<String, android.graphics.Bitmap>
-            thumbCache = new java.util.HashMap<>();
+    /** Small frames for the timeline filmstrip and filter previews. */
+    private final android.util.LruCache<String, android.graphics.Bitmap> frames =
+            new android.util.LruCache<>(260);
+    /** Frames being made, or that could not be made (so each is tried once). */
+    private final java.util.Set<String> framesRequested =
+            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
+    private android.media.MediaMetadataRetriever frameReader;
+    private String frameReaderSrc;
 
-    /** Async thumbnail into an ImageView (tagged by clip id). */
-    private void loadThumb(android.widget.ImageView iv, Clip c) {
-        iv.setTag(c.id);
-        android.graphics.Bitmap cached = thumbCache.get(c.id);
-        if (cached != null && !cached.isRecycled()) {
-            iv.setImageBitmap(cached);
-            return;
-        }
-        iv.setImageDrawable(null);
-        new Thread(() -> {
-            android.graphics.Bitmap b = makeThumb(c);
-            if (b != null) thumbCache.put(c.id, b);
-            iv.post(() -> {
-                if (c.id.equals(iv.getTag()) && b != null) {
-                    iv.setImageBitmap(b);
-                }
-            });
-        }).start();
+    private static String frameKey(Clip c, long srcMs) {
+        return c.src + "|" + ("image".equals(c.type) ? 0 : srcMs / 1000);
     }
 
-    private android.graphics.Bitmap makeThumb(Clip c) {
+    /** The clip's source frame near {@code srcMs}; null while it is being read. */
+    private android.graphics.Bitmap frameFor(Clip c, long srcMs) {
+        final String key = frameKey(c, srcMs);
+        android.graphics.Bitmap b = frames.get(key);
+        if (b != null) return b;
+        if (thumbExecutor.isShutdown() || !framesRequested.add(key)) return null;
+        final Clip copy = c.copy();
+        thumbExecutor.execute(() -> {
+            android.graphics.Bitmap made = readFrame(copy, srcMs / 1000 * 1000);
+            if (made == null) return;
+            frames.put(key, made);
+            // A frame pushed out of the cache may be read again later.
+            framesRequested.remove(key);
+            runOnUiThread(() -> {
+                if (timeline != null) timeline.invalidate();
+            });
+        });
+        return null;
+    }
+
+    /** Reads one square frame. Runs on the frame worker only. */
+    private android.graphics.Bitmap readFrame(Clip c, long srcMs) {
+        if (!"video".equals(c.type)) return makeThumb(c, srcMs);
+        try {
+            if (frameReader == null || !c.src.equals(frameReaderSrc)) {
+                if (frameReader != null) frameReader.release();
+                frameReader = new android.media.MediaMetadataRetriever();
+                frameReader.setDataSource(c.src);
+                frameReaderSrc = c.src;
+            }
+            android.graphics.Bitmap f = android.os.Build.VERSION.SDK_INT >= 27
+                    ? frameReader.getScaledFrameAtTime(srcMs * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 256, 256)
+                    : frameReader.getFrameAtTime(srcMs * 1000);
+            return centerCropSquare(f, 144);
+        } catch (Exception e) {
+            frameReader = null;
+            return null;
+        }
+    }
+
+    /** A row of tiles showing each look on the clip's own picture. */
+    private void addLookTiles(LinearLayout col, Clip c, Clip[] looks, String[] names, int selected,
+                              java.util.function.IntConsumer onPick) {
+        HorizontalScrollView hsv = new HorizontalScrollView(this);
+        hsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(this);
+        hsv.addView(row);
+        col.addView(hsv);
+        final ImageView[] pics = new ImageView[looks.length];
+        for (int i = 0; i < looks.length; i++) {
+            final int fi = i;
+            LinearLayout t = new LinearLayout(this);
+            t.setOrientation(LinearLayout.VERTICAL);
+            t.setGravity(Gravity.CENTER_HORIZONTAL);
+            android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+            box.setBackground(ThemeHelper.rounded(ThemeHelper.cardAlt(this), dp(10), 0, 0));
+            box.setClipToOutline(true);
+            pics[i] = new ImageView(this);
+            pics[i].setScaleType(ImageView.ScaleType.CENTER_CROP);
+            box.addView(pics[i], new android.widget.FrameLayout.LayoutParams(-1, -1));
+            if (i == selected) {
+                View ring = new View(this);
+                ring.setBackground(ThemeHelper.rounded(0, dp(10), dp(2), BRAND));
+                box.addView(ring, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            }
+            t.addView(box, new LinearLayout.LayoutParams(dp(66), dp(66)));
+            TextView n = new TextView(this);
+            n.setText(tr(names[i]));
+            n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            n.setTextColor(i == selected ? text1Color() : text2Color());
+            n.setSingleLine(true);
+            n.setGravity(Gravity.CENTER);
+            n.setPadding(0, dp(6), 0, dp(4));
+            t.addView(n);
+            t.setContentDescription(tr(names[i]));
+            t.setOnClickListener(v -> {
+                vibrateTick();
+                onPick.accept(fi);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(66), ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.setMarginStart(dp(9));
+            row.addView(t, lp);
+        }
+        final Clip src = c.copy();
+        if (thumbExecutor.isShutdown()) return;
+        thumbExecutor.execute(() -> {
+            String key = frameKey(src, src.srcStartMs);
+            android.graphics.Bitmap base = frames.get(key);
+            if (base == null) base = readFrame(src, src.srcStartMs / 1000 * 1000);
+            if (base == null) return;
+            frames.put(key, base);
+            final android.graphics.Bitmap[] out = new android.graphics.Bitmap[looks.length];
+            for (int i = 0; i < looks.length; i++) out[i] = TimelineRenderer.lookPreview(base, looks[i]);
+            runOnUiThread(() -> {
+                for (int i = 0; i < pics.length; i++) pics[i].setImageBitmap(out[i]);
+            });
+        });
+        // Keep the chosen tile in view after the panel is rebuilt.
+        if (selected > 3) hsv.post(() -> hsv.scrollTo((int) ((selected - 2) * dp(75) * (LocaleHelper.isRtl(this) ? -1 : 1)), 0));
+    }
+
+    /** One background worker for thumbnails instead of a new thread per redraw. */
+    private final java.util.concurrent.ExecutorService thumbExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    private android.graphics.Bitmap makeThumb(Clip c, long srcMs) {
         try {
             int S = 144;
+            if ("scene".equals(c.type)) {
+                Project one = new Project();
+                Clip only = c.copy();
+                only.filter = "none";
+                only.brightness = only.warmth = 0f;
+                only.contrast = only.saturation = 1f;
+                only.speed = 1.0;
+                only.durationMs = srcMs + 1000;
+                only.startMs = 0;
+                only.transitionIn = "none";
+                one.clips.add(only);
+                android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(
+                        S, S, android.graphics.Bitmap.Config.ARGB_8888);
+                new TimelineRenderer().drawFrame(new android.graphics.Canvas(b), one,
+                        srcMs, S, S);
+                return b;
+            }
             if ("color".equals(c.type)) {
                 android.graphics.Bitmap b =
                         android.graphics.Bitmap.createBitmap(
@@ -4646,145 +4232,7 @@ public class EditorActivity extends Activity {
         return out;
     }
 
-    private LinearLayout buildClipRow(Clip c, int index) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(cardBackground());
-        int pad = dp(14);
-        row.setPadding(pad, pad, pad, pad);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(10);
-        row.setLayoutParams(lp);
 
-        // Thumbnail
-        android.widget.ImageView thumb =
-                new android.widget.ImageView(this);
-        int ts = dp(60);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ts, ts);
-        tlp.rightMargin = dp(12);
-        thumb.setLayoutParams(tlp);
-        thumb.setScaleType(
-                android.widget.ImageView.ScaleType.CENTER_CROP);
-        android.graphics.drawable.GradientDrawable tbg =
-                new android.graphics.drawable.GradientDrawable();
-        tbg.setColor(0xFF0B0E14);
-        tbg.setCornerRadius(dp(10));
-        thumb.setBackground(tbg);
-        thumb.setClipToOutline(true);
-        row.addView(thumb);
-        loadThumb(thumb, c);
-
-        LinearLayout info = new LinearLayout(this);
-        info.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        info.setLayoutParams(infoLp);
-        row.addView(info);
-
-        // Type chip + friendly name
-        LinearLayout topLine = new LinearLayout(this);
-        topLine.setOrientation(LinearLayout.HORIZONTAL);
-        topLine.setGravity(Gravity.CENTER_VERTICAL);
-        info.addView(topLine);
-
-        TextView chip = new TextView(this);
-        String typeName = "video".equals(c.type) ? "VIDEO"
-                : "color".equals(c.type) ? "COLOR" : "IMAGE";
-        if (c.pip) typeName = "PIP";
-        chip.setText(typeName);
-        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        chip.setTypeface(Typeface.DEFAULT_BOLD);
-        int chipColor = "video".equals(c.type) ? 0xFF60A5FA
-                : "color".equals(c.type) ? text2Color() : 0xFF34D399;
-        if (c.pip) chipColor = BRAND;
-        chip.setTextColor(chipColor);
-        if (android.os.Build.VERSION.SDK_INT >= 21) {
-            chip.setLetterSpacing(0.06f);
-        }
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.rightMargin = dp(8);
-        chip.setLayoutParams(clp);
-        topLine.addView(chip);
-
-        TextView nameView = new TextView(this);
-        nameView.setText(clipDisplayName(c));
-        nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        nameView.setTypeface(Typeface.DEFAULT_BOLD);
-        nameView.setTextColor(text1Color());
-        nameView.setSingleLine(true);
-        nameView.setEllipsize(
-                android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        nameView.setLayoutParams(nlp);
-        topLine.addView(nameView);
-
-        TextView meta = new TextView(this);
-        StringBuilder sb = new StringBuilder();
-        sb.append(formatDuration(c.durationMs));
-        sb.append("  \u00B7  starts ")
-                .append(formatDuration(c.startMs));
-        if (c.filter != null && !"none".equals(c.filter)) {
-            sb.append("  \u00B7  ").append(c.filter);
-        }
-        if (c.transitionIn != null
-                && !"none".equals(c.transitionIn)) {
-            sb.append("  \u00B7  ").append(c.transitionIn);
-        }
-        meta.setText(sb.toString());
-        meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        meta.setTextColor(text2Color());
-        meta.setPadding(0, dp(3), 0, 0);
-        info.addView(meta);
-
-        // Edit
-        TextView editBtn = new TextView(this);
-        editBtn.setText("Edit");
-        editBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        editBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        editBtn.setTextColor(text1Color());
-        editBtn.setGravity(Gravity.CENTER);
-        editBtn.setPadding(dp(16), dp(10), dp(16), dp(10));
-        editBtn.setMinimumHeight(dp(44));
-        android.graphics.drawable.GradientDrawable ebg =
-                new android.graphics.drawable.GradientDrawable();
-        ebg.setColor(chipBgColor());
-        ebg.setCornerRadius(dp(10));
-        editBtn.setBackground(ebg);
-        editBtn.setOnClickListener(v -> openClipEditor(c));
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        elp.rightMargin = dp(4);
-        editBtn.setLayoutParams(elp);
-        row.addView(editBtn);
-
-        // Delete (subtle)
-        TextView del = new TextView(this);
-        del.setText("\u2715");
-        del.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        del.setTextColor(0xFF6B7280);
-        del.setGravity(Gravity.CENTER);
-        del.setPadding(dp(12), dp(12), dp(6), dp(12));
-        del.setOnClickListener(v -> {
-            pushUndo();
-            project.clips.remove(c);
-            relayoutClips();
-            store.save(project);
-            refreshClips();
-        });
-        row.addView(del);
-
-        row.setOnClickListener(v -> openClipEditor(c));
-
-        return row;
-    }
 
     /** Re-pack clip start times after a deletion. */
     private void relayoutClips() {
@@ -4888,7 +4336,7 @@ public class EditorActivity extends Activity {
         TextView name = new TextView(this);
         name.setText(clipDisplayName(c));
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setTypeface(ThemeHelper.medium());
         name.setTextColor(text1Color());
         name.setSingleLine(true);
         name.setEllipsize(
@@ -4902,7 +4350,7 @@ public class EditorActivity extends Activity {
         TextView done = new TextView(this);
         done.setText(getString(R.string.action_done));
         done.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        done.setTypeface(Typeface.DEFAULT_BOLD);
+        done.setTypeface(ThemeHelper.medium());
         done.setTextColor(BRAND);
         done.setPadding(dp(16), dp(8), dp(4), dp(8));
         done.setOnClickListener(v -> sheet.dismiss());
@@ -4948,7 +4396,7 @@ public class EditorActivity extends Activity {
             durVal.setText(fmtTime(c.durationMs));
             durVal.setTextSize(
                     TypedValue.COMPLEX_UNIT_SP, 14);
-            durVal.setTypeface(Typeface.DEFAULT_BOLD);
+            durVal.setTypeface(ThemeHelper.medium());
             durVal.setTextColor(BRAND);
             row.addView(durVal);
             body.addView(row);
@@ -4986,7 +4434,7 @@ public class EditorActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0, dp(8), 0, 0);
             TextView lab = new TextView(this);
-            lab.setText("Start in video");
+            lab.setText(tr("Start in video"));
             lab.setTextSize(
                     TypedValue.COMPLEX_UNIT_SP, 14);
             lab.setTextColor(text1Color());
@@ -5001,7 +4449,7 @@ public class EditorActivity extends Activity {
             startVal.setText(fmtTime(c.srcStartMs));
             startVal.setTextSize(
                     TypedValue.COMPLEX_UNIT_SP, 14);
-            startVal.setTypeface(Typeface.DEFAULT_BOLD);
+            startVal.setTypeface(ThemeHelper.medium());
             startVal.setTextColor(BRAND);
             row.addView(startVal);
             body.addView(row);
@@ -5050,10 +4498,10 @@ public class EditorActivity extends Activity {
         advBody.setVisibility(LinearLayout.GONE);
         final TextView moreBtn = new TextView(this);
         moreBtn.setText("\u25B6 " + I18n.t(this, "All Pro Controls", "\u05DB\u05DC \u05DB\u05DC\u05D9 \u05D4\u05E2\u05E8\u05D9\u05DB\u05D4 \u05D4\u05DE\u05EA\u05E7\u05D3\u05DE\u05D9\u05DD", "Todas las Opciones Pro", "Toutes les Options Pro", "Alle Pro-Optionen"));
-        moreBtn.setTextColor(0xFF6366F1);
+        moreBtn.setTextColor(BRAND);
         moreBtn.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 16);
-        moreBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        moreBtn.setTypeface(ThemeHelper.medium());
         moreBtn.setPadding(0, dp(16), 0, dp(8));
         moreBtn.setOnClickListener(v -> {
             boolean show =
@@ -5087,7 +4535,7 @@ public class EditorActivity extends Activity {
         final TextView spVal = new TextView(this);
         spVal.setText(trimNum(c.speed) + "x");
         spVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        spVal.setTypeface(Typeface.DEFAULT_BOLD);
+        spVal.setTypeface(ThemeHelper.medium());
         spVal.setTextColor(BRAND);
         spRow.addView(spVal);
         advBody.addView(spRow);
@@ -5129,7 +4577,7 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             1f);
             if (spChips.getChildCount() > 0) {
-                clp.leftMargin = dp(8);
+                clp.setMarginStart(dp(8));
             }
             chip.setLayoutParams(clp);
             chip.setOnClickListener(v -> {
@@ -5173,7 +4621,7 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             1f);
             if (togRow.getChildCount() > 0) {
-                tlp.leftMargin = dp(8);
+                tlp.setMarginStart(dp(8));
             }
             tc.setLayoutParams(tlp);
             togRow.addView(tc);
@@ -5271,7 +4719,7 @@ public class EditorActivity extends Activity {
                                 ViewGroup.LayoutParams
                                         .WRAP_CONTENT);
                 if (frow.getChildCount() > 0) {
-                    flp.leftMargin = dp(8);
+                    flp.setMarginStart(dp(8));
                 }
                 chip.setLayoutParams(flp);
                 chip.setOnClickListener(v -> {
@@ -5324,7 +4772,7 @@ public class EditorActivity extends Activity {
                                         .WRAP_CONTENT,
                                 ViewGroup.LayoutParams
                                         .WRAP_CONTENT);
-                if (si > 0) slp.leftMargin = dp(8);
+                if (si > 0) slp.setMarginStart(dp(8));
                 chip.setLayoutParams(slp);
                 chip.setOnClickListener(v -> {
                     c.filter = styles[sfi][1];
@@ -5411,7 +4859,7 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             1f);
             if (trRow.getChildCount() > 0) {
-                tlp.leftMargin = dp(8);
+                tlp.setMarginStart(dp(8));
             }
             chip.setLayoutParams(tlp);
             chip.setOnClickListener(v -> {
@@ -5449,7 +4897,7 @@ public class EditorActivity extends Activity {
             msVal.setText(c.transitionMs + "ms");
             msVal.setTextSize(
                     TypedValue.COMPLEX_UNIT_SP, 14);
-            msVal.setTypeface(Typeface.DEFAULT_BOLD);
+            msVal.setTypeface(ThemeHelper.medium());
             msVal.setTextColor(BRAND);
             msRow.addView(msVal);
             msWrap.addView(msRow);
@@ -5488,7 +4936,7 @@ public class EditorActivity extends Activity {
         splitBtn.setText(getString(R.string.split_at_playhead));
         splitBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP,
                 14);
-        splitBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        splitBtn.setTypeface(ThemeHelper.medium());
         splitBtn.setTextColor(text1Color());
         splitBtn.setGravity(Gravity.CENTER);
         splitBtn.setPadding(dp(12), dp(14), dp(12),
@@ -5514,7 +4962,7 @@ public class EditorActivity extends Activity {
         delBtn.setText(getString(R.string.action_delete));
         delBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP,
                 14);
-        delBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        delBtn.setTypeface(ThemeHelper.medium());
         delBtn.setTextColor(0xFFEF4444);
         delBtn.setGravity(Gravity.CENTER);
         delBtn.setPadding(dp(12), dp(14), dp(12),
@@ -5527,7 +4975,7 @@ public class EditorActivity extends Activity {
                 new LinearLayout.LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         1f);
-        dbp.leftMargin = dp(10);
+        dbp.setMarginStart(dp(10));
         delBtn.setLayoutParams(dbp);
         delBtn.setOnClickListener(v -> {
             project.clips.remove(c);
@@ -5573,7 +5021,7 @@ public class EditorActivity extends Activity {
     /** Small gray hint text under a section. */
     private TextView makeHint(String t) {
         TextView tv = new TextView(this);
-        tv.setText(t);
+        tv.setText(tr(t));
         tv.setTextColor(text2Color());
         tv.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 13);
@@ -5583,9 +5031,9 @@ public class EditorActivity extends Activity {
 
     private TextView makeSectionLabel(String s) {
         TextView t = new TextView(this);
-        t.setText(s.toUpperCase(java.util.Locale.US));
+        t.setText(tr(s).toUpperCase(java.util.Locale.ROOT));
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(ThemeHelper.medium());
         t.setTextColor(text2Color());
         t.setLetterSpacing(0.08f);
         t.setPadding(0, dp(16), 0, dp(8));
@@ -5595,81 +5043,61 @@ public class EditorActivity extends Activity {
     private TextView makeChip(String label,
                               boolean selected) {
         TextView t = new TextView(this);
-        t.setText(label);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setText(tr(label));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setTypeface(ThemeHelper.medium());
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(18), dp(12), dp(18), dp(12));
+        t.setPadding(dp(15), dp(10), dp(15), dp(10));
         // Subtle elevation for modern look
-        t.setElevation(dp(2));
         styleChip(t, selected);
         return t;
     }
 
     private void styleChip(TextView t, boolean selected) {
-        boolean light =
-                com.novacut.mobile.ui.ThemeHelper.isLight(this);
-        t.setTextColor(selected ? 0xFFFFFFFF
-                : (light ? 0xFF374151 : text1Color()));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(selected ? BRAND
-                : (light ? 0xFFE5E7EB : chipBgColor()));
-        bg.setCornerRadius(dp(20));
-        t.setBackground(bg);
+        t.setTextColor(ThemeHelper.chipText(this, selected));
+        t.setBackground(Ui.ripple(this, selected ? ThemeHelper.selected(this) : chipBgColor(), 10));
     }
 
     /**
      * Slider with a label and value display. min..max range.
      */
-    private LinearLayout labeledSlider(String label,
-                                       int min, int max,
-                                       int value,
-                                       java.util.function
-                                               .IntConsumer
-                                               onChange) {
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(0, dp(4), 0, dp(4));
+    private LinearLayout labeledSlider(String label, int min, int max, int value,
+                                       java.util.function.IntConsumer onChange) {
         LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         TextView lab = new TextView(this);
-        lab.setText(label);
+        lab.setText(tr(label));
+        lab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         lab.setTextColor(text1Color());
-        lab.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f));
-        row.addView(lab);
+        lab.setSingleLine(true);
+        row.addView(lab, new LinearLayout.LayoutParams(dp(92), ViewGroup.LayoutParams.WRAP_CONTENT));
+        SeekBar sb = makeSlider(max - min, value - min);
+        row.addView(sb, new LinearLayout.LayoutParams(0, dp(38), 1f));
         TextView val = new TextView(this);
         val.setText(String.valueOf(value));
+        val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         val.setTextColor(text2Color());
-        row.addView(val);
-        wrap.addView(row);
-        SeekBar sb = new SeekBar(this);
-        sb.setMax(max - min);
-        sb.setProgress(value - min);
-        sb.setProgressTintList(
-                ColorStateList.valueOf(BRAND));
-        sb.setThumbTintList(
-                ColorStateList.valueOf(BRAND));
-        sb.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(
-                            SeekBar s2, int p,
-                            boolean fromUser) {
-                        if (!fromUser) return;
-                        int v = min + p;
-                        val.setText(String.valueOf(v));
-                        onChange.accept(v);
-                    }
-                    public void onStartTrackingTouch(
-                            SeekBar s2) {
-                    }
-                    public void onStopTrackingTouch(
-                            SeekBar s2) {
-                    }
-                });
-        wrap.addView(sb);
-        return wrap;
+        val.setFontFeatureSettings("tnum");
+        val.setGravity(Gravity.END);
+        row.addView(val, new LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.WRAP_CONTENT));
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int p, boolean fromUser) {
+                if (!fromUser) return;
+                val.setText(String.valueOf(min + p));
+                onChange.accept(min + p);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {
+                pushUndo(); // one undo step per drag
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
+            }
+        });
+        return row;
     }
 
     private SeekBar makeSlider(int max, int progress) {
@@ -5684,7 +5112,7 @@ public class EditorActivity extends Activity {
         sb.setSecondaryProgressTintList(
                 ColorStateList.valueOf(cardBorderColor()));
         sb.setThumbTintList(
-                ColorStateList.valueOf(BRAND));
+                ColorStateList.valueOf(text1Color()));
         // Larger touch area for better UX
         sb.setPadding(dp(8), dp(12), dp(8), dp(12));
         return sb;
@@ -5756,6 +5184,129 @@ public class EditorActivity extends Activity {
 
     // ---------------- Media import ----------------
 
+    /** Magic Edit step 1: style and optional title, then pick photos and videos. */
+    private void openMagicEdit() {
+        Sheet sh = openBottomSheet(I18n.t(this, "Magic Edit", "\u05E2\u05E8\u05D9\u05DB\u05EA \u05E7\u05E1\u05DD",
+                "Edici\u00F3n m\u00E1gica", "Montage magique", "Magischer Schnitt"));
+        LinearLayout body = sh.body;
+        TextView intro = makeHint(I18n.t(this,
+                "Choose a style and your clips. You get a finished video with cuts, transitions, color and music.",
+                "\u05D1\u05D5\u05D7\u05E8\u05D9\u05DD \u05E1\u05D2\u05E0\u05D5\u05DF \u05D5\u05E7\u05DC\u05D9\u05E4\u05D9\u05DD, \u05D5\u05DE\u05E7\u05D1\u05DC\u05D9\u05DD \u05E1\u05E8\u05D8\u05D5\u05DF \u05DE\u05D5\u05DB\u05DF \u05E2\u05DD \u05D7\u05D9\u05EA\u05D5\u05DB\u05D9\u05DD, \u05DE\u05E2\u05D1\u05E8\u05D9\u05DD, \u05E6\u05D1\u05E2 \u05D5\u05DE\u05D5\u05D6\u05D9\u05E7\u05D4.",
+                "Elige un estilo y tus clips. Obtienes un video terminado con cortes, transiciones, color y m\u00FAsica.",
+                "Choisissez un style et vos clips. Vous obtenez une vid\u00E9o finie avec coupes, transitions, couleurs et musique.",
+                "Stil und Clips w\u00E4hlen. Du bekommst ein fertiges Video mit Schnitten, \u00DCberg\u00E4ngen, Look und Musik."));
+        intro.setPadding(0, 0, 0, dp(14));
+        body.addView(intro);
+        final MagicEdit.Style[] pick = {MagicEdit.STYLES[0]};
+        String asked = getIntent().getStringExtra(MainActivity.EXTRA_MAGIC_STYLE);
+        for (MagicEdit.Style s : MagicEdit.STYLES) if (s.id.equals(asked)) pick[0] = s;
+        LinearLayout row = new LinearLayout(this);
+        body.addView(row, new LinearLayout.LayoutParams(-1, dp(118)));
+        final Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            row.removeAllViews();
+            for (int i = 0; i < MagicEdit.STYLES.length; i++) {
+                final MagicEdit.Style st = MagicEdit.STYLES[i];
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f);
+                if (i > 0) lp.setMarginStart(dp(8));
+                row.addView(Ui.styleCard(this, st, st == pick[0], false, () -> {
+                    vibrateTick();
+                    pick[0] = st;
+                    draw[0].run();
+                }), lp);
+            }
+        };
+        draw[0].run();
+
+        final EditText titleIn = new EditText(this);
+        titleIn.setHint(I18n.t(this, "Video title (optional)", "\u05DB\u05D5\u05EA\u05E8\u05EA \u05DC\u05E1\u05E8\u05D8\u05D5\u05DF (\u05DC\u05D0 \u05D7\u05D5\u05D1\u05D4)",
+                "T\u00EDtulo (opcional)", "Titre (facultatif)", "Titel (optional)"));
+        titleIn.setSingleLine(true);
+        titleIn.setTextColor(text1Color());
+        titleIn.setHintTextColor(text2Color());
+        titleIn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        titleIn.setBackground(ThemeHelper.rounded(chipBgColor(), dp(12), 0, 0));
+        titleIn.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout.LayoutParams tilp = new LinearLayout.LayoutParams(-1, -2);
+        tilp.topMargin = dp(14);
+        body.addView(titleIn, tilp);
+
+        TextView go = pillButton(I18n.t(this, "Choose photos and videos", "\u05D1\u05D7\u05D9\u05E8\u05EA \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05E1\u05E8\u05D8\u05D5\u05E0\u05D9\u05DD",
+                "Elegir fotos y videos", "Choisir photos et vid\u00E9os", "Fotos und Videos w\u00E4hlen"), R.drawable.ic_media, true, () -> {
+            sh.dialog.dismiss();
+            pendingMagic = pick[0];
+            pendingMagicTitle = titleIn.getText().toString().trim();
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            try {
+                startActivityForResult(intent, REQ_MAGIC_PICK);
+            } catch (Exception e) {
+                toast("No gallery app found");
+            }
+        });
+        // Button content centered across the full width.
+        android.widget.FrameLayout wrap = new android.widget.FrameLayout(this);
+        wrap.setBackground(Ui.ripple(this, BRAND, 14));
+        go.setBackground(null);
+        go.setClickable(false);
+        wrap.setOnClickListener(v -> go.callOnClick());
+        wrap.addView(go, new android.widget.FrameLayout.LayoutParams(-2, dp(52), Gravity.CENTER));
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, dp(52));
+        glp.topMargin = dp(12);
+        body.addView(wrap, glp);
+        sh.dialog.show();
+    }
+
+    /** Magic Edit step 2: import the picked media, make music, build the montage and play it. */
+    private void runMagicEdit(List<Uri> uris) {
+        final MagicEdit.Style style = pendingMagic != null ? pendingMagic : MagicEdit.STYLES[0];
+        pendingMagic = null;
+        if (uris.isEmpty()) return;
+        prepareClipsAsync(uris, clips -> {
+            if (clips.isEmpty()) {
+                toast(I18n.t(this, "Could not import media", "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05E0\u05D5 \u05DC\u05D9\u05D9\u05D1\u05D0"));
+                return;
+            }
+            final StudioProgress pd = new StudioProgress(this);
+            pd.setMessage("\u2728 " + I18n.t(this, "Creating your video\u2026", "\u05D9\u05D5\u05E6\u05E8\u05D9\u05DD \u05D0\u05EA \u05D4\u05E1\u05E8\u05D8\u05D5\u05DF \u05E9\u05DC\u05DA\u2026",
+                    "Creando tu video\u2026", "Cr\u00E9ation de votre vid\u00E9o\u2026", "Dein Video entsteht\u2026"));
+            pd.setCancelable(false);
+            pd.show();
+            final long startMs = project.clipsEnd();
+            final long planned = MagicEdit.plannedDuration(clips, style);
+            new Thread(() -> {
+                final List<com.novacut.mobile.models.AudioClip> music =
+                        MagicEdit.makeMusic(this, style, planned, startMs);
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    try {
+                        pd.dismiss();
+                    } catch (Exception ignored) {
+                    }
+                    pushUndo();
+                    final String title = pendingMagicTitle;
+                    if (project.name == null || project.name.startsWith("Untitled")) {
+                        project.name = title.isEmpty() ? style.name(this) : title;
+                        if (titleLabel != null) titleLabel.setText(project.name);
+                    }
+                    MagicEdit.apply(project, clips, music, style, title);
+                    store.save(project);
+                    refreshAll();
+                    if (preview != null) {
+                        preview.seekTo(startMs);
+                        preview.play();
+                        syncPlayOverlay();
+                    }
+                    toast("\u2728 " + I18n.t(this, "Your video is ready", "\u05D4\u05E1\u05E8\u05D8\u05D5\u05DF \u05DE\u05D5\u05DB\u05DF",
+                            "Tu video est\u00E1 listo", "Votre vid\u00E9o est pr\u00EAte", "Dein Video ist fertig"));
+                });
+            }, "novacut-magic").start();
+        });
+    }
+
     private void openMediaPicker() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("*/*");
@@ -5779,7 +5330,9 @@ public class EditorActivity extends Activity {
         if (resultCode != RESULT_OK || data == null) {
             return;
         }
-        if (requestCode == REQ_PICK_MEDIA) {
+        if (requestCode == REQ_MAGIC_PICK) {
+            runMagicEdit(collectUris(data));
+        } else if (requestCode == REQ_PICK_MEDIA) {
             importMediaList(collectUris(data));
         } else if (requestCode == REQ_PICK_AUDIO) {
             List<Uri> uris = collectUris(data);
@@ -5878,9 +5431,9 @@ public class EditorActivity extends Activity {
         } else if (requestCode == REQ_BACKUP_OPEN) {
             Uri src = data.getData();
             if (src != null) {
-                ProgressDialog pd = new ProgressDialog(this);
-                pd.setTitle("Restore");
-                pd.setMessage("Restoring backup...");
+                StudioProgress pd = new StudioProgress(this);
+                pd.setTitle(tr("Restore"));
+                pd.setMessage(tr("Restoring backup..."));
                 pd.setCancelable(false);
                 pd.show();
                 new Thread(() -> {
@@ -5928,30 +5481,57 @@ public class EditorActivity extends Activity {
     /** Imports every selected URI in order, in one pass. */
     private void importMediaList(List<Uri> uris) {
         if (uris.isEmpty()) {
-            toast("Nothing selected");
+            toast(I18n.t(this, "Nothing selected", "\u05DC\u05D0 \u05E0\u05D1\u05D7\u05E8 \u05D3\u05D1\u05E8"));
             return;
         }
-        pushUndo();
-        int ok = 0;
-        for (Uri uri : uris) {
-            if (importSingleMedia(uri)) ok++;
-        }
-        store.save(project);
-        refreshClips();
-        if (ok == 0) {
-            toast("Could not import media");
-        } else if (uris.size() == 1) {
-            toast("Media added OK");
-        } else {
-            toast(ok + " of " + uris.size() + " added");
-        }
+        prepareClipsAsync(uris, clips -> {
+            if (clips.isEmpty()) {
+                toast(I18n.t(this, "Could not import media", "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05E0\u05D5 \u05DC\u05D9\u05D9\u05D1\u05D0"));
+                return;
+            }
+            pushUndo();
+            for (Clip c : clips) project.appendClip(c);
+            store.save(project);
+            refreshClips();
+            toast(I18n.t(this, clips.size() + " added \u2713", "\u05E0\u05D5\u05E1\u05E4\u05D5 " + clips.size() + " \u2713"));
+        });
     }
 
     /**
-     * Imports one URI as a clip appended at the timeline end.
-     * Returns true on success.
+     * Copies the picked media into app storage and probes durations on a background
+     * thread, with a progress dialog, then hands the ready clips to {@code onReady}
+     * on the UI thread. Large videos no longer freeze the app while they copy.
      */
-    private boolean importSingleMedia(Uri uri) {
+    private void prepareClipsAsync(List<Uri> uris, java.util.function.Consumer<List<Clip>> onReady) {
+        final StudioProgress pd = new StudioProgress(this);
+        pd.setMessage(I18n.t(this, "Importing media\u2026", "\u05DE\u05D9\u05D9\u05D1\u05D0 \u05DE\u05D3\u05D9\u05D4\u2026",
+                "Importando\u2026", "Importation\u2026", "Importiere\u2026"));
+        pd.setProgressStyle(StudioProgress.STYLE_HORIZONTAL);
+        pd.setMax(uris.size());
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(() -> {
+            final List<Clip> ready = new java.util.ArrayList<>();
+            int i = 0;
+            for (Uri uri : uris) {
+                Clip c = buildClipFromUri(uri);
+                if (c != null) ready.add(c);
+                final int done = ++i;
+                runOnUiThread(() -> pd.setProgress(done));
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                try {
+                    pd.dismiss();
+                } catch (Exception ignored) {
+                }
+                onReady.accept(ready);
+            });
+        }, "novacut-import").start();
+    }
+
+    /** Copies one URI into app storage and returns a clip for it (null on failure). */
+    private Clip buildClipFromUri(Uri uri) {
         String mime = getContentResolver().getType(uri);
         boolean isVideo = mime != null
                 && mime.startsWith("video");
@@ -5960,7 +5540,7 @@ public class EditorActivity extends Activity {
         // a plain file path (no content-URI permission issues).
         File dest = copyToPrivateStorage(uri, isVideo);
         if (dest == null) {
-            return false;
+            return null;
         }
 
         Clip c = new Clip();
@@ -5973,42 +5553,146 @@ public class EditorActivity extends Activity {
         } else {
             c.durationMs = 4000;
         }
-
-        project.appendClip(c);
-        return true;
+        return c;
     }
 
     // ---------------- Audio import ----------------
 
     // ---------------- Business tools: Ratio / Brand / Before-After ----------------
 
+    /** Format & canvas sheet: aspect ratio tiles + how to fill the frame (fit / fill / blur). */
     private void openRatioDialog() {
-        final String[] names = {"9:16", "1:1", "4:5",
-                "16:9"};
-        final String[] descs = {"Shorts / Reels", "Feed",
-                "Portrait", "Landscape"};
-        final int[][] dims = {{1080, 1920}, {1080, 1080},
-                {1080, 1350}, {1920, 1080}};
-        for (int i = 0; i < dims.length; i++) {
-            if (project.outW == dims[i][0]
-                    && project.outH == dims[i][1]) {
-                names[i] = "\u2713 " + names[i];
-                break;
-            }
+        Sheet sh = openBottomSheet(I18n.t(this, "Format & Canvas", "\u05E4\u05D5\u05E8\u05DE\u05D8 \u05D5\u05E7\u05E0\u05D1\u05E1",
+                "Formato y lienzo", "Format et cadre", "Format & Bildfl\u00E4che"));
+        LinearLayout body = sh.body;
+
+        body.addView(makeSectionLabel(I18n.t(this, "Aspect ratio", "\u05D9\u05D7\u05E1 \u05DE\u05E1\u05DA",
+                "Relaci\u00F3n de aspecto", "Format d'image", "Seitenverh\u00E4ltnis")));
+        final String[] names = {"9:16", "1:1", "4:5", "16:9"};
+        final String[] descs = {"Reels \u00B7 TikTok \u00B7 Shorts",
+                I18n.t(this, "Feed", "\u05E4\u05D9\u05D3", "Feed", "Fil", "Feed"),
+                I18n.t(this, "Portrait", "\u05DC\u05D0\u05D5\u05E8\u05DA", "Retrato", "Portrait", "Hochformat"),
+                "YouTube"};
+        final int[][] dims = {{1080, 1920}, {1080, 1080}, {1080, 1350}, {1920, 1080}};
+        LinearLayout ratioRow = new LinearLayout(this);
+        ratioRow.setOrientation(LinearLayout.HORIZONTAL);
+        body.addView(ratioRow);
+        for (int i = 0; i < names.length; i++) {
+            final int fi = i;
+            boolean sel = project.outW == dims[i][0] && project.outH == dims[i][1];
+            // A rectangle drawn at the ratio's real proportions.
+            View shape = new View(this);
+            float k = dp(46) / (float) Math.max(dims[i][0], dims[i][1]);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    Math.round(dims[i][0] * k), Math.round(dims[i][1] * k));
+            shape.setLayoutParams(slp);
+            shape.setBackground(sel ? ThemeHelper.primaryGradient(dp(6))
+                    : ThemeHelper.rounded(0, dp(6), dp(2), text2Color()));
+            View tile = optionTile(shape, names[i], descs[i], sel, () -> {
+                sh.dialog.dismiss();
+                if (project.outW == dims[fi][0] && project.outH == dims[fi][1]) return;
+                pushUndo();
+                project.outW = dims[fi][0];
+                project.outH = dims[fi][1];
+                store.save(project);
+                refreshAll();
+                toast("\uD83D\uDCD0 " + names[fi]);
+            });
+            ratioRow.addView(tile, tileParams(i));
         }
-        openChoiceSheet(getString(R.string.menu_ratio),
-                R.drawable.ic_ratio, names, descs,
-                which -> {
-                    pushUndo();
-                    project.outW = dims[which][0];
-                    project.outH = dims[which][1];
-                    store.save(project);
-                    refreshPreview();
-                    toast("Ratio: "
-                            + names[which]
-                                    .replace("\u2713 ",
-                                            ""));
-                });
+
+        body.addView(makeSectionLabel(I18n.t(this, "Fill the frame", "\u05DE\u05D9\u05DC\u05D5\u05D9 \u05D4\u05DE\u05E1\u05D2\u05E8\u05EA",
+                "Rellenar el cuadro", "Remplir le cadre", "Bild f\u00FCllen")));
+        final String[] modes = {"fit", "fill", "blur"};
+        final String[] modeNames = {
+                I18n.t(this, "Fit", "\u05D4\u05EA\u05D0\u05DE\u05D4", "Ajustar", "Ajuster", "Einpassen"),
+                I18n.t(this, "Fill", "\u05DE\u05D9\u05DC\u05D5\u05D9", "Rellenar", "Remplir", "F\u00FCllen"),
+                I18n.t(this, "Blur", "\u05D8\u05E9\u05D8\u05D5\u05E9", "Desenfoque", "Flou", "Unsch\u00E4rfe")};
+        final String[] modeDescs = {
+                I18n.t(this, "Whole picture, with bars", "\u05DB\u05DC \u05D4\u05EA\u05DE\u05D5\u05E0\u05D4, \u05E2\u05DD \u05E4\u05E1\u05D9\u05DD"),
+                I18n.t(this, "Zoom to cover, no bars", "\u05D6\u05D5\u05DD \u05DC\u05DB\u05D9\u05E1\u05D5\u05D9, \u05D1\u05DC\u05D9 \u05E4\u05E1\u05D9\u05DD"),
+                I18n.t(this, "Blurred backdrop", "\u05E8\u05E7\u05E2 \u05DE\u05D8\u05D5\u05E9\u05D8\u05E9")};
+        LinearLayout modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        body.addView(modeRow);
+        String cur = project.canvasMode == null ? "fit" : project.canvasMode;
+        for (int i = 0; i < modes.length; i++) {
+            final int fi = i;
+            View art = canvasModeArt(modes[i]);
+            View tile = optionTile(art, modeNames[i], modeDescs[i], modes[i].equals(cur), () -> {
+                sh.dialog.dismiss();
+                if (modes[fi].equals(project.canvasMode)) return;
+                pushUndo();
+                project.canvasMode = modes[fi];
+                store.save(project);
+                refreshAll();
+                toast(modeNames[fi] + " \u2713");
+            });
+            modeRow.addView(tile, tileParams(i));
+        }
+        sh.dialog.show();
+    }
+
+    private LinearLayout.LayoutParams tileParams(int index) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        if (index > 0) lp.setMarginStart(dp(8));
+        lp.bottomMargin = dp(8);
+        return lp;
+    }
+
+    /** A selectable card: illustration on top, title and a short description below. */
+    private View optionTile(View art, String title, String desc, boolean selected, Runnable onTap) {
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setPadding(dp(6), dp(12), dp(6), dp(10));
+        t.setBackground(ThemeHelper.rounded(ThemeHelper.cardAlt(this), dp(12), selected ? dp(2) : 0, BRAND));
+        android.widget.FrameLayout artBox = new android.widget.FrameLayout(this);
+        artBox.setLayoutParams(new LinearLayout.LayoutParams(dp(56), dp(52)));
+        android.widget.FrameLayout.LayoutParams alp = new android.widget.FrameLayout.LayoutParams(
+                art.getLayoutParams() != null ? art.getLayoutParams().width : dp(40),
+                art.getLayoutParams() != null ? art.getLayoutParams().height : dp(40), Gravity.CENTER);
+        artBox.addView(art, alp);
+        t.addView(artBox);
+        TextView tt = new TextView(this);
+        tt.setText(title);
+        tt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        tt.setTypeface(ThemeHelper.display());
+        tt.setTextColor(text1Color());
+        tt.setGravity(Gravity.CENTER);
+        tt.setPadding(0, dp(6), 0, 0);
+        t.addView(tt);
+        TextView dd = new TextView(this);
+        dd.setText(desc);
+        dd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        dd.setTextColor(text2Color());
+        dd.setGravity(Gravity.CENTER);
+        dd.setMaxLines(2);
+        t.addView(dd);
+        t.setClickable(true);
+        t.setOnClickListener(v -> {
+            vibrateTick();
+            onTap.run();
+        });
+        return t;
+    }
+
+    /** Small illustration of a canvas mode: a frame with a landscape picture inside. */
+    private View canvasModeArt(String mode) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(30), dp(50)));
+        if ("blur".equals(mode)) {
+            f.setBackground(ThemeHelper.aurora(dp(6)));
+            f.setAlpha(0.95f);
+        } else {
+            f.setBackground(ThemeHelper.rounded(0xFF0B0C10, dp(6), dp(1), text2Color()));
+        }
+        View pic = new View(this);
+        pic.setBackground(ThemeHelper.primaryGradient(dp(3)));
+        int pw = "fill".equals(mode) ? dp(30) : dp(30);
+        int ph = "fill".equals(mode) ? dp(50) : dp(18);
+        f.addView(pic, new android.widget.FrameLayout.LayoutParams(pw, ph, Gravity.CENTER));
+        return f;
     }
 
     /** Language picker: switches cleanly across all 5 languages without killing the process. */
@@ -6082,7 +5766,7 @@ public class EditorActivity extends Activity {
             introSub.posX = 0.5f;
             introSub.posY = 0.62f;
             introSub.sizeSp = 22;
-            introSub.color = 0xFF6366F1;
+            introSub.color = BRAND;
             introSub.animIn = "fade";
             project.textLayers.add(introSub);
         }
@@ -6131,7 +5815,7 @@ public class EditorActivity extends Activity {
             oPhone.posX = 0.5f;
             oPhone.posY = 0.56f;
             oPhone.sizeSp = 28;
-            oPhone.color = 0xFF6366F1;
+            oPhone.color = BRAND;
             oPhone.animIn = "slide-up";
             project.textLayers.add(oPhone);
         }
@@ -6258,7 +5942,7 @@ public class EditorActivity extends Activity {
                                     .WRAP_CONTENT,
                             ViewGroup.LayoutParams
                                     .WRAP_CONTENT);
-            if (i2 > 0) clp.leftMargin = dp(8);
+            if (i2 > 0) clp.setMarginStart(dp(8));
             chip.setLayoutParams(clp);
             chip.setOnClickListener(v -> {
                 selPos[0] = fi;
@@ -6282,14 +5966,14 @@ public class EditorActivity extends Activity {
         // ---------- Brand colors ----------
         body.addView(makeSectionLabel("Brand colors"));
         final int[] brandColor =
-                {bp.getInt("colorPrimary", 0xFF6366F1)};
+                {bp.getInt("colorPrimary", BRAND)};
         final int[] accentColor =
                 {bp.getInt("colorAccent", 0xFFFFFFFF)};
-        int[] presets = {0xFF6366F1, 0xFF3B82F6,
+        int[] presets = {BRAND, 0xFF3B82F6,
                 0xFF22C55E, 0xFFEF4444, 0xFF8B5CF6,
                 0xFFFFFFFF, 0xFF000000};
         TextView pcLab = new TextView(this);
-        pcLab.setText("Primary");
+        pcLab.setText(tr("Primary"));
         pcLab.setTextColor(text2Color());
         body.addView(pcLab);
         LinearLayout pcRow = new LinearLayout(this);
@@ -6364,6 +6048,7 @@ public class EditorActivity extends Activity {
             if (fromBrandIt) applyBrandKit();
         });
         body.addView(saveBtn);
+        sh.dialog.show();
     }
 
     private android.widget.EditText styledEdit() {
@@ -6492,13 +6177,13 @@ public class EditorActivity extends Activity {
             beforeBtn.setText(shortName(
                     imgs.get(0).src));
         } else {
-            beforeBtn.setText("Before photo");
+            beforeBtn.setText(tr("Before photo"));
         }
         if (imgs.size() > 1) {
             afterSrc[0] = imgs.get(1).src;
             afterBtn.setText(shortName(afterSrc[0]));
         } else {
-            afterBtn.setText("After photo");
+            afterBtn.setText(tr("After photo"));
         }
 
         BeforeAfterSliderView slider =
@@ -6690,7 +6375,7 @@ public class EditorActivity extends Activity {
         a.posX = 0.5f;
         a.posY = 0.12f;
         a.sizeSp = 30;
-        a.color = 0xFF6366F1;
+        a.color = BRAND;
         a.bgColor = 0xCC000000;
         project.textLayers.add(a);
 
@@ -6784,10 +6469,10 @@ public class EditorActivity extends Activity {
         openChoiceSheet(I18n.t(this, "Background Music", "\u05DE\u05D5\u05D6\u05D9\u05E7\u05EA \u05E8\u05E7\u05E2", "M\u00FAsica de Fondo", "Musique de Fond", "Hintergrundmusik"),
                 R.drawable.ic_audio, shortNames, descs,
                 which -> {
-                    ProgressDialog pd =
-                            new ProgressDialog(this);
-                    pd.setTitle("Music");
-                    pd.setMessage("Composing...");
+                    StudioProgress pd =
+                            new StudioProgress(this);
+                    pd.setTitle(tr("Music"));
+                    pd.setMessage(tr("Composing..."));
                     pd.setCancelable(false);
                     pd.show();
                     new Thread(() -> {
@@ -6833,7 +6518,7 @@ public class EditorActivity extends Activity {
     // ---------------- Audio tools: Record / SFX / TTS ----------------
 
     // ---- Semantic Theme-Aware Palette ----
-    private static final int BRAND = 0xFF6366F1;
+    private static final int BRAND = 0xFFFF7A1A;
     private int cardBgColor() { return ThemeHelper.cardBg(this); }
     private int cardBorderColor() { return ThemeHelper.border(this); }
     private int text1Color() { return ThemeHelper.text(this); }
@@ -6881,33 +6566,7 @@ public class EditorActivity extends Activity {
         return "Media";
     }
 
-    /** Small caps section label used above each tool group. */
-    private TextView makeSectionHeader(String text) {
-        TextView h = new TextView(this);
-        h.setText(text);
-        h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        h.setTypeface(Typeface.DEFAULT_BOLD);
-        h.setTextColor(text2Color());
-        h.setPadding(dp(16), dp(10), dp(16), dp(2));
-        if (android.os.Build.VERSION.SDK_INT >= 21) {
-            h.setLetterSpacing(0.08f);
-        }
-        return h;
-    }
 
-    private void styleToolButton(TextView b, int color) {
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(0xFFFFFFFF);
-        b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(14), dp(12), dp(14), dp(12));
-        b.setMinimumHeight(dp(48));
-        android.graphics.drawable.GradientDrawable bg =
-                new android.graphics.drawable.GradientDrawable();
-        bg.setColor(color);
-        bg.setCornerRadius(dp(10));
-        b.setBackground(bg);
-    }
 
     /** Toggles microphone voiceover recording. */
     private void toggleVoiceRecord() {
@@ -6931,7 +6590,7 @@ public class EditorActivity extends Activity {
         }
         try {
             voiceRecorder.start(this);
-            if (recordBtn != null) recordBtn.setText("Stop");
+            if (recordBtn != null) recordBtn.setText(tr("Stop"));
             toast("Recording voiceover...");
         } catch (Exception e) {
             toast("Record failed: " + e.getMessage());
@@ -6940,7 +6599,7 @@ public class EditorActivity extends Activity {
 
     private void stopVoiceRecord() {
         java.io.File f = voiceRecorder.stop();
-        if (recordBtn != null) recordBtn.setText("Record");
+        if (recordBtn != null) recordBtn.setText(tr("Record"));
         if (f == null) {
             toast("Recording too short");
             return;
@@ -7016,9 +6675,9 @@ public class EditorActivity extends Activity {
     }
 
     private void generateTts(String text) {
-        ProgressDialog pd = new ProgressDialog(this);
-        pd.setTitle("TTS");
-        pd.setMessage("Generating speech...");
+        StudioProgress pd = new StudioProgress(this);
+        pd.setTitle(tr("TTS"));
+        pd.setMessage(tr("Generating speech..."));
         pd.setCancelable(false);
         pd.show();
         final android.speech.tts.TextToSpeech[] holder =
@@ -7168,26 +6827,43 @@ public class EditorActivity extends Activity {
     }
 
     private void importAudioList(List<Uri> uris) {
-        pushUndo();
-        int ok = 0;
-        for (Uri uri : uris) {
-            if (importSingleAudio(uri)) ok++;
-        }
-        store.save(project);
-        refreshClips();
-        if (ok == 0) {
-            toast("Could not import audio");
-        } else if (uris.size() == 1) {
-            toast("Audio added OK");
-        } else {
-            toast(ok + " of " + uris.size() + " added");
-        }
+        final StudioProgress pd = new StudioProgress(this);
+        pd.setMessage(I18n.t(this, "Importing audio\u2026", "\u05DE\u05D9\u05D9\u05D1\u05D0 \u05E9\u05DE\u05E2\u2026",
+                "Importando audio\u2026", "Importation audio\u2026", "Importiere Audio\u2026"));
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(() -> {
+            final List<AudioClip> ready = new java.util.ArrayList<>();
+            for (Uri uri : uris) {
+                AudioClip a = buildAudioFromUri(uri);
+                if (a != null) ready.add(a);
+            }
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                try {
+                    pd.dismiss();
+                } catch (Exception ignored) {
+                }
+                if (ready.isEmpty()) {
+                    toast(I18n.t(this, "Could not import audio", "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05E0\u05D5 \u05DC\u05D9\u05D9\u05D1\u05D0 \u05E9\u05DE\u05E2"));
+                    return;
+                }
+                pushUndo();
+                for (AudioClip a : ready) {
+                    a.startMs = maxAudioEnd();
+                    project.audioTracks.add(a);
+                }
+                store.save(project);
+                refreshClips();
+                toast(I18n.t(this, ready.size() + " added \u2713", "\u05E0\u05D5\u05E1\u05E4\u05D5 " + ready.size() + " \u2713"));
+            });
+        }, "novacut-audio-import").start();
     }
 
-    /** Imports one audio URI as a track appended at the audio end. */
-    private boolean importSingleAudio(Uri uri) {
+    /** Copies one audio URI into app storage and returns a track for it (null on failure). */
+    private AudioClip buildAudioFromUri(Uri uri) {
         File dest = copyToPrivateStorage(uri, false);
-        if (dest == null) return false;
+        if (dest == null) return null;
 
         long naturalMs = probeVideoDuration(
                 dest.getAbsolutePath());
@@ -7195,18 +6871,16 @@ public class EditorActivity extends Activity {
             try {
                 dest.delete();
             } catch (Exception ignored) {}
-            return false;
+            return null;
         }
 
         AudioClip a = new AudioClip();
         a.type = "music";
         a.src = dest.getAbsolutePath();
         a.name = displayNameOf(uri);
-        a.startMs = maxAudioEnd();
         a.durationMs = naturalMs;
         a.volume = 1.0f;
-        project.audioTracks.add(a);
-        return true;
+        return a;
     }
 
     /**
@@ -7394,10 +7068,12 @@ public class EditorActivity extends Activity {
         if (timeline != null) timeline.sync();
     }
 
+
+
     /** Shows the centered play button only when paused. */
     private void syncPlayOverlay() {
         if (preview != null && transportPlayBtn != null) {
-            transportPlayBtn.setText(preview.isPlaying() ? "\u23F8" : "\u25B6");
+            Ui.setIcon(transportPlayBtn, preview.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play, text1Color(), 26);
         }
         updateTransportTime();
         if (playOverlay == null || preview == null) return;
@@ -7415,9 +7091,6 @@ public class EditorActivity extends Activity {
 
     /** Push project changes to the preview. */
     private void refreshPreview() {
-        if (ratioTopBtn != null) {
-            ratioTopBtn.setText("\uD83D\uDCD0 " + currentRatioLabel());
-        }
         if (preview != null) {
             preview.setProject(project);
             preview.setSelectedOverlay(selectedTextId, selectedShapeId);
@@ -7454,43 +7127,185 @@ public class EditorActivity extends Activity {
         }
         // Save latest state before exporting.
         store.save(project);
-        // Platform preset: sets aspect ratio, then quality.
-        openChoiceSheet(I18n.t(this, "Export Preset", "\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E2\u05D1\u05D5\u05E8", "Exportar para", "Exporter pour", "Exportieren f\u00FCr"),
-                R.drawable.ic_add,
-                new String[]{"YouTube Shorts", "TikTok",
-                        "Instagram Reels", "YouTube",
-                        "Audio only", "SRT captions",
-                        "Custom (current)"},
-                new String[]{"9:16 vertical",
-                        "9:16 vertical", "9:16 vertical",
-                        "16:9 landscape",
-                        "M4A audio file",
-                        "SRT subtitle file",
-                        "Keep project ratio"},
-                pwhich -> {
-                    if (pwhich == 4) {
-                        doAudioExport();
-                        return;
-                    }
-                    if (pwhich == 5) {
-                        doSrtExport();
-                        return;
-                    }
-                    if (pwhich == 0 || pwhich == 1
-                            || pwhich == 2) {
-                        project.outW = 1080;
-                        project.outH = 1920;
-                    } else if (pwhich == 3) {
-                        project.outW = 1920;
-                        project.outH = 1080;
-                    }
-                    store.save(project);
-                    refreshAll();
-                    pickExportQuality();
+        if (preview != null) preview.pause();
+        syncPlayOverlay();
+        openExportSheet();
+    }
+
+    /** Everything about an export on one screen: format, quality and the export button. */
+    private void openExportSheet() {
+        Sheet sh = openBottomSheet(getString(R.string.export_title));
+        LinearLayout body = sh.body;
+        final int[] fmt = {0};
+        final int[] quality = {1};
+        final int[][] ratios = {{0, 0}, {1080, 1920}, {1920, 1080}, {1080, 1080}};
+        final String[] fmtNames = {
+                I18n.t(this, "Original", "\u05DE\u05E7\u05D5\u05E8\u05D9", "Original", "Original", "Original"),
+                "Reels", "YouTube",
+                I18n.t(this, "Square", "\u05E8\u05D9\u05D1\u05D5\u05E2", "Cuadrado", "Carr\u00E9", "Quadrat")};
+        final String[] fmtDescs = {currentRatioLabel(), "TikTok \u00B7 9:16", "16:9", "1:1"};
+        final String[] qNames = {"720p", "1080p", "4K"};
+        final String[] qDescs = {"Smaller file, fast", "Best for sharing", "Maximum quality, big file"};
+        final int[] edges = {720, 1080, 2160};
+        final int[] rates = {8_000_000, 16_000_000, 40_000_000};
+
+        LinearLayout fmtBox = new LinearLayout(this);
+        LinearLayout qBox = new LinearLayout(this);
+        TextView estimate = makeHint("");
+        estimate.setGravity(Gravity.CENTER);
+        final Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            fmtBox.removeAllViews();
+            for (int i = 0; i < ratios.length; i++) {
+                final int fi = i;
+                int rw = i == 0 ? project.outW : ratios[i][0], rh = i == 0 ? project.outH : ratios[i][1];
+                float k = dp(42) / (float) Math.max(rw, rh);
+                View shape = new View(this);
+                shape.setLayoutParams(new LinearLayout.LayoutParams(Math.round(rw * k), Math.round(rh * k)));
+                shape.setBackground(fmt[0] == i ? ThemeHelper.primaryGradient(dp(6))
+                        : ThemeHelper.rounded(0, dp(6), dp(2), text2Color()));
+                fmtBox.addView(optionTile(shape, fmtNames[i], fmtDescs[i], fmt[0] == i, () -> {
+                    fmt[0] = fi;
+                    draw[0].run();
+                }), tileParams(i));
+            }
+            qBox.removeAllViews();
+            for (int i = 0; i < qNames.length; i++) {
+                final int qi = i;
+                TextView chip = makeChip(qNames[i], quality[0] == i);
+                chip.setGravity(Gravity.CENTER);
+                chip.setOnClickListener(v -> {
+                    vibrateTick();
+                    quality[0] = qi;
+                    draw[0].run();
                 });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (i > 0) lp.setMarginStart(dp(8));
+                qBox.addView(chip, lp);
+            }
+            long bytes = (rates[quality[0]] + 128_000L) / 8 * project.videoDurationMs() / 1000;
+            estimate.setText(tr(qDescs[quality[0]]) + "  \u00B7  "
+                    + I18n.t(this, "up to ", "\u05E2\u05D3 ", "hasta ", "jusqu'\u00E0 ", "bis zu ") + formatSize(bytes));
+        };
+        draw[0].run();
+        body.addView(makeSectionLabel(I18n.t(this, "Format", "\u05E4\u05D5\u05E8\u05DE\u05D8", "Formato", "Format", "Format")));
+        body.addView(fmtBox);
+        body.addView(makeSectionLabel(I18n.t(this, "Quality", "\u05D0\u05D9\u05DB\u05D5\u05EA", "Calidad", "Qualit\u00E9", "Qualit\u00E4t")));
+        body.addView(qBox);
+        estimate.setPadding(0, dp(12), 0, dp(14));
+        body.addView(estimate);
+
+        TextView go = new TextView(this);
+        go.setText(I18n.t(this, "Export video", "\u05D9\u05D9\u05E6\u05D5\u05D0 \u05D4\u05E1\u05E8\u05D8\u05D5\u05DF", "Exportar video", "Exporter la vid\u00E9o", "Video exportieren"));
+        go.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        go.setTypeface(ThemeHelper.medium());
+        go.setTextColor(ThemeHelper.onAccent());
+        go.setGravity(Gravity.CENTER);
+        go.setPadding(dp(16), dp(16), dp(16), dp(16));
+        go.setBackground(Ui.ripple(this, ThemeHelper.primaryGradient(dp(14)), 14));
+        go.setOnClickListener(v -> {
+            sh.dialog.dismiss();
+            // The format applies to the exported copy only, never to the project.
+            exportRatioW = ratios[fmt[0]][0];
+            exportRatioH = ratios[fmt[0]][1];
+            doExport(edges[quality[0]], rates[quality[0]]);
+        });
+        body.addView(go);
+
+        LinearLayout extra = new LinearLayout(this);
+        extra.setPadding(0, dp(12), 0, 0);
+        String[] exNames = {"Audio only", "SRT captions"};
+        int[] exIcons = {R.drawable.ic_audio, R.drawable.ic_text};
+        for (int i = 0; i < 2; i++) {
+            final int xi = i;
+            TextView x = new TextView(this);
+            x.setText(tr(exNames[i]));
+            x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            x.setTypeface(ThemeHelper.medium());
+            x.setTextColor(text1Color());
+            Ui.leadingIcon(x, exIcons[i], text2Color(), 18);
+            x.setGravity(Gravity.CENTER_VERTICAL);
+            x.setPadding(dp(16), dp(12), dp(16), dp(12));
+            x.setBackground(Ui.ripple(this, chipBgColor(), 22));
+            x.setOnClickListener(v -> {
+                sh.dialog.dismiss();
+                if (xi == 0) doAudioExport();
+                else doSrtExport();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.setMarginStart(dp(8));
+            extra.addView(x, lp);
+        }
+        body.addView(extra);
+        sh.dialog.show();
+    }
+
+    private TextView monitorButton(int icon, String label) {
+        TextView b = new TextView(this);
+        Ui.setIcon(b, icon, 0xFFFFFFFF, 18);
+        b.setContentDescription(label);
+        b.setBackground(monitorBg(false));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        lp.bottomMargin = dp(8);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private android.graphics.drawable.Drawable monitorBg(boolean on) {
+        return Ui.ripple(this, on ? BRAND : 0x99161824, 20);
     }
 
     /** Exports captions as SRT file. */
+    /**
+     * Saves bytes (or a file) into a public folder, in a "NovaCut" subfolder, on every
+     * Android version: MediaStore on Android 10+, the public directory before that.
+     * Returns the saved file's Uri, or null on failure. Safe to call off the UI thread.
+     */
+    private android.net.Uri savePublicFile(byte[] data, File src, String name,
+                                           String mime, String publicDir) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, publicDir + "/NovaCut");
+                android.net.Uri collection = android.os.Environment.DIRECTORY_MUSIC.equals(publicDir)
+                        ? android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                        : android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                android.net.Uri uri = getContentResolver().insert(collection, cv);
+                if (uri == null) return null;
+                try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
+                    if (os == null) return null;
+                    writeTo(os, data, src);
+                }
+                return uri;
+            }
+            File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(publicDir), "NovaCut");
+            if (!dir.exists() && !dir.mkdirs()) return null;
+            File dest = new File(dir, name);
+            try (java.io.OutputStream os = new java.io.FileOutputStream(dest)) {
+                writeTo(os, data, src);
+            }
+            android.media.MediaScannerConnection.scanFile(this,
+                    new String[]{dest.getAbsolutePath()}, new String[]{mime}, null);
+            return android.net.Uri.fromFile(dest);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void writeTo(java.io.OutputStream os, byte[] data, File src) throws java.io.IOException {
+        if (data != null) {
+            os.write(data);
+            return;
+        }
+        try (java.io.InputStream is = new java.io.FileInputStream(src)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
+        }
+    }
+
     private void doSrtExport() {
         if (project.textLayers == null
                 || project.textLayers.isEmpty()) {
@@ -7523,34 +7338,19 @@ public class EditorActivity extends Activity {
                 toast("No captions to export");
                 return;
             }
-            // Save to Downloads
+            // Save to Download/NovaCut (works on every Android version).
             String name = "NovaCut_"
                     + System.currentTimeMillis()
                     + ".srt";
-            android.content.ContentValues cv =
-                    new android.content.ContentValues();
-            cv.put(android.provider.MediaStore
-                    .Downloads.DISPLAY_NAME, name);
-            cv.put(android.provider.MediaStore
-                    .Downloads.MIME_TYPE,
-                    "application/x-subrip");
-            cv.put(android.provider.MediaStore
-                    .Downloads.RELATIVE_PATH,
-                    "Download/NovaCut");
-            android.net.Uri uri =
-                    getContentResolver().insert(
-                            android.provider.MediaStore
-                                    .Downloads
-                                    .EXTERNAL_CONTENT_URI,
-                            cv);
-            if (uri != null) {
-                java.io.OutputStream os =
-                        getContentResolver()
-                                .openOutputStream(uri);
-                os.write(sb.toString().getBytes(
-                        "UTF-8"));
-                os.close();
-                toast("SRT saved to Download/NovaCut");
+            if (savePublicFile(sb.toString().getBytes("UTF-8"), null, name,
+                    "application/x-subrip",
+                    android.os.Environment.DIRECTORY_DOWNLOADS) != null) {
+                toast(I18n.t(this, "SRT saved to Download/NovaCut",
+                        "\u05E7\u05D5\u05D1\u05E5 \u05D4\u05DB\u05EA\u05D5\u05D1\u05D9\u05D5\u05EA \u05E0\u05E9\u05DE\u05E8 \u05D1-Download/NovaCut",
+                        "SRT guardado en Download/NovaCut", "SRT enregistr\u00E9 dans Download/NovaCut",
+                        "SRT in Download/NovaCut gespeichert"));
+            } else {
+                toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
             }
         } catch (Exception e) {
             toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
@@ -7574,11 +7374,11 @@ public class EditorActivity extends Activity {
             toast("No audio to export");
             return;
         }
-        ProgressDialog pd = new ProgressDialog(this);
-        pd.setTitle("Exporting audio");
-        pd.setMessage("Mixing...");
+        StudioProgress pd = new StudioProgress(this);
+        pd.setTitle(tr("Exporting audio"));
+        pd.setMessage(tr("Mixing..."));
         pd.setProgressStyle(
-                ProgressDialog.STYLE_HORIZONTAL);
+                StudioProgress.STYLE_HORIZONTAL);
         pd.setMax(100);
         pd.setCancelable(false);
         pd.show();
@@ -7595,65 +7395,21 @@ public class EditorActivity extends Activity {
                                         pct -> runOnUiThread(
                                                 () -> pd.setProgress(
                                                         pct)));
+                // Copy into Music/NovaCut off the UI thread.
+                android.net.Uri saved = ok ? savePublicFile(null, out,
+                        "NovaCut_" + System.currentTimeMillis() + ".m4a",
+                        "audio/mp4", android.os.Environment.DIRECTORY_MUSIC) : null;
+                final long size = out.length();
+                //noinspection ResultOfMethodCallIgnored
+                out.delete();
                 runOnUiThread(() -> {
                     pd.dismiss();
-                    if (ok) {
-                        // Save to Music folder
-                        try {
-                            android.content.ContentValues
-                                    cv = new android.content
-                                    .ContentValues();
-                            cv.put(android.provider
-                                    .MediaStore
-                                    .Audio.Media
-                                    .DISPLAY_NAME,
-                                    "NovaCut_"
-                                            + System.currentTimeMillis()
-                                            + ".m4a");
-                            cv.put(android.provider
-                                    .MediaStore
-                                    .Audio.Media
-                                    .MIME_TYPE,
-                                    "audio/mp4");
-                            cv.put(android.provider
-                                    .MediaStore
-                                    .Audio.Media
-                                    .RELATIVE_PATH,
-                                    "Music/NovaCut");
-                            android.net.Uri uri =
-                                    getContentResolver()
-                                            .insert(android.provider
-                                                    .MediaStore
-                                                    .Audio.Media
-                                                    .EXTERNAL_CONTENT_URI,
-                                                    cv);
-                            if (uri != null) {
-                                java.io.OutputStream os =
-                                        getContentResolver()
-                                                .openOutputStream(
-                                                        uri);
-                                java.io.InputStream is =
-                                        new java.io
-                                                .FileInputStream(
-                                                        out);
-                                byte[] buf =
-                                        new byte[65536];
-                                int n;
-                                while ((n = is.read(buf))
-                                        > 0) {
-                                    os.write(buf, 0, n);
-                                }
-                                is.close();
-                                os.close();
-                                toast("Audio saved to Music/NovaCut");
-                                logExportHistory(
-                                        project.name
-                                                + " (audio)",
-                                        out.length());
-                            }
-                        } catch (Exception e) {
-                            toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
-                        }
+                    if (saved != null) {
+                        toast(I18n.t(this, "Audio saved to Music/NovaCut",
+                                "\u05D4\u05E9\u05DE\u05E2 \u05E0\u05E9\u05DE\u05E8 \u05D1-Music/NovaCut",
+                                "Audio guardado en Music/NovaCut", "Audio enregistr\u00E9 dans Music/NovaCut",
+                                "Audio in Music/NovaCut gespeichert"));
+                        logExportHistory(project.name + " (audio)", size);
                     } else {
                         toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
                     }
@@ -7667,41 +7423,46 @@ public class EditorActivity extends Activity {
         }).start();
     }
 
-    private void pickExportQuality() {
-        // Let the user pick export quality.
-        openChoiceSheet(getString(R.string.export_quality),
-                R.drawable.ic_star,
-                new String[]{"720p HD", "1080p Full HD",
-                        "4K Ultra HD"},
-                new String[]{"Smaller file, fast",
-                        "Best for sharing",
-                        "Maximum quality, big file"},
-                which -> {
-                    int longEdge;
-                    int bitrate;
-                    if (which == 0) {
-                        longEdge = 720;
-                        bitrate = 8_000_000;
-                    } else if (which == 2) {
-                        longEdge = 2160;
-                        bitrate = 40_000_000;
-                    } else {
-                        longEdge = 1080;
-                        bitrate = 16_000_000;
-                    }
-                    doExport(longEdge, bitrate);
-                });
+    /** Aspect ratio chosen by the export preset (0 = keep the project's own ratio). */
+    private int exportRatioW = 0, exportRatioH = 0;
+
+    /** True when the phone's H.264 encoder can make a video of this size. */
+    private static boolean isAvcSizeSupported(int w, int h) {
+        try {
+            android.media.MediaCodecList list =
+                    new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
+            for (android.media.MediaCodecInfo info : list.getCodecInfos()) {
+                if (!info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (!"video/avc".equalsIgnoreCase(type)) continue;
+                    android.media.MediaCodecInfo.VideoCapabilities vc =
+                            info.getCapabilitiesForType(type).getVideoCapabilities();
+                    if (vc != null && vc.isSizeSupported(w, h)) return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     private void doExport(int longEdge, int bitrate) {
         exporting = true;
 
-        ProgressDialog pd = new ProgressDialog(this);
-        pd.setTitle("Exporting");
-        pd.setMessage("Rendering video...");
-        pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+        StudioProgress pd = new StudioProgress(this);
+        final java.util.concurrent.atomic.AtomicBoolean cancelExport =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        pd.setTitle(I18n.t(this, "Exporting video", "\u05DE\u05D9\u05D9\u05E6\u05D0 \u05D5\u05D9\u05D3\u05D0\u05D5",
+                "Exportando video", "Export de la vid\u00E9o", "Video wird exportiert"));
+        pd.setMessage(I18n.t(this, "Rendering your video\u2026 keep the app open.",
+                "\u05D4\u05E1\u05E8\u05D8\u05D5\u05DF \u05E0\u05D5\u05E6\u05E8\u2026 \u05D4\u05E9\u05D0\u05D9\u05E8\u05D5 \u05D0\u05EA \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4.",
+                "Renderizando\u2026 mant\u00E9n la app abierta.", "Rendu en cours\u2026 gardez l'app ouverte.",
+                "Video wird erstellt\u2026 App ge\u00F6ffnet lassen."));
+        pd.setProgressStyle(StudioProgress.STYLE_HORIZONTAL);
         pd.setMax(100);
         pd.setCancelable(false);
+        pd.setButton(android.content.DialogInterface.BUTTON_NEGATIVE,
+                I18n.t(this, "Cancel", "\u05D1\u05D9\u05D8\u05D5\u05DC", "Cancelar", "Annuler", "Abbrechen"),
+                (d, w) -> cancelExport.set(true));
         pd.show();
 
         // Render to a temp file first, then publish to the gallery.
@@ -7712,7 +7473,13 @@ public class EditorActivity extends Activity {
         final TimelineRenderer expRenderer = new TimelineRenderer();
         expRenderer.setExportMode(true);
         final VideoExporter exporter = new VideoExporter(expRenderer);
-        final Project snapshot = project;
+        // Export a copy: an export preset may use a different aspect ratio than the
+        // project, and later edits must not change a video that is being rendered.
+        final Project snapshot = Project.fromJsonString(project.toJsonString());
+        if (exportRatioW > 0 && exportRatioH > 0) {
+            snapshot.outW = exportRatioW;
+            snapshot.outH = exportRatioH;
+        }
 
         new Thread(() -> {
             String error = null;
@@ -7720,16 +7487,20 @@ public class EditorActivity extends Activity {
             long outBytes = 0;
             long outDurMs = 0;
             try {
-                // Scale project dimensions to the quality's
-                // long edge, keeping aspect (even numbers).
+                // "720p / 1080p / 4K" name the short edge, as on every platform:
+                // 1080p vertical = 1080x1920. If the phone's encoder can't make
+                // that size, step down until it can.
                 int pw = Math.max(1, snapshot.outW);
                 int ph = Math.max(1, snapshot.outH);
-                float sc = (float) longEdge
-                        / Math.max(pw, ph);
-                int ew = Math.max(2,
-                        Math.round(pw * sc / 2) * 2);
-                int eh = Math.max(2,
-                        Math.round(ph * sc / 2) * 2);
+                int ew = 2, eh = 2;
+                int[] steps = {longEdge, 1440, 1080, 720};
+                for (int shortEdge : steps) {
+                    if (shortEdge > longEdge) continue;
+                    float sc = (float) shortEdge / Math.min(pw, ph);
+                    ew = Math.max(2, Math.round(pw * sc / 2) * 2);
+                    eh = Math.max(2, Math.round(ph * sc / 2) * 2);
+                    if (isAvcSizeSupported(ew, eh)) break;
+                }
                 exporter.export(snapshot, tmpFile,
                         ew, eh,
                         bitrate, snapshot.fps,
@@ -7743,7 +7514,7 @@ public class EditorActivity extends Activity {
 
                             @Override
                             public boolean isCancelled() {
-                                return false;
+                                return cancelExport.get();
                             }
                         });
                 outBytes = tmpFile.length();
@@ -7804,7 +7575,11 @@ public class EditorActivity extends Activity {
                     pd.dismiss();
                 } catch (Exception ignored) {}
                 exporting = false;
-                if (errF != null) {
+                if (isFinishing() || isDestroyed()) return;
+                if (cancelExport.get()) {
+                    toast(I18n.t(this, "Export cancelled", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05D1\u05D5\u05D8\u05DC",
+                            "Exportaci\u00F3n cancelada", "Export annul\u00E9", "Export abgebrochen"));
+                } else if (errF != null) {
                     showExportError(errF);
                 } else {
                     showExportSuccess(uriF, bytesF, durF,
@@ -7997,19 +7772,15 @@ public class EditorActivity extends Activity {
     private void showExportSuccess(Uri uri, long bytes,
                                    long durMs,
                                    String audioStatus) {
-        String audioLine;
-        if ("included".equals(audioStatus)) {
-            audioLine = "\nAudio: included";
-        } else if ("none".equals(audioStatus)) {
-            audioLine = "\nAudio: none";
-        } else {
-            audioLine = "\nAudio: " + audioStatus;
+        String msg = I18n.t(this, "Saved to your gallery (Movies/NovaCut)",
+                "\u05E0\u05E9\u05DE\u05E8 \u05D1\u05D2\u05DC\u05E8\u05D9\u05D4 (Movies/NovaCut)",
+                "Guardado en la galer\u00EDa (Movies/NovaCut)", "Enregistr\u00E9 dans la galerie (Movies/NovaCut)",
+                "In der Galerie gespeichert (Movies/NovaCut)")
+                + "\n" + formatDuration(durMs) + "  \u00B7  " + formatSize(bytes);
+        if (!"included".equals(audioStatus) && !"none".equals(audioStatus)) {
+            // The video was saved, but without sound: say so instead of hiding it.
+            msg += "\n\u26A0 " + tr("Audio") + ": " + audioStatus;
         }
-        String msg = "Saved to Movies/NovaCut\n"
-                + formatDuration(durMs) + "  |  "
-                + formatSize(bytes)
-                + audioLine
-                + "\nOpen it in your gallery or share it.";
         logExportHistory(
                 project != null ? project.name : "video",
                 bytes);
@@ -8030,11 +7801,11 @@ public class EditorActivity extends Activity {
         body.addView(btnRow);
 
         TextView shareBtn = new TextView(this);
-        shareBtn.setText("Share");
+        shareBtn.setText(tr("Share"));
         shareBtn.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 15);
-        shareBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        shareBtn.setTextColor(0xFFFFFFFF);
+        shareBtn.setTypeface(ThemeHelper.medium());
+        shareBtn.setTextColor(ThemeHelper.onAccent());
         shareBtn.setGravity(Gravity.CENTER);
         shareBtn.setPadding(dp(12), dp(14), dp(12),
                 dp(14));
@@ -8055,10 +7826,10 @@ public class EditorActivity extends Activity {
         btnRow.addView(shareBtn);
 
         TextView openBtn = new TextView(this);
-        openBtn.setText("Open");
+        openBtn.setText(tr("Open"));
         openBtn.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP, 15);
-        openBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        openBtn.setTypeface(ThemeHelper.medium());
         openBtn.setTextColor(text1Color());
         openBtn.setGravity(Gravity.CENTER);
         openBtn.setPadding(dp(12), dp(14), dp(12),
@@ -8071,7 +7842,7 @@ public class EditorActivity extends Activity {
                 .LayoutParams(0,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         1f);
-        obp.leftMargin = dp(10);
+        obp.setMarginStart(dp(10));
         openBtn.setLayoutParams(obp);
         openBtn.setOnClickListener(v -> {
             sh.dialog.dismiss();
@@ -8154,15 +7925,19 @@ public class EditorActivity extends Activity {
 
     // ---------------- Helpers ----------------
 
+    private String tr(String s) {
+        return UiText.tr(this, s);
+    }
+
     private void toast(String msg) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, tr(msg), Toast.LENGTH_SHORT).show();
     }
 
     private void showDeleteProjectDialog() {
         new AlertDialog.Builder(this)
                 .setTitle("Delete project?")
                 .setMessage("This cannot be undone.")
-                .setPositiveButton("Delete", (d, which) -> {
+                .setPositiveButton(tr("Delete"), (d, which) -> {
                     // Delete imported media files too.
                     for (Clip c : project.clips) {
                         if (c.src != null
@@ -8177,7 +7952,7 @@ public class EditorActivity extends Activity {
                     store.delete(project.id);
                     finish();
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(tr("Cancel"), null)
                 .show();
     }
 
@@ -8185,5 +7960,51 @@ public class EditorActivity extends Activity {
         return (int) TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, v,
                 getResources().getDisplayMetrics());
+    }
+
+    /** Tool rows scroll sideways; an open panel is exactly as wide as the screen. */
+    private final class DockScroll extends HorizontalScrollView {
+        DockScroll(android.content.Context ctx) {
+            super(ctx);
+        }
+
+        @Override
+        protected void measureChildWithMargins(View child, int parentW, int usedW, int parentH, int usedH) {
+            if (!inlinePanelOpen) {
+                super.measureChildWithMargins(child, parentW, usedW, parentH, usedH);
+                return;
+            }
+            child.measure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(parentW), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(android.view.MotionEvent ev) {
+            return !inlinePanelOpen && super.onInterceptTouchEvent(ev);
+        }
+    }
+
+    /** Layout for an inline tool panel inside the dock: full width. */
+    private LinearLayout.LayoutParams panelParams() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    }
+
+    /** A vertical ScrollView that never grows taller than {@code maxHeight}. */
+    static class CappedScrollView extends android.widget.ScrollView {
+        private final int maxHeight;
+
+        CappedScrollView(android.content.Context ctx, int maxHeight) {
+            super(ctx);
+            this.maxHeight = maxHeight;
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int size = MeasureSpec.getSize(heightMeasureSpec);
+            int mode = MeasureSpec.getMode(heightMeasureSpec);
+            int cap = (mode == MeasureSpec.UNSPECIFIED) ? maxHeight : Math.min(maxHeight, size);
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+        }
     }
 }

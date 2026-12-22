@@ -95,10 +95,18 @@ public class TimelineRenderer {
         pipBorderPaint.setColor(Color.WHITE);
     }
 
+    /** Canvas mode of the project being drawn ("fit", "fill" or "blur"). */
+    private String canvasMode = "fit";
+    /** True while drawing picture-in-picture / split overlays (they always fit). */
+    private boolean drawingOverlay = false;
+    private final Paint blurPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private final Paint dimPaint = new Paint();
+
     public void drawFrame(Canvas canvas, Project p, long timeMs, int W, int H) {
         if (canvas == null || p == null || W <= 0 || H <= 0) return;
 
         canvas.drawColor(Color.BLACK);
+        canvasMode = p.canvasMode != null ? p.canvasMode : "fit";
 
         try {
             Clip active = findActiveClip(p, timeMs);
@@ -245,6 +253,17 @@ public class TimelineRenderer {
         vignettePaint.setShader(grad);
         canvas.drawRect(0, 0, W, H, vignettePaint);
         vignettePaint.setShader(null);
+    }
+
+    /** A copy of {@code frame} with the clip's filter and color settings, for filter previews. */
+    public static Bitmap lookPreview(Bitmap frame, Clip look) {
+        TimelineRenderer r = new TimelineRenderer();
+        Bitmap out = Bitmap.createBitmap(frame.getWidth(), frame.getHeight(), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        r.applyCombinedColorFilter(look);
+        c.drawBitmap(frame, 0, 0, r.bitmapPaint);
+        if ("vignette".equals(look.filter)) r.drawVignetteOverlay(c, out.getWidth(), out.getHeight());
+        return out;
     }
 
     /**
@@ -422,14 +441,6 @@ public class TimelineRenderer {
             canvas.drawCircle(rx, ry, rad, orbP);
         }
 
-        Paint lineP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        lineP.setColor(0x1CFFFFFF);
-        lineP.setStrokeWidth(Math.max(1f, H / 480f));
-        float step = Math.max(16f, H / 11f);
-        float offset = (tSec * 42f) % step;
-        for (float y = offset; y < H; y += step) {
-            canvas.drawLine(0, y, W, y, lineP);
-        }
         canvas.restore();
     }
 
@@ -562,6 +573,15 @@ public class TimelineRenderer {
     }
 
     private void drawPipOverlays(Canvas canvas, Project p, long timeMs, int W, int H) {
+        drawingOverlay = true;
+        try {
+            drawPipOverlaysInner(canvas, p, timeMs, W, H);
+        } finally {
+            drawingOverlay = false;
+        }
+    }
+
+    private void drawPipOverlaysInner(Canvas canvas, Project p, long timeMs, int W, int H) {
         if (p.clips == null) return;
         for (Clip c : p.clips) {
             if (c == null) continue;
@@ -833,7 +853,14 @@ public class TimelineRenderer {
         float effW = (rot == 90 || rot == 270) ? H : W;
         float effH = (rot == 90 || rot == 270) ? W : H;
 
-        float scale = Math.min(effW / srcW, effH / srcH) * Math.max(0.1f, c.scale);
+        boolean fullFrame = !drawingOverlay && rot == 0;
+        if (fullFrame && "blur".equals(canvasMode)) {
+            drawBlurBackdrop(canvas, bmp, cl, ct, cr, cb, W, H);
+        }
+        float fitScale = Math.min(effW / srcW, effH / srcH);
+        float coverScale = Math.max(effW / srcW, effH / srcH);
+        float base = (fullFrame && "fill".equals(canvasMode)) ? coverScale : fitScale;
+        float scale = base * Math.max(0.1f, c.scale);
         float dw = srcW * scale;
         float dh = srcH * scale;
         float dx = (effW - dw) / 2f + c.posX * W / 2f;
@@ -852,6 +879,32 @@ public class TimelineRenderer {
         RectF dstR = new RectF(dx, dy, dx + dw, dy + dh);
         canvas.drawBitmap(bmp, srcR, dstR, bitmapPaint);
         canvas.restore();
+    }
+
+    /**
+     * Fills the frame with a soft, darkened, blurred copy of the picture: the frame is
+     * shrunk to a tiny bitmap and stretched back with filtering, which is fast enough
+     * for both preview and export.
+     */
+    private void drawBlurBackdrop(Canvas canvas, Bitmap bmp, int cl, int ct, int cr, int cb, int W, int H) {
+        try {
+            int sw = cr - cl, sh = cb - ct;
+            if (sw <= 0 || sh <= 0) return;
+            float k = 18f / Math.max(sw, sh);
+            int tw = Math.max(2, Math.round(sw * k));
+            int th = Math.max(2, Math.round(sh * k));
+            Bitmap tiny = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888);
+            Canvas tc = new Canvas(tiny);
+            tc.drawBitmap(bmp, new Rect(cl, ct, cr, cb), new RectF(0, 0, tw, th), blurPaint);
+            float cover = Math.max((float) W / tw, (float) H / th) * 1.15f;
+            float dw = tw * cover, dh = th * cover;
+            canvas.drawBitmap(tiny, null, new RectF((W - dw) / 2f, (H - dh) / 2f, (W + dw) / 2f, (H + dh) / 2f), blurPaint);
+            tiny.recycle();
+            dimPaint.setColor(0x66000000);
+            canvas.drawRect(0, 0, W, H, dimPaint);
+        } catch (Throwable ignored) {
+            // A backdrop is decoration; never let it break the frame.
+        }
     }
 
     private void drawTexts(Canvas canvas, Project p, long timeMs, int W, int H) {
@@ -969,12 +1022,21 @@ public class TimelineRenderer {
             textPaint.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
         } else if ("mono".equals(t.font)) {
             textPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        } else if ("display".equals(t.font)) {
+            textPaint.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
         } else {
-            textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+            textPaint.setTypeface(com.novacut.mobile.ui.ThemeHelper.display());
         }
         textPaint.setColor(t.color);
         textPaint.setAlpha((int) (alpha * 255));
         textPaint.setTextSize(textSizePx);
+        // Text without a background gets a soft shadow so it reads on any footage.
+        if (t.bgColor == 0) {
+            textPaint.setShadowLayer(textSizePx * 0.12f, 0, textSizePx * 0.04f,
+                    ((int) (alpha * 0x99)) << 24);
+        } else {
+            textPaint.clearShadowLayer();
+        }
         textPaint.setTextAlign(Paint.Align.CENTER);
 
         float cx = t.posX * W;

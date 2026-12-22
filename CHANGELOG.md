@@ -5,6 +5,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.2.0] - 2026-12-22
+
+A major upgrade of **NovaCut Pro for Android**.
+
+### Added
+- **Magic Edit:** pick photos and videos and get a finished video, with cuts, transitions, a color look, music and an optional title. Four styles: Energetic, Cinematic, Calm and Memories.
+- **Fit, Fill or Blur:** choose what happens when a clip doesn't match the frame. Blur puts a soft copy of the picture behind it instead of black bars.
+- **Text styles and fonts:** Classic, Box, Neon and Highlight styles, four fonts and more colors. Plain text gets a soft shadow so it stays readable.
+- **One-screen export:** format, quality and expected file size together, and an export can now be cancelled.
+- Rename a project by tapping its name in the editor.
+
+### Changed
+- **A new design.** Black, white and NovaCut's orange, one icon family, and the Rubik typeface for Latin and Hebrew. Nothing covers the video any more.
+- **A new timeline.** The playhead stays in the middle and your project slides under it, with momentum. Clips show real frames, sound shows its waveform, a button on every cut sets the transition, and touch-and-hold moves things around.
+- **Filters and styles are previewed on your own picture.**
+- A gallery of projects with real covers, and Magic Edit styles right on the home screen.
+- Changing a video clip's speed now changes how long it lasts.
+- Hebrew is now laid out right to left everywhere, with the timeline and player kept left to right. Many texts that were always in English are translated into all five languages.
+- The app starts in the phone's language.
+- Back closes the open tool, then the selection, and only then the editor.
+- NovaCut Pro no longer asks for any photo, video or audio library permission; it uses Android's file picker.
+- The simulated sound meter, developer tools and the split-screen option (which never worked) are gone from the interface.
+
+### Fixed
+- "1080p" exports of vertical videos were about 608x1080. They are now 1080x1920, and 4K falls back to the largest size the phone can encode.
+- On phones that render slowly, exported videos came out longer than the project and out of sync with the sound.
+- Choosing an export format changed the project itself.
+- New music, voice and sound effects were silent in the preview until something else changed.
+- Large imports froze the app; they now run in the background.
+- Audio-only and subtitle exports failed on Android 8 and 9.
+- A crash while saving could make a project disappear.
+- "My Branding" did nothing, "Orange" text was purple, and the tool sliders were too narrow to use.
+- Rotating the phone during an export could crash the app, and the editor leaked video decoders and memory.
+
 ## [96.1.1] - 2026-12-21
 
 ### Changed
@@ -69,7 +103,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.1.1...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.2.0...HEAD
+[96.2.0]: https://github.com/office212/novacut/compare/v96.1.1...v96.2.0
 [96.1.1]: https://github.com/office212/novacut/compare/v96.1.0...v96.1.1
 [96.1.0]: https://github.com/office212/novacut/compare/v96.0.0...v96.1.0
 [96.0.0]: https://github.com/office212/novacut/releases/tag/v96.0.0

@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
@@ -40,6 +41,7 @@ public class SettingsActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        setTheme(ThemeHelper.themeRes(this));
         super.onCreate(b);
         LocaleHelper.applyDirection(this);
         ThemeHelper.applySystemBars(this);
@@ -54,23 +56,17 @@ public class SettingsActivity extends Activity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(ThemeHelper.cardBg(this));
-        topBar.setPadding(pad, dp(14), pad, dp(14));
-        topBar.setElevation(dp(4));
+        topBar.setPadding(pad, dp(14), pad, dp(6));
 
-        TextView backBtn = new TextView(this);
-        backBtn.setText(LocaleHelper.isRtl(this) ? "\u2192" : "\u2190");
-        backBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        backBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        backBtn.setTextColor(ThemeHelper.text(this));
-        backBtn.setPadding(dp(8), dp(4), dp(16), dp(4));
-        backBtn.setOnClickListener(v -> finish());
-        topBar.addView(backBtn);
+        LinearLayout.LayoutParams bblp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        bblp.setMarginEnd(dp(12));
+        topBar.addView(Ui.plainIcon(this, com.novacut.mobile.R.drawable.ic_back,
+                getString(com.novacut.mobile.R.string.action_back), v -> finish()), bblp);
 
         TextView title = new TextView(this);
         title.setText(I18n.t(this, "Settings", "\u05D4\u05D2\u05D3\u05E8\u05D5\u05EA", "Ajustes", "Param\u00E8tres", "Einstellungen"));
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        title.setTypeface(ThemeHelper.display());
         title.setTextColor(ThemeHelper.text(this));
         topBar.addView(title);
         screen.addView(topBar);
@@ -94,20 +90,13 @@ public class SettingsActivity extends Activity {
                 "Darstellung & Design")));
 
         boolean isDark = ThemeHelper.isDark(this);
-        TextView curTheme = new TextView(this);
-        curTheme.setText(I18n.t(this, "Active theme: ", "\u05DE\u05E6\u05D1 \u05E4\u05E2\u05D9\u05DC: ", "Tema activo: ", "Th\u00E8me actif : ", "Aktives Design: ")
-                + (isDark
-                ? I18n.t(this, "Studio Dark", "\u05DB\u05D4\u05D4 (\u05D0\u05D5\u05DC\u05E4\u05DF)", "Oscuro Estudio", "Sombre Studio", "Studio Dunkel")
-                : I18n.t(this, "Daylight Light", "\u05D1\u05D4\u05D9\u05E8 (\u05D9\u05D5\u05DD)", "Claro D\u00EDa", "Clair Jour", "Tageslicht Hell")));
-        curTheme.setTextColor(ThemeHelper.text2(this));
-        curTheme.setPadding(0, dp(2), 0, dp(12));
-        themeCard.addView(curTheme);
+        themeCard.addView(space());
 
         LinearLayout themeRow = new LinearLayout(this);
         themeRow.setOrientation(LinearLayout.HORIZONTAL);
 
         TextView darkChip = modeButton(
-                "\uD83C\uDF19  " + I18n.t(this, "Dark Mode", "\u05DE\u05E6\u05D1 \u05DB\u05D4\u05D4", "Modo Oscuro", "Mode Sombre", "Dunkelmodus"),
+                I18n.t(this, "Dark Mode", "\u05DE\u05E6\u05D1 \u05DB\u05D4\u05D4", "Modo Oscuro", "Mode Sombre", "Dunkelmodus"),
                 isDark);
         LinearLayout.LayoutParams dclp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         dclp.setMarginEnd(dp(8));
@@ -121,7 +110,7 @@ public class SettingsActivity extends Activity {
         themeRow.addView(darkChip);
 
         TextView lightChip = modeButton(
-                "\u2600\uFE0F  " + I18n.t(this, "Light Mode", "\u05DE\u05E6\u05D1 \u05D1\u05D4\u05D9\u05E8", "Modo Claro", "Mode Clair", "Hellmodus"),
+                I18n.t(this, "Light Mode", "\u05DE\u05E6\u05D1 \u05D1\u05D4\u05D9\u05E8", "Modo Claro", "Mode Clair", "Hellmodus"),
                 !isDark);
         LinearLayout.LayoutParams lclp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lightChip.setLayoutParams(lclp);
@@ -146,12 +135,7 @@ public class SettingsActivity extends Activity {
                 "App-Sprache")));
 
         String curLangCode = LocaleHelper.getLang(this);
-        TextView curLang = new TextView(this);
-        curLang.setText(I18n.t(this, "Current: ", "\u05E9\u05E4\u05D4 \u05E0\u05D5\u05DB\u05D7\u05D9\u05EA: ", "Actual: ", "Actuel : ", "Aktuell: ")
-                + LocaleHelper.displayName(curLangCode));
-        curLang.setTextColor(ThemeHelper.text2(this));
-        curLang.setPadding(0, dp(2), 0, dp(12));
-        langCard.addView(curLang);
+        langCard.addView(space());
 
         for (int i = 0; i < LocaleHelper.CODES.length; i++) {
             final String code = LocaleHelper.CODES[i];
@@ -293,13 +277,18 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    private View space() {
+        View v = new View(this);
+        v.setLayoutParams(new LinearLayout.LayoutParams(1, dp(10)));
+        return v;
+    }
+
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(18);
         c.setPadding(pad, pad, pad, pad);
-        c.setBackground(rounded(ThemeHelper.cardBg(this), 18, ThemeHelper.border(this)));
-        c.setElevation(dp(2));
+        c.setBackground(ThemeHelper.rounded(ThemeHelper.cardBg(this), dp(16), 0, 0));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -312,7 +301,7 @@ public class SettingsActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(t);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTypeface(ThemeHelper.medium());
         tv.setTextColor(ThemeHelper.text(this));
         tv.setPadding(0, 0, 0, dp(6));
         return tv;
@@ -322,14 +311,12 @@ public class SettingsActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(label);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTypeface(ThemeHelper.medium());
         tv.setGravity(Gravity.CENTER);
         tv.setPadding(dp(14), dp(12), dp(14), dp(12));
         tv.setTextColor(ThemeHelper.chipText(this, active));
-        tv.setBackground(rounded(
-                active ? ThemeHelper.brand() : ThemeHelper.chipBg(this),
-                12,
-                active ? 0 : ThemeHelper.border(this)));
+        tv.setBackground(Ui.ripple(this, active ? ThemeHelper.rounded(ThemeHelper.selected(this), dp(10), 0, 0)
+                : ThemeHelper.rounded(ThemeHelper.chipBg(this), dp(10), 0, 0), 10));
         return tv;
     }
 
@@ -352,11 +339,12 @@ public class SettingsActivity extends Activity {
         Button b = new Button(this);
         b.setText(t);
         b.setAllCaps(false);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setTextColor(primary ? 0xFFFFFFFF : ThemeHelper.text(this));
+        b.setTypeface(ThemeHelper.medium());
+        b.setTextColor(primary ? ThemeHelper.onAccent() : ThemeHelper.text(this));
         b.setBackground(primary
-                ? ThemeHelper.gradientPill(ThemeHelper.accentStart(), ThemeHelper.accentEnd(), dp(12))
-                : rounded(ThemeHelper.chipBg(this), 12, ThemeHelper.border(this)));
+                ? ThemeHelper.primaryGradient(dp(12))
+                : ThemeHelper.rounded(ThemeHelper.chipBg(this), dp(12), 0, 0));
+        b.setStateListAnimator(null);
         return b;
     }
 

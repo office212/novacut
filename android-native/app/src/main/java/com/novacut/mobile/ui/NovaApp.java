@@ -11,4 +11,10 @@ public class NovaApp extends Application {
     protected void attachBaseContext(Context base) {
         super.attachBaseContext(LocaleHelper.wrap(base));
     }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        ThemeHelper.loadFonts(this);
+    }
 }

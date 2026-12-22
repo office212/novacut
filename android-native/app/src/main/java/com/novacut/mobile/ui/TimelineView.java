@@ -2,22 +2,21 @@ package com.novacut.mobile.ui;
 
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapShader;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
-import android.graphics.Matrix;
-import android.widget.HorizontalScrollView;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Shader;
-import android.graphics.Typeface;
-import android.util.AttributeSet;
+import android.graphics.drawable.Drawable;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
+import android.view.VelocityTracker;
 import android.view.View;
-import android.view.ViewParent;
+import android.view.ViewConfiguration;
+import android.widget.OverScroller;
 
+import com.novacut.mobile.R;
 import com.novacut.mobile.export.AudioMixer;
 import com.novacut.mobile.models.AudioClip;
 import com.novacut.mobile.models.Clip;
@@ -28,18 +27,20 @@ import com.novacut.mobile.models.TextLayer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Pro-grade interactive multi-track timeline for NovaCut:
- * - Unified time <-> X coordinate mapping (fixes tap/scrub/trim/reorder misalignment)
- * - Track header gutter with lane icons (Video, PIP, Text, Shapes, Music, Voice, SFX)
- * - Two-finger pinch-to-zoom (ScaleGestureDetector) + Fit-to-screen zoom
- * - Magnetic snapping to playhead, markers, and clip boundaries with visual snap guide
- * - Generous 22dp edge trim handles with parent scroll interception control
- * - Full Dark & Light mode support via ThemeHelper tokens
+ * The editing timeline. The playhead stays in the middle and the project slides under it.
+ *
+ * <ul>
+ *   <li>Drag to scrub (with momentum), pinch to zoom.</li>
+ *   <li>Tap a block to select it, then pull its white handles to trim.</li>
+ *   <li>Touch and hold a block to move it or change the order of clips.</li>
+ *   <li>Tap the button between two clips to choose a transition.</li>
+ * </ul>
  */
 public class TimelineView extends View {
 
@@ -60,1235 +61,826 @@ public class TimelineView extends View {
         void onVideoReorder(Clip clip, long dropMs);
         long probeNaturalMs(Object target);
         void onEmptyTap();
-        default void onZoomChanged(float pxPerSec) {}
+        /** The user took hold of the timeline: playback should stop. */
+        default void onScrubStart() {}
+        default void onAddMedia() {}
+        default void onAddAudio() {}
+        default void onAddText() {}
+        /** The button on the cut before {@code clip}. */
+        default void onTransitionTap(Clip clip) {}
     }
 
     public interface ThumbProvider {
-        Bitmap thumbFor(Clip c);
+        /** A small square frame of the clip's source at {@code srcMs}, or null while it loads. */
+        Bitmap thumbAt(Clip c, long srcMs);
+    }
+
+    private static final int MAIN = 0, PIP = 1, TEXT = 2, SHAPE = 3, MUSIC = 4, VOICE = 5, SFX = 6,
+            ADD_AUDIO = 7, ADD_TEXT = 8;
+    private static final int IDLE = 0, PENDING = 1, SCRUB = 2, TRIM = 3, MOVE = 4, VSCROLL = 5;
+
+    private static final class Lane {
+        final int kind;
+        final float h;
+        float top;
+
+        Lane(int kind, float h) {
+            this.kind = kind;
+            this.h = h;
+        }
     }
 
     private Project project;
     private TimeSource timeSource;
     private TimelineListener listener;
-    private ThumbProvider thumbProvider;
+    private ThumbProvider thumbs;
+    private String selClip, selAudio, selText, selShape;
 
-    private String selectedClipId;
-    private String selectedAudioId;
-    private String selectedTextId;
-    private String selectedShapeId;
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+    private final RectF r = new RectF();
+    private final RectF tile = new RectF();
+    private final Rect srcRect = new Rect();
+    private final Path clip = new Path();
+    private final List<Lane> lanes = new ArrayList<>();
+    private final Map<String, float[]> waves = new HashMap<>();
+    private final Set<String> wavesLoading = new HashSet<>();
+    private final Map<Integer, Drawable> icons = new HashMap<>();
 
-    private final Map<String, float[]> waveCache = new HashMap<>();
-    private final Set<String> waveLoading = new HashSet<>();
+    /** Zoom in dp per second. */
+    private float zoom = 54f;
+    private float scrollY, contentH;
+    private final OverScroller scroller;
+    private final ScaleGestureDetector scale;
+    private VelocityTracker velocity;
+    private final int slop;
 
-    private static final String[][] AUDIO_LANES = {
-            {"music"},
-            {"voice", "tts"},
-            {"sfx"},
+    private int mode = IDLE;
+    private float downX, downY, lastX, lastY;
+    private long downMs;
+    private float downScrollY;
+    private Object target;
+    private int edge;
+    private boolean dragStarted;
+    private long baseStart, baseDur, baseOff;
+    private long snapMs = -1;
+    private String readout;
+
+    private final Runnable longPress = () -> {
+        if (mode != PENDING) return;
+        Object b = blockAt(downX, downY);
+        if (b == null) return;
+        target = b;
+        edge = 0;
+        mode = MOVE;
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        beginDrag();
+        invalidate();
     };
-    private static final int[] AUDIO_LANE_COLORS = {
-            0xFF10B981, 0xFF3B82F6, 0xFFF59E0B,
-    };
-    private static final String[] AUDIO_LANE_ICONS = {
-            "\u266B MUS", "\uD83C\uDF99 VOX", "\u26A1 SFX"
-    };
 
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint badgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF rect = new RectF();
-    private final Path playheadCap = new Path();
-
-    private ScaleGestureDetector scaleDetector;
-    private boolean snapEnabled = true;
-    private long activeSnapMs = -1;
-
-    private float downX = -1;
-    private float downY = -1;
-    private long downTime = 0;
-    private boolean scrubbing = false;
-    private boolean rulerScrub = false;
-    private Object dragTarget;
-    private int dragEdge;
-    private boolean dragging;
-    private boolean reorderDrag;
-    private float dragStartX;
-    private float dragX;
-    private long snapStart;
-    private long snapDur;
-    private long snapOff;
-    private String dragLabel;
-    private float dragFingerX;
-    private float dragFingerY;
-    private float lastPxPerMs;
-    /** Zoom: pixels per second. Default 48 px/s for comfortable touch targets. */
-    private float pxPerSec = 48f;
-
-    private float headerW;
-    private float rulerH;
-    private float lastVideoTop = 0;
-    private float lastMainH = 0;
-    private float lastPipTop = 0;
-    private float lastPipH = 0;
-    private float lastTextTop = 0;
-    private float lastTextH = 0;
-    private float lastShapeTop = 0;
-    private float lastShapeH = 0;
-    private float lastAudioTop = 0;
-    private float lastAudioH = 0;
-    private int lastW = 0;
-
-    private final Runnable ticker = new Runnable() {
-        @Override
-        public void run() {
-            if (timeSource != null && timeSource.isPlaying()) {
-                autoScrollPlayhead();
+    public TimelineView(Context ctx) {
+        super(ctx);
+        slop = ViewConfiguration.get(ctx).getScaledTouchSlop();
+        scroller = new OverScroller(ctx);
+        text.setTypeface(ThemeHelper.medium());
+        scale = new ScaleGestureDetector(ctx, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public boolean onScale(ScaleGestureDetector d) {
+                zoom = Math.max(12f, Math.min(260f, zoom * d.getScaleFactor()));
                 invalidate();
-                postDelayed(this, 40);
+                return true;
             }
-        }
-    };
-
-    private void autoScrollPlayhead() {
-        if (timeSource == null || lastPxPerMs <= 0) return;
-        ViewParent vp = getParent();
-        if (vp instanceof HorizontalScrollView) {
-            HorizontalScrollView hsv = (HorizontalScrollView) vp;
-            float px = timeToX(timeSource.getTimeMs());
-            int scrollX = hsv.getScrollX();
-            int vw = hsv.getWidth();
-            if (vw > 0) {
-                if (px > scrollX + vw - dp(48)) {
-                    hsv.smoothScrollTo(Math.max(0, (int) (px - vw * 0.35f)), 0);
-                } else if (px < scrollX + headerW) {
-                    hsv.smoothScrollTo(Math.max(0, (int) (px - headerW - dp(16))), 0);
-                }
-            }
-        }
+        });
+        setHapticFeedbackEnabled(true);
     }
 
-    public TimelineView(Context context) {
-        super(context);
-        init(context);
-    }
-
-    public TimelineView(Context context, AttributeSet attrs) {
-        super(context, attrs);
-        init(context);
-    }
-
-    private void init(Context context) {
-        headerW = dp(52);
-        rulerH = dp(24);
-        textPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        textPaint.setTextSize(dp(10));
-        badgePaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        badgePaint.setTextSize(dp(9));
-
-        scaleDetector = new ScaleGestureDetector(context,
-                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                    @Override
-                    public boolean onScale(ScaleGestureDetector detector) {
-                        float factor = detector.getScaleFactor();
-                        if (Math.abs(factor - 1f) > 0.01f) {
-                            setZoom(pxPerSec * factor);
-                            if (listener != null) listener.onZoomChanged(pxPerSec);
-                        }
-                        return true;
-                    }
-                });
-    }
+    // ---------------------------------------------------------------- state
 
     public void setSelectedClipId(String id) {
-        selectedClipId = id;
+        selClip = id;
         invalidate();
     }
 
     public void setSelectedAudioId(String id) {
-        selectedAudioId = id;
+        selAudio = id;
         invalidate();
     }
 
     public void setSelectedTextId(String id) {
-        selectedTextId = id;
+        selText = id;
         invalidate();
     }
 
     public void setSelectedShapeId(String id) {
-        selectedShapeId = id;
+        selShape = id;
         invalidate();
-    }
-
-    public void setSnapEnabled(boolean snap) {
-        snapEnabled = snap;
-        invalidate();
-    }
-
-    public boolean isSnapEnabled() {
-        return snapEnabled;
     }
 
     public void setThumbProvider(ThumbProvider p) {
-        thumbProvider = p;
-        invalidate();
+        thumbs = p;
     }
 
     public void setProject(Project p) {
         project = p;
-        requestLayout();
         invalidate();
     }
 
     public void setTimeSource(TimeSource ts) {
         timeSource = ts;
-        removeCallbacks(ticker);
-        post(ticker);
+        invalidate();
     }
 
     public void setListener(TimelineListener l) {
         listener = l;
     }
 
+    /** Playback state or position changed. */
     public void sync() {
-        removeCallbacks(ticker);
-        post(ticker);
         invalidate();
     }
+
+    // ------------------------------------------------------------- geometry
 
     private float dp(float v) {
         return v * getResources().getDisplayMetrics().density;
     }
 
-    private long totalMs() {
-        if (project == null) return 1000;
-        return Math.max(project.durationMs(), 1000);
+    private float pxPerMs() {
+        return dp(zoom) / 1000f;
     }
 
-    private float timeToX(long ms) {
-        return headerW + ms * lastPxPerMs;
+    private long now() {
+        return timeSource != null ? timeSource.getTimeMs() : 0;
     }
 
-    private long xToTime(float x) {
-        if (lastPxPerMs <= 0) return 0;
-        long ms = Math.round((x - headerW) / lastPxPerMs);
-        return Math.max(0, ms);
+    private float x(long ms) {
+        return getWidth() / 2f + (ms - now()) * pxPerMs();
     }
 
-    private boolean hasPipClips() {
-        if (project == null || project.clips == null) return false;
+    private long ms(float x) {
+        return Math.max(0, now() + Math.round((x - getWidth() / 2f) / pxPerMs()));
+    }
+
+    private boolean empty() {
+        return project == null || project.clips.isEmpty() && project.audioTracks.isEmpty()
+                && project.textLayers.isEmpty() && (project.shapes == null || project.shapes.isEmpty());
+    }
+
+    private static int audioKind(AudioClip a) {
+        if ("voice".equals(a.type) || "tts".equals(a.type)) return VOICE;
+        return "sfx".equals(a.type) ? SFX : MUSIC;
+    }
+
+    private void layoutLanes() {
+        lanes.clear();
+        if (project == null) return;
+        lanes.add(new Lane(MAIN, dp(58)));
         for (Clip c : project.clips) {
-            if (c != null && c.pip) return true;
-        }
-        return false;
-    }
-
-    private boolean hasTextLayers() {
-        return project != null && project.textLayers != null && !project.textLayers.isEmpty();
-    }
-
-    private boolean hasShapeLayers() {
-        return project != null && project.shapes != null && !project.shapes.isEmpty();
-    }
-
-    private ArrayList<Integer> activeAudioLanes() {
-        ArrayList<Integer> out = new ArrayList<>();
-        if (project == null || project.audioTracks == null) return out;
-        for (int i = 0; i < AUDIO_LANES.length; i++) {
-            for (AudioClip a : project.audioTracks) {
-                if (a == null || a.type == null) continue;
-                for (String t : AUDIO_LANES[i]) {
-                    if (t.equals(a.type)) {
-                        out.add(i);
-                        break;
-                    }
-                }
-                if (out.contains(i)) break;
+            if (c != null && c.pip) {
+                lanes.add(new Lane(PIP, dp(42)));
+                break;
             }
+        }
+        lanes.add(new Lane(project.textLayers.isEmpty() ? ADD_TEXT : TEXT, dp(32)));
+        if (project.shapes != null && !project.shapes.isEmpty()) lanes.add(new Lane(SHAPE, dp(32)));
+        boolean[] kinds = new boolean[9];
+        for (AudioClip a : project.audioTracks) if (a != null) kinds[audioKind(a)] = true;
+        for (int k = MUSIC; k <= SFX; k++) if (kinds[k]) lanes.add(new Lane(k, dp(36)));
+        if (project.audioTracks.isEmpty()) lanes.add(new Lane(ADD_AUDIO, dp(32)));
+        float y = dp(34) - scrollY;
+        for (Lane l : lanes) {
+            l.top = y;
+            y += l.h + dp(l.kind == MAIN ? 10 : 6);
+        }
+        contentH = y + scrollY + dp(6);
+    }
+
+    private Lane laneOf(Object o) {
+        int k = o instanceof Clip ? (((Clip) o).pip ? PIP : MAIN) : o instanceof TextLayer ? TEXT
+                : o instanceof ShapeLayer ? SHAPE : audioKind((AudioClip) o);
+        for (Lane l : lanes) if (l.kind == k) return l;
+        return null;
+    }
+
+    private long startOf(Object o) {
+        return o instanceof Clip ? ((Clip) o).startMs : o instanceof TextLayer ? ((TextLayer) o).startMs
+                : o instanceof ShapeLayer ? ((ShapeLayer) o).startMs : ((AudioClip) o).startMs;
+    }
+
+    private long durOf(Object o) {
+        if (o instanceof Clip) return ((Clip) o).durationMs;
+        if (o instanceof TextLayer) return ((TextLayer) o).durationMs;
+        if (o instanceof ShapeLayer) return ((ShapeLayer) o).durationMs;
+        AudioClip a = (AudioClip) o;
+        if (a.durationMs > 0) return a.durationMs;
+        long natural = listener != null ? listener.probeNaturalMs(a) : 0;
+        return natural > 0 ? natural : Math.max(500, project.durationMs() - a.startMs);
+    }
+
+    private Object selected() {
+        if (project == null) return null;
+        if (selClip != null) for (Clip c : project.clips) if (c != null && selClip.equals(c.id)) return c;
+        if (selText != null) for (TextLayer t : project.textLayers) if (t != null && selText.equals(t.id)) return t;
+        if (selAudio != null) for (AudioClip a : project.audioTracks) if (a != null && selAudio.equals(a.id)) return a;
+        if (selShape != null && project.shapes != null) {
+            for (ShapeLayer s : project.shapes) if (s != null && selShape.equals(s.id)) return s;
+        }
+        return null;
+    }
+
+    private List<Object> itemsIn(int kind) {
+        List<Object> out = new ArrayList<>();
+        if (kind == MAIN || kind == PIP) {
+            for (Clip c : project.clips) if (c != null && c.pip == (kind == PIP)) out.add(c);
+        } else if (kind == TEXT) {
+            for (TextLayer t : project.textLayers) if (t != null) out.add(t);
+        } else if (kind == SHAPE) {
+            for (ShapeLayer s : project.shapes) if (s != null) out.add(s);
+        } else if (kind <= SFX) {
+            for (AudioClip a : project.audioTracks) if (a != null && audioKind(a) == kind) out.add(a);
         }
         return out;
     }
 
-    /** Snaps rawMs to nearby landmarks (0, playhead, markers, clip edges) if within 8dp. */
-    private long snapTime(long rawMs, Object excludeTarget) {
-        activeSnapMs = -1;
-        if (!snapEnabled || project == null || lastPxPerMs <= 0) return Math.max(0, rawMs);
-        long thresholdMs = Math.max(40, (long) (dp(8) / lastPxPerMs));
-        long bestMs = rawMs;
-        long bestDist = thresholdMs + 1;
+    private Object blockAt(float px, float py) {
+        for (Lane l : lanes) {
+            if (py < l.top || py > l.top + l.h) continue;
+            Object hit = null;
+            for (Object o : itemsIn(l.kind)) {
+                float a = x(startOf(o));
+                if (px >= a && px <= a + durOf(o) * pxPerMs()) hit = o;
+            }
+            return hit;
+        }
+        return null;
+    }
 
-        long[] fixed = {0, timeSource != null ? timeSource.getTimeMs() : -1};
-        for (long f : fixed) {
-            if (f < 0) continue;
-            long d = Math.abs(rawMs - f);
-            if (d < bestDist) {
-                bestDist = d;
-                bestMs = f;
-                activeSnapMs = f;
+    // -------------------------------------------------------------- drawing
+
+    @Override
+    protected void onDraw(Canvas c) {
+        if (project == null || getWidth() == 0) return;
+        Context ctx = getContext();
+        int w = getWidth(), h = getHeight();
+        layoutLanes();
+        drawRuler(c, w);
+
+        c.save();
+        c.clipRect(0, dp(28), w, h);
+        if (empty()) {
+            drawGhost(c, lanes.get(0), I18n.t(ctx, "Tap to add photos and videos",
+                    "\u05D4\u05E7\u05D9\u05E9\u05D5 \u05DC\u05D4\u05D5\u05E1\u05E4\u05EA \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05D5\u05E1\u05E8\u05D8\u05D5\u05E0\u05D9\u05DD",
+                    "Toca para a\u00F1adir fotos y videos", "Touchez pour ajouter photos et vid\u00E9os",
+                    "Tippen, um Fotos und Videos hinzuzuf\u00FCgen"), R.drawable.ic_media);
+        } else {
+            for (Lane l : lanes) {
+                if (l.kind == ADD_AUDIO) {
+                    drawGhost(c, l, I18n.t(ctx, "Add music or sound", "\u05D4\u05D5\u05E1\u05E4\u05EA \u05DE\u05D5\u05D6\u05D9\u05E7\u05D4 \u05D0\u05D5 \u05E6\u05DC\u05D9\u05DC",
+                            "A\u00F1adir m\u00FAsica", "Ajouter de la musique", "Musik hinzuf\u00FCgen"), R.drawable.ic_audio);
+                } else if (l.kind == ADD_TEXT) {
+                    drawGhost(c, l, I18n.t(ctx, "Add text", "\u05D4\u05D5\u05E1\u05E4\u05EA \u05D8\u05E7\u05E1\u05D8", "A\u00F1adir texto",
+                            "Ajouter du texte", "Text hinzuf\u00FCgen"), R.drawable.ic_text);
+                } else {
+                    Object sel = selected();
+                    for (Object o : itemsIn(l.kind)) if (o != sel && !(mode == MOVE && o == target)) drawBlock(c, l, o, 0);
+                }
+            }
+            drawCuts(c);
+            Object sel = selected();
+            if (sel != null && laneOf(sel) != null && !(mode == MOVE && sel == target)) {
+                drawBlock(c, laneOf(sel), sel, 0);
+                drawSelection(c, laneOf(sel), sel);
+            }
+            if (mode == MOVE && target != null && laneOf(target) != null) {
+                boolean reorder = target instanceof Clip && !((Clip) target).pip;
+                fill.setAlpha(255);
+                drawBlock(c, laneOf(target), target, reorder ? lastX - downX : 0);
+                if (reorder) drawDropMark(c);
+                else drawSelection(c, laneOf(target), target);
+            }
+        }
+        c.restore();
+
+        if (snapMs >= 0 && (mode == TRIM || mode == MOVE)) {
+            line.setColor(ThemeHelper.brand());
+            line.setStrokeWidth(dp(1.5f));
+            c.drawLine(x(snapMs), dp(28), x(snapMs), h, line);
+        }
+        drawPlayhead(c, w, h);
+        // Hidden while a clip is selected, so it never covers a trim handle.
+        if (!empty() && selected() == null) drawAddButton(c, w);
+        if (readout != null) drawReadout(c);
+        if (timeSource != null && timeSource.isPlaying()) postInvalidateOnAnimation();
+    }
+
+    private void drawRuler(Canvas c, int w) {
+        float perSec = pxPerMs() * 1000;
+        int step = 1;
+        int[] steps = {1, 2, 5, 10, 15, 30, 60, 120, 300};
+        for (int s : steps) {
+            step = s;
+            if (s * perSec >= dp(64)) break;
+        }
+        text.setTextSize(dp(10));
+        text.setTextAlign(Paint.Align.CENTER);
+        text.setColor(ThemeHelper.textMuted(getContext()));
+        fill.setColor(ThemeHelper.textMuted(getContext()));
+        long first = Math.max(0, ms(-dp(40)) / 1000 / step * step);
+        for (long s = first; x(s * 1000) < w + dp(40); s += step) {
+            float px = x(s * 1000);
+            c.drawText(String.format(Locale.US, "%02d:%02d", s / 60, s % 60), px, dp(17), text);
+            for (int k = 1; k < 4; k++) {
+                c.drawCircle(px + step * perSec * k / 4f, dp(13.5f), dp(1), fill);
             }
         }
         if (project.markers != null) {
+            fill.setColor(ThemeHelper.brand());
             for (Long m : project.markers) {
-                if (m == null) continue;
-                long d = Math.abs(rawMs - m);
-                if (d < bestDist) {
-                    bestDist = d;
-                    bestMs = m;
-                    activeSnapMs = m;
-                }
+                if (m != null) c.drawCircle(x(m), dp(25), dp(2.5f), fill);
             }
         }
-        if (project.clips != null) {
-            for (Clip c : project.clips) {
-                if (c == null || c == excludeTarget) continue;
-                long[] pts = {c.startMs, c.endMs()};
-                for (long pt : pts) {
-                    long d = Math.abs(rawMs - pt);
-                    if (d < bestDist) {
-                        bestDist = d;
-                        bestMs = pt;
-                        activeSnapMs = pt;
-                    }
-                }
-            }
-        }
-        return Math.max(0, bestMs);
+        text.setTextAlign(Paint.Align.LEFT);
     }
 
-    @Override
-    protected void onDraw(Canvas canvas) {
-        super.onDraw(canvas);
-        int W = getWidth();
-        int H = getHeight();
-        if (W <= 0 || H <= 0) return;
+    /** An invitation in an empty lane: tap to add something there. */
+    private void drawGhost(Canvas c, Lane l, String label, int icon) {
+        float left = Math.max(dp(12), x(0));
+        r.set(left, l.top, Math.max(left + dp(220), x(Math.max(1, project.videoDurationMs()))), l.top + l.h);
+        fill.setColor(ThemeHelper.cardBg(getContext()));
+        c.drawRoundRect(r, dp(8), dp(8), fill);
+        int col = ThemeHelper.text2(getContext());
+        drawIcon(c, icon, col, r.left + dp(20), r.centerY(), dp(16));
+        text.setColor(col);
+        text.setTextSize(dp(12));
+        c.drawText(label, r.left + dp(36), r.centerY() + dp(4.2f), text);
+    }
 
-        Context ctx = getContext();
-        boolean light = ThemeHelper.isLight(ctx);
-        canvas.drawColor(ThemeHelper.timelineBg(ctx));
-
-        long total = totalMs();
-        float pxPerMs = pxPerSec / 1000f;
-        lastPxPerMs = pxPerMs;
-        lastW = W;
-
-        // ---- Left Track Header Column Background ----
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(ThemeHelper.timelineHeaderBg(ctx));
-        canvas.drawRect(0, 0, headerW, H, paint);
-
-        // ---- Top Ruler Strip ----
-        paint.setColor(ThemeHelper.timelineRulerBg(ctx));
-        canvas.drawRect(headerW, 0, W, rulerH, paint);
-
-        paint.setColor(ThemeHelper.border(ctx));
-        paint.setStrokeWidth(dp(1));
-        canvas.drawLine(headerW, 0, headerW, H, paint);
-        canvas.drawLine(0, rulerH, W, rulerH, paint);
-
-        // Ruler time icon in top-left corner
-        textPaint.setColor(ThemeHelper.text2(ctx));
-        textPaint.setTextSize(dp(10));
-        textPaint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText("\u23F1", headerW / 2f, dp(15), textPaint);
-        textPaint.setTextAlign(Paint.Align.LEFT);
-
-        // Ruler ticks & time labels
-        long labelStep = 1;
-        while (labelStep * 1000 * pxPerMs < dp(48) && labelStep < 120) {
-            if (labelStep == 1) labelStep = 2;
-            else if (labelStep == 2) labelStep = 5;
-            else labelStep *= 2;
+    private void drawBlock(Canvas c, Lane l, Object o, float dx) {
+        float left = x(startOf(o)) + dx, right = left + Math.max(dp(8), durOf(o) * pxPerMs());
+        if (l.kind == MAIN) right -= dp(2);
+        if (right < -dp(40) || left > getWidth() + dp(40)) return;
+        r.set(left, l.top, right, l.top + l.h);
+        float rad = dp(8);
+        clip.reset();
+        clip.addRoundRect(r, rad, rad, Path.Direction.CW);
+        c.save();
+        c.clipPath(clip);
+        if (o instanceof Clip) drawFilm(c, (Clip) o);
+        else {
+            fill.setColor(colorOf(l.kind, o));
+            c.drawRect(r, fill);
+            if (o instanceof AudioClip) drawWave(c, (AudioClip) o);
+            int icon = l.kind == TEXT ? R.drawable.ic_text : l.kind == SHAPE ? R.drawable.ic_shapes
+                    : ((AudioClip) o).muted ? R.drawable.ic_mute : l.kind == VOICE ? R.drawable.ic_mic
+                    : l.kind == SFX ? R.drawable.ic_sfx : R.drawable.ic_audio;
+            float ix = Math.max(r.left, 0) + dp(14);
+            float cy = o instanceof AudioClip ? r.top + dp(11) : r.centerY();
+            drawIcon(c, icon, 0xFFFFFFFF, ix, cy, dp(12));
+            text.setColor(0xFFFFFFFF);
+            text.setTextSize(dp(11));
+            c.drawText(labelOf(o), ix + dp(11), cy + dp(3.9f), text);
         }
-        long maxSec = Math.max(total / 1000 + 5, (long) ((W - headerW) / (1000f * pxPerMs)));
-        for (long s = 0; s <= maxSec; s++) {
-            float x = timeToX(s * 1000);
-            if (x > W) break;
-            boolean major = (s % labelStep == 0);
-            paint.setColor(ThemeHelper.timelineGrid(ctx));
-            paint.setStrokeWidth(major ? dp(1.2f) : dp(0.8f));
-            canvas.drawLine(x, major ? dp(5) : dp(13), x, rulerH, paint);
-            if (major && x + dp(34) < W) {
-                textPaint.setColor(ThemeHelper.text2(ctx));
-                textPaint.setTextSize(dp(9.5f));
-                canvas.drawText(fmt(s * 1000), x + dp(4), dp(14), textPaint);
-            }
+        c.restore();
+    }
+
+    private void drawFilm(Canvas c, Clip k) {
+        fill.setColor("color".equals(k.type) ? parseColor(k.src) : ThemeHelper.cardAlt(getContext()));
+        c.drawRect(r, fill);
+        if (thumbs == null || "color".equals(k.type)) return;
+        float side = r.height();
+        int from = Math.max(0, (int) ((-r.left) / side));
+        fill.setColor(0xFFFFFFFF);
+        for (int i = from; r.left + i * side < Math.min(r.right, getWidth()); i++) {
+            long at = k.srcStartMs + (long) (i * side / pxPerMs() * Math.max(0.1, k.speed));
+            Bitmap b = thumbs.thumbAt(k, at);
+            if (b == null || b.isRecycled()) continue;
+            tile.set(r.left + i * side, r.top, r.left + (i + 1) * side + 1, r.bottom);
+            srcRect.set(0, 0, b.getWidth(), b.getHeight());
+            c.drawBitmap(b, srcRect, tile, fill);
         }
-
-        // Markers on ruler
-        if (project != null && project.markers != null) {
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(ThemeHelper.coral());
-            for (Long m : project.markers) {
-                if (m == null) continue;
-                float mx = timeToX(m);
-                if (mx < headerW || mx > W) continue;
-                float mr = dp(5);
-                float my = rulerH / 2f;
-                Path path = new Path();
-                path.moveTo(mx, my - mr);
-                path.lineTo(mx + mr, my);
-                path.lineTo(mx, my + mr);
-                path.lineTo(mx - mr, my);
-                path.close();
-                canvas.drawPath(path, paint);
-            }
-        }
-
-        // ---- Compute Multi-Lane Vertical Layout ----
-        boolean hasPip = hasPipClips();
-        boolean hasText = hasTextLayers();
-        boolean hasShape = hasShapeLayers();
-        ArrayList<Integer> lanes = activeAudioLanes();
-
-        float y = rulerH + dp(5);
-        float remaining = H - y - dp(4);
-        int extraTracks = (hasPip ? 1 : 0) + (hasText ? 1 : 0) + (hasShape ? 1 : 0) + lanes.size();
-        float mainRatio = extraTracks == 0 ? 0.72f : (extraTracks == 1 ? 0.54f : (extraTracks == 2 ? 0.44f : 0.36f));
-        lastVideoTop = y;
-        lastMainH = Math.max(dp(42), remaining * mainRatio);
-        float cursorY = lastVideoTop + lastMainH + dp(4);
-
-        float subRemaining = Math.max(dp(24), H - cursorY - dp(4));
-        int subCount = Math.max(1, extraTracks);
-        float subTrackH = Math.max(dp(22), Math.min(dp(30), (subRemaining - (subCount - 1) * dp(3)) / subCount));
-
-        if (hasPip) {
-            lastPipTop = cursorY;
-            lastPipH = subTrackH;
-            cursorY += lastPipH + dp(3);
-        } else {
-            lastPipTop = 0;
-            lastPipH = 0;
-        }
-
-        if (hasText) {
-            lastTextTop = cursorY;
-            lastTextH = subTrackH;
-            cursorY += lastTextH + dp(3);
-        } else {
-            lastTextTop = 0;
-            lastTextH = 0;
-        }
-
-        if (hasShape) {
-            lastShapeTop = cursorY;
-            lastShapeH = subTrackH;
-            cursorY += lastShapeH + dp(3);
-        } else {
-            lastShapeTop = 0;
-            lastShapeH = 0;
-        }
-
-        lastAudioTop = cursorY;
-        lastAudioH = lanes.isEmpty() ? 0 : Math.max(dp(22) * lanes.size(), H - cursorY - dp(3));
-
-        // ---- Draw Main Video Track Background + Header ----
-        drawTrackBackground(canvas, lastVideoTop, lastMainH, "\uD83C\uDFAC VID", W, ctx);
-
-        boolean hasContent = (project != null && !project.clips.isEmpty())
-                || hasText || hasShape || !lanes.isEmpty();
-
-        if (project != null && project.clips != null) {
-            int vi = 0;
-            for (Clip c : project.clips) {
-                if (c == null || c.pip) continue;
-                float x = timeToX(c.startMs);
-                float w = Math.max(dp(12), c.durationMs * pxPerMs);
-                if (reorderDrag && c == dragTarget) {
-                    x = Math.max(headerW, dragX - w / 2f);
-                }
-                drawVideoBlock(canvas, c, vi++, x, w, lastVideoTop, lastMainH, W, ctx);
-            }
-            // Transition badges between main clips
-            for (Clip c : project.clips) {
-                if (c == null || c.pip) continue;
-                if (c.transitionIn != null && !"none".equals(c.transitionIn) && c.startMs > 0) {
-                    float tx = timeToX(c.startMs);
-                    float ty = lastVideoTop + lastMainH / 2f;
-                    float br = dp(8);
-                    paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(ThemeHelper.brand());
-                    rect.set(tx - br, ty - br, tx + br, ty + br);
-                    canvas.drawRoundRect(rect, dp(5), dp(5), paint);
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(dp(1.5f));
-                    paint.setColor(0xFFFFFFFF);
-                    canvas.drawRoundRect(rect, dp(5), dp(5), paint);
-                    paint.setStyle(Paint.Style.FILL);
-                    badgePaint.setColor(0xFFFFFFFF);
-                    badgePaint.setTextAlign(Paint.Align.CENTER);
-                    canvas.drawText("\u2726", tx, ty + dp(3), badgePaint);
-                }
-            }
-            // PIP lane
-            if (hasPip) {
-                drawTrackBackground(canvas, lastPipTop, lastPipH, "\uD83D\uDDBC PIP", W, ctx);
-                for (Clip c : project.clips) {
-                    if (c == null || !c.pip) continue;
-                    float x = timeToX(c.startMs);
-                    float w = Math.max(dp(10), c.durationMs * pxPerMs);
-                    drawVideoBlock(canvas, c, -1, x, w, lastPipTop, lastPipH, W, ctx);
-                }
-            }
-        }
-
-        // ---- Draw Text Lane ----
-        if (hasText) {
-            drawTrackBackground(canvas, lastTextTop, lastTextH, "T TXT", W, ctx);
-            for (TextLayer t : project.textLayers) {
-                if (t == null) continue;
-                float x = timeToX(t.startMs);
-                float w = Math.max(dp(10), t.durationMs * pxPerMs);
-                rect.set(x + 1, lastTextTop + 2, Math.min(W - 1, x + w - 1), lastTextTop + lastTextH - 2);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(0xFF0D9488);
-                canvas.drawRoundRect(rect, dp(6), dp(6), paint);
-                boolean sel = selectedTextId != null && selectedTextId.equals(t.id);
-                if (sel) {
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(dp(2.5f));
-                    paint.setColor(ThemeHelper.coral());
-                    canvas.drawRoundRect(rect, dp(6), dp(6), paint);
-                    paint.setStyle(Paint.Style.FILL);
-                }
-                if (w > dp(26) && t.text != null && !t.text.isEmpty()) {
-                    String sn = t.text.replace("\n", " ");
-                    if (sn.length() > 16) sn = sn.substring(0, 16) + "\u2026";
-                    textPaint.setColor(0xFFFFFFFF);
-                    textPaint.setTextSize(dp(10));
-                    canvas.drawText(sn, x + dp(8), lastTextTop + lastTextH / 2f + dp(3.5f), textPaint);
-                }
-                if (sel) {
-                    drawTrimHandles(canvas, rect.left, rect.top, rect.right, rect.bottom);
-                }
-            }
-        }
-
-        // ---- Draw Shape Lane ----
-        if (hasShape) {
-            drawTrackBackground(canvas, lastShapeTop, lastShapeH, "\u25C6 FX", W, ctx);
-            for (ShapeLayer sh : project.shapes) {
-                if (sh == null) continue;
-                float x = timeToX(sh.startMs);
-                float w = Math.max(dp(10), sh.durationMs * pxPerMs);
-                rect.set(x + 1, lastShapeTop + 2, Math.min(W - 1, x + w - 1), lastShapeTop + lastShapeH - 2);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(0xFF8B5CF6);
-                canvas.drawRoundRect(rect, dp(6), dp(6), paint);
-                boolean sel = selectedShapeId != null && selectedShapeId.equals(sh.id);
-                if (sel) {
-                    paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(dp(2.5f));
-                    paint.setColor(ThemeHelper.coral());
-                    canvas.drawRoundRect(rect, dp(6), dp(6), paint);
-                    paint.setStyle(Paint.Style.FILL);
-                }
-                if (w > dp(26)) {
-                    textPaint.setColor(0xFFFFFFFF);
-                    textPaint.setTextSize(dp(10));
-                    canvas.drawText(sh.shape.toUpperCase(Locale.US),
-                            x + dp(8), lastShapeTop + lastShapeH / 2f + dp(3.5f), textPaint);
-                }
-                if (sel) {
-                    drawTrimHandles(canvas, rect.left, rect.top, rect.right, rect.bottom);
-                }
-            }
-        }
-
-        // ---- Draw Audio Lanes ----
-        if (!lanes.isEmpty()) {
-            float laneH = lastAudioH / lanes.size();
-            for (int li = 0; li < lanes.size(); li++) {
-                int laneIdx = lanes.get(li);
-                float lt = lastAudioTop + li * laneH;
-                drawTrackBackground(canvas, lt + 1, laneH - 2, AUDIO_LANE_ICONS[laneIdx], W, ctx);
-                for (AudioClip a : project.audioTracks) {
-                    if (a == null || a.type == null) continue;
-                    boolean inLane = false;
-                    for (String t : AUDIO_LANES[laneIdx]) {
-                        if (t.equals(a.type)) {
-                            inLane = true;
-                            break;
-                        }
-                    }
-                    if (!inLane) continue;
-                    long aEnd = a.durationMs > 0 ? a.startMs + a.durationMs : total;
-                    float x = timeToX(a.startMs);
-                    float w = Math.max(dp(10), (aEnd - a.startMs) * pxPerMs);
-                    rect.set(x + 1, lt + 2, Math.min(W - 1, x + w - 1), lt + laneH - 2);
-                    paint.setStyle(Paint.Style.FILL);
-                    paint.setColor(a.muted ? (light ? 0xFF94A3B8 : 0xFF475569) : AUDIO_LANE_COLORS[laneIdx]);
-                    canvas.drawRoundRect(rect, dp(6), dp(6), paint);
-                    drawWaveform(canvas, a, rect);
-                    if (w > dp(36)) {
-                        String aname = (a.name != null && !a.name.isEmpty()) ? a.name : a.type;
-                        if (aname.length() > 14) aname = aname.substring(0, 14) + "\u2026";
-                        textPaint.setColor(0xFFFFFFFF);
-                        textPaint.setTextSize(dp(9.5f));
-                        canvas.drawText((a.muted ? "\uD83D\uDD07 " : "") + aname,
-                                x + dp(8), lt + laneH / 2f + dp(3.5f), textPaint);
-                    }
-                    boolean sel = selectedAudioId != null && selectedAudioId.equals(a.id);
-                    if (sel) {
-                        paint.setStyle(Paint.Style.STROKE);
-                        paint.setStrokeWidth(dp(2.5f));
-                        paint.setColor(ThemeHelper.coral());
-                        canvas.drawRoundRect(rect, dp(6), dp(6), paint);
-                        paint.setStyle(Paint.Style.FILL);
-                        drawTrimHandles(canvas, rect.left, rect.top, rect.right, rect.bottom);
-                    }
-                }
-            }
-        }
-
-        if (!hasContent) {
-            textPaint.setColor(ThemeHelper.text2(ctx));
-            textPaint.setTextSize(dp(12));
-            String emptyMsg = I18n.t(ctx,
-                    "Timeline is empty — tap + Media to add clips",
-                    "\u05E6\u05D9\u05E8 \u05D4\u05D6\u05DE\u05DF \u05E8\u05D9\u05E7 \u2014 \u05DC\u05D7\u05E5 \u05E2\u05DC + \u05DE\u05D3\u05D9\u05D4 \u05DC\u05D4\u05D5\u05E1\u05E4\u05EA \u05E7\u05DC\u05D9\u05E4\u05D9\u05DD",
-                    "L\u00EDnea de tiempo vac\u00EDa — toca + Medios",
-                    "Timeline vide — appuyez sur + M\u00E9dias",
-                    "Timeline ist leer — tippe auf + Medien");
-            canvas.drawText(emptyMsg, headerW + dp(14), lastVideoTop + lastMainH / 2f + dp(4), textPaint);
-        }
-
-        // ---- Magnetic Snap Line ----
-        if (dragging && activeSnapMs >= 0) {
-            float sx = timeToX(activeSnapMs);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1.5f));
-            paint.setColor(ThemeHelper.warning());
-            canvas.drawLine(sx, rulerH, sx, H, paint);
-            paint.setStyle(Paint.Style.FILL);
-        }
-
-        // ---- Drag Value Readout Pill ----
-        if (dragging && dragLabel != null && !reorderDrag) {
-            textPaint.setTextSize(dp(11.5f));
-            float tw = textPaint.measureText(dragLabel);
-            float px = Math.max(headerW + tw / 2 + dp(12), Math.min(W - tw / 2 - dp(12), dragFingerX));
-            float py = Math.max(dp(26), dragFingerY - dp(28));
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xEE0F172A);
-            rect.set(px - tw / 2 - dp(10), py - dp(12), px + tw / 2 + dp(10), py + dp(12));
-            canvas.drawRoundRect(rect, dp(12), dp(12), paint);
-            textPaint.setColor(0xFFFFFFFF);
-            canvas.drawText(dragLabel, px - tw / 2, py + dp(4), textPaint);
-        }
-
-        // ---- Playhead Line & Cap ----
-        long now = timeSource != null ? timeSource.getTimeMs() : 0;
-        float px = Math.min(W - dp(2), Math.max(headerW, timeToX(now)));
-        paint.setColor(ThemeHelper.playhead(ctx));
-        paint.setStrokeWidth(dp(2.2f));
-        paint.setStyle(Paint.Style.STROKE);
-        canvas.drawLine(px, 0, px, H, paint);
-
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(ThemeHelper.brand());
-        float hs = dp(7);
-        playheadCap.reset();
-        playheadCap.moveTo(px - hs, 0);
-        playheadCap.lineTo(px + hs, 0);
-        playheadCap.lineTo(px + hs, dp(8));
-        playheadCap.lineTo(px, dp(14));
-        playheadCap.lineTo(px - hs, dp(8));
-        playheadCap.close();
-        canvas.drawPath(playheadCap, paint);
-
-        if (rulerScrub || scrubbing) {
-            String tc = fmtTime(now);
-            textPaint.setTextSize(dp(10.5f));
-            float tw = textPaint.measureText(tc);
-            float bx = Math.max(headerW + tw / 2f + dp(10), Math.min(W - tw / 2f - dp(10), px));
-            paint.setColor(ThemeHelper.brand());
-            rect.set(bx - tw / 2f - dp(8), dp(2), bx + tw / 2f + dp(8), dp(20));
-            canvas.drawRoundRect(rect, dp(9), dp(9), paint);
-            textPaint.setColor(0xFFFFFFFF);
-            canvas.drawText(tc, bx - tw / 2f, dp(14.5f), textPaint);
+        if (Math.abs(k.speed - 1.0) > 0.01 && r.width() > dp(44)) {
+            badge(c, String.format(Locale.US, k.speed % 1 == 0 ? "%.0fx" : "%.2gx", k.speed), r.left + dp(6), r.bottom - dp(20));
         }
     }
 
-    private void drawTrackBackground(Canvas canvas, float top, float h, String icon, int W, Context ctx) {
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(ThemeHelper.timelineTrackBg(ctx));
-        rect.set(headerW + dp(3), top, W - dp(2), top + h);
-        canvas.drawRoundRect(rect, dp(7), dp(7), paint);
-
-        // Rounded track header pill in left gutter
-        paint.setColor(ThemeHelper.chipBg(ctx));
-        rect.set(dp(3), top + dp(1.5f), headerW - dp(3), top + h - dp(1.5f));
-        canvas.drawRoundRect(rect, dp(6), dp(6), paint);
-
-        textPaint.setColor(ThemeHelper.text(ctx));
-        textPaint.setTextSize(dp(9.2f));
-        textPaint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText(icon, headerW / 2f, top + h / 2f + dp(3.2f), textPaint);
-        textPaint.setTextAlign(Paint.Align.LEFT);
+    private void badge(Canvas c, String s, float px, float py) {
+        text.setTextSize(dp(10));
+        float tw = text.measureText(s);
+        fill.setColor(0xB3000000);
+        tile.set(px, py, px + tw + dp(10), py + dp(15));
+        c.drawRoundRect(tile, dp(4), dp(4), fill);
+        text.setColor(0xFFFFFFFF);
+        c.drawText(s, px + dp(5), py + dp(11), text);
     }
 
-    private int colorFor(Clip c) {
-        String t = c.type != null ? c.type : "image";
-        if ("scene".equals(t) || (c.src != null && c.src.startsWith("scene:"))) {
-            if (c.src != null && c.src.contains("sunset")) return 0xFFEA580C;
-            if (c.src != null && c.src.contains("aurora")) return 0xFF0D9488;
-            if (c.src != null && c.src.contains("cyber")) return 0xFF2563EB;
-            if (c.src != null && c.src.contains("gold")) return 0xFFD97706;
-            return 0xFF6366F1;
+    private void drawWave(Canvas c, AudioClip a) {
+        float[] p = waves.get(a.src);
+        if (p == null) {
+            loadWave(a.src);
+            return;
         }
-        switch (t) {
-            case "video":
-                return 0xFF2563EB;
-            case "color":
-                try {
-                    return android.graphics.Color.parseColor(c.src);
-                } catch (Exception e) {
-                    return 0xFFEF4444;
-                }
+        line.setColor(0x80FFFFFF);
+        line.setStrokeWidth(dp(1.5f));
+        line.setStrokeCap(Paint.Cap.ROUND);
+        float step = dp(3), base = r.bottom - dp(3), room = r.height() - dp(20);
+        for (float px = Math.max(r.left, r.left + (float) Math.ceil(-r.left / step) * step); px < Math.min(r.right, getWidth()); px += step) {
+            int i = (int) ((a.srcOffsetMs + (px - r.left) / pxPerMs()) / WAVE_MS);
+            float v = i >= 0 && i < p.length ? p[i] * Math.min(1f, a.volume) : 0;
+            c.drawLine(px, base, px, base - Math.max(dp(1), v * room), line);
+        }
+        line.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    /** The button on each cut: solid when a transition is set. */
+    private void drawCuts(Canvas c) {
+        if (mode == MOVE) return;
+        Lane l = lanes.get(0);
+        List<Object> clips = itemsIn(MAIN);
+        for (int i = 1; i < clips.size(); i++) {
+            Clip k = (Clip) clips.get(i);
+            float px = x(k.startMs) - dp(1), cy = l.top + l.h / 2f;
+            if (px < -dp(20) || px > getWidth() + dp(20)) continue;
+            boolean on = k.transitionIn != null && !"none".equals(k.transitionIn);
+            float s = dp(on ? 11 : 9);
+            r.set(px - s, cy - s, px + s, cy + s);
+            fill.setColor(0xFFFFFFFF);
+            fill.setShadowLayer(dp(3), 0, dp(1), 0x66000000);
+            c.drawRoundRect(r, dp(5), dp(5), fill);
+            fill.clearShadowLayer();
+            drawIcon(c, on ? R.drawable.ic_transition : R.drawable.ic_plus, 0xFF111114, px, cy, dp(on ? 14 : 12));
+        }
+    }
+
+    private void drawSelection(Canvas c, Lane l, Object o) {
+        float a = x(startOf(o)), b = a + Math.max(dp(8), durOf(o) * pxPerMs());
+        float hw = dp(13);
+        int col = ThemeHelper.isLight(getContext()) ? 0xFF111114 : 0xFFFFFFFF;
+        int grip = ThemeHelper.isLight(getContext()) ? 0xFFFFFFFF : 0xFF111114;
+        line.setStyle(Paint.Style.STROKE);
+        line.setColor(col);
+        line.setStrokeWidth(dp(2));
+        c.drawRect(a, l.top + dp(1), b, l.top + l.h - dp(1), line);
+        line.setStyle(Paint.Style.FILL);
+        fill.setColor(col);
+        float rad = dp(6);
+        clip.reset();
+        clip.addRoundRect(a - hw, l.top, a, l.top + l.h, new float[]{rad, rad, 0, 0, 0, 0, rad, rad}, Path.Direction.CW);
+        clip.addRoundRect(b, l.top, b + hw, l.top + l.h, new float[]{0, 0, rad, rad, rad, rad, 0, 0}, Path.Direction.CW);
+        c.drawPath(clip, fill);
+        line.setColor(grip);
+        line.setStrokeCap(Paint.Cap.ROUND);
+        float cy = l.top + l.h / 2f, g = Math.min(dp(7), l.h * 0.22f);
+        c.drawLine(a - hw / 2, cy - g, a - hw / 2, cy + g, line);
+        c.drawLine(b + hw / 2, cy - g, b + hw / 2, cy + g, line);
+        line.setStrokeCap(Paint.Cap.BUTT);
+        if (o instanceof Clip && b - a > dp(52)) {
+            badge(c, String.format(Locale.US, "%.1fs", durOf(o) / 1000f), Math.max(a, 0) + dp(6), l.top + dp(6));
+        }
+    }
+
+    private void drawDropMark(Canvas c) {
+        long at = ms(lastX);
+        long mark = 0;
+        for (Object o : itemsIn(MAIN)) {
+            if (o == target) continue;
+            Clip k = (Clip) o;
+            if (at >= k.startMs + k.durationMs / 2) mark = k.endMs();
+        }
+        Lane l = lanes.get(0);
+        fill.setColor(ThemeHelper.brand());
+        float px = x(mark);
+        tile.set(px - dp(2), l.top - dp(5), px + dp(2), l.top + l.h + dp(5));
+        c.drawRoundRect(tile, dp(2), dp(2), fill);
+    }
+
+    private void drawPlayhead(Canvas c, int w, int h) {
+        int col = ThemeHelper.playhead(getContext());
+        fill.setColor(col);
+        fill.setShadowLayer(dp(2), 0, 0, 0x80000000);
+        tile.set(w / 2f - dp(1), dp(24), w / 2f + dp(1), h - dp(4));
+        c.drawRoundRect(tile, dp(1), dp(1), fill);
+        fill.clearShadowLayer();
+    }
+
+    private void drawAddButton(Canvas c, int w) {
+        Lane l = lanes.get(0);
+        float s = dp(19), cx = w - dp(30), cy = l.top + l.h / 2f;
+        r.set(cx - s, cy - s, cx + s, cy + s);
+        fill.setColor(ThemeHelper.isLight(getContext()) ? 0xFF111114 : 0xFFFFFFFF);
+        fill.setShadowLayer(dp(8), 0, dp(2), 0x80000000);
+        c.drawRoundRect(r, dp(10), dp(10), fill);
+        fill.clearShadowLayer();
+        drawIcon(c, R.drawable.ic_plus, ThemeHelper.isLight(getContext()) ? 0xFFFFFFFF : 0xFF111114, cx, cy, dp(22));
+    }
+
+    private void drawReadout(Canvas c) {
+        text.setTextSize(dp(12));
+        float tw = text.measureText(readout), cx = Math.max(tw / 2 + dp(18), Math.min(getWidth() - tw / 2 - dp(18), lastX));
+        float top = dp(4);
+        fill.setColor(ThemeHelper.brand());
+        tile.set(cx - tw / 2 - dp(9), top, cx + tw / 2 + dp(9), top + dp(22));
+        c.drawRoundRect(tile, dp(11), dp(11), fill);
+        text.setColor(ThemeHelper.onAccent());
+        c.drawText(readout, cx - tw / 2, top + dp(15.2f), text);
+    }
+
+    private void drawIcon(Canvas c, int res, int color, float cx, float cy, float size) {
+        Drawable d = icons.get(res);
+        if (d == null) {
+            d = getContext().getDrawable(res).mutate();
+            icons.put(res, d);
+        }
+        d.setTint(color);
+        int s = Math.round(size / 2);
+        d.setBounds(Math.round(cx) - s, Math.round(cy) - s, Math.round(cx) + s, Math.round(cy) + s);
+        d.draw(c);
+    }
+
+    private int colorOf(int kind, Object o) {
+        if (o instanceof AudioClip && ((AudioClip) o).muted) return 0xFF55555C;
+        switch (kind) {
+            case TEXT:
+                return 0xFFB4552D;
+            case SHAPE:
+                return 0xFF6C4FB3;
+            case VOICE:
+                return 0xFF2E7D5B;
+            case SFX:
+                return 0xFF8A6A1F;
             default:
-                return 0xFF059669;
+                return 0xFF1F6E8C;
         }
     }
 
-    private String fmt(long ms) {
-        long s = ms / 1000;
-        return (s / 60) + ":" + String.format(Locale.US, "%02d", s % 60);
-    }
-
-    private float[] blockBounds(Object target) {
-        float[] b = new float[2];
-        long total = totalMs();
-        if (target instanceof Clip) {
-            Clip c = (Clip) target;
-            b[0] = timeToX(c.startMs);
-            b[1] = timeToX(c.startMs + c.durationMs);
-        } else if (target instanceof AudioClip) {
-            AudioClip a = (AudioClip) target;
-            long end = a.durationMs > 0 ? a.startMs + a.durationMs : total;
-            b[0] = timeToX(a.startMs);
-            b[1] = timeToX(end);
-        } else if (target instanceof TextLayer) {
-            TextLayer t = (TextLayer) target;
-            b[0] = timeToX(t.startMs);
-            b[1] = timeToX(t.startMs + t.durationMs);
-        } else if (target instanceof ShapeLayer) {
-            ShapeLayer s = (ShapeLayer) target;
-            b[0] = timeToX(s.startMs);
-            b[1] = timeToX(s.startMs + s.durationMs);
+    private String labelOf(Object o) {
+        if (o instanceof TextLayer) return ((TextLayer) o).text == null ? "" : ((TextLayer) o).text.replace('\n', ' ');
+        if (o instanceof AudioClip) {
+            AudioClip a = (AudioClip) o;
+            return a.name != null && !a.name.isEmpty() ? a.name : a.type;
         }
-        return b;
+        String s = ((ShapeLayer) o).shape;
+        Context ctx = getContext();
+        if ("circle".equals(s)) return I18n.t(ctx, "Circle", "\u05E2\u05D9\u05D2\u05D5\u05DC", "C\u00EDrculo", "Cercle", "Kreis");
+        if ("arrow".equals(s)) return I18n.t(ctx, "Arrow", "\u05D7\u05E5", "Flecha", "Fl\u00E8che", "Pfeil");
+        if ("rect".equals(s)) return I18n.t(ctx, "Box", "\u05DE\u05DC\u05D1\u05DF", "Caja", "Cadre", "Rechteck");
+        if ("line".equals(s)) return I18n.t(ctx, "Line", "\u05E7\u05D5", "L\u00EDnea", "Ligne", "Linie");
+        return s;
     }
 
-    /** -1 = left edge, +1 = right edge, 0 = middle. Generous 22dp handle zone. */
-    private int edgeAt(Object target, float x) {
-        float[] b = blockBounds(target);
-        float w = b[1] - b[0];
-        if (w < dp(32)) return 0;
-        float z = Math.min(dp(22), w * 0.33f);
-        if (Math.abs(x - b[0]) <= z) return -1;
-        if (Math.abs(b[1] - x) <= z) return 1;
-        return 0;
+    private static int parseColor(String s) {
+        try {
+            return android.graphics.Color.parseColor(s);
+        } catch (Exception e) {
+            return 0xFF333338;
+        }
     }
 
-    private Object blockAt(float x, float y) {
-        if (x < headerW) return null;
-        AudioClip ac = audioAt(x, y);
-        if (ac != null) return ac;
-        ShapeLayer sl = shapeAt(x, y);
-        if (sl != null) return sl;
-        TextLayer tl = textAt(x, y);
-        if (tl != null) return tl;
-        return clipAt(x, y);
-    }
+    // --------------------------------------------------------------- waves
 
-    private void snapshotDragTarget() {
-        if (dragTarget instanceof Clip) {
-            Clip c = (Clip) dragTarget;
-            snapStart = c.startMs;
-            snapDur = c.durationMs;
-            snapOff = c.srcStartMs;
-        } else if (dragTarget instanceof AudioClip) {
-            AudioClip a = (AudioClip) dragTarget;
-            snapStart = a.startMs;
-            snapDur = a.durationMs;
-            if (snapDur <= 0 && listener != null) {
-                long nat = listener.probeNaturalMs(dragTarget);
-                if (nat > 0) snapDur = nat;
+    /** One waveform bar per this many milliseconds of sound. */
+    private static final int WAVE_MS = 40;
+
+    private void loadWave(String src) {
+        if (src == null || !wavesLoading.add(src)) return;
+        new Thread(() -> {
+            float[] peaks = new float[0];
+            try {
+                AudioMixer.Decoded d = new AudioMixer().decodeRange(src, 0, Long.MAX_VALUE);
+                if (d != null && d.pcm != null && d.pcm.length > 0) {
+                    int per = Math.max(1, d.rate * WAVE_MS / 1000) * Math.max(1, d.channels);
+                    peaks = new float[d.pcm.length / per + 1];
+                    for (int i = 0; i < d.pcm.length; i++) {
+                        peaks[i / per] = Math.max(peaks[i / per], Math.abs(d.pcm[i]) / 32768f);
+                    }
+                }
+            } catch (Throwable ignored) {
+                // No waveform; the block is still usable.
             }
-            snapOff = a.srcOffsetMs;
-        } else if (dragTarget instanceof TextLayer) {
-            TextLayer t = (TextLayer) dragTarget;
-            snapStart = t.startMs;
-            snapDur = t.durationMs;
-            snapOff = 0;
-        } else if (dragTarget instanceof ShapeLayer) {
-            ShapeLayer s = (ShapeLayer) dragTarget;
-            snapStart = s.startMs;
-            snapDur = s.durationMs;
-            snapOff = 0;
-        }
+            final float[] out = peaks;
+            post(() -> {
+                waves.put(src, out);
+                invalidate();
+            });
+        }, "novacut-wave").start();
     }
 
-    private void fireBlockDrag(float x) {
-        if (lastPxPerMs <= 0) return;
-        long deltaMs = (long) ((x - dragStartX) / lastPxPerMs);
-        long dStart = snapStart;
-        long dDur = snapDur;
-        long dOff = snapOff;
-        if (dragEdge == 0) {
-            dStart = snapTime(Math.max(0, snapStart + deltaMs), dragTarget);
-        } else if (dragEdge > 0) {
-            long rawEnd = snapStart + Math.max(500, snapDur + deltaMs);
-            long snappedEnd = snapTime(rawEnd, dragTarget);
-            dDur = Math.max(500, snappedEnd - snapStart);
-        } else if (dragTarget instanceof TextLayer || dragTarget instanceof ShapeLayer) {
-            long shift = Math.max(-snapStart, Math.min(snapDur - 500, deltaMs));
-            long newStart = snapTime(snapStart + shift, dragTarget);
-            shift = newStart - snapStart;
-            dStart = snapStart + shift;
-            dDur = Math.max(500, snapDur - shift);
-        } else {
-            long shift = Math.max(-snapOff, Math.min(snapDur - 500, deltaMs));
-            dStart = Math.max(0, snapStart + shift);
-            dDur = Math.max(500, snapDur - shift);
-            dOff = Math.max(0, snapOff + shift);
-        }
-        if (dragEdge == 0) {
-            dragLabel = fmtTime(dStart);
-        } else {
-            dragLabel = fmtDur(dDur);
-        }
-        if (listener != null) {
-            listener.onBlockDrag(dragTarget, dragEdge, dStart, dDur, dOff);
-        }
-    }
-
-    private String fmtTime(long ms) {
-        long s = ms / 1000;
-        long tenths = (ms % 1000) / 100;
-        return (s / 60) + ":" + String.format(Locale.US, "%02d.%d", s % 60, tenths);
-    }
-
-    private String fmtDur(long ms) {
-        return String.format(Locale.US, "%.1fs", ms / 1000f);
-    }
-
-    private void resetDrag() {
-        dragTarget = null;
-        dragging = false;
-        reorderDrag = false;
-        activeSnapMs = -1;
-    }
-
-    @Override
-    protected void onMeasure(int widthSpec, int heightSpec) {
-        int h = MeasureSpec.getSize(heightSpec);
-        int minW = MeasureSpec.getSize(widthSpec);
-        int contentW = minW;
-        if (project != null) {
-            long total = Math.max(1000, project.durationMs());
-            contentW = (int) (headerW + (total / 1000f * pxPerSec) + dp(140));
-        }
-        setMeasuredDimension(Math.max(minW, contentW), h);
-    }
-
-    public void setZoom(float pxPerSec) {
-        this.pxPerSec = Math.max(15f, Math.min(240f, pxPerSec));
-        requestLayout();
-        invalidate();
-    }
-
-    public float getZoom() {
-        return pxPerSec;
-    }
-
-    /** Fits the entire project duration comfortably inside the given viewport width. */
-    public void zoomToFit(int viewportWidthPx) {
-        long total = totalMs();
-        float availPx = Math.max(dp(120), viewportWidthPx - headerW - dp(48));
-        float targetZoom = (availPx / Math.max(1f, total / 1000f));
-        setZoom(targetZoom);
-        if (listener != null) listener.onZoomChanged(pxPerSec);
-    }
-
-    private void disallowParentIntercept(boolean disallow) {
-        ViewParent parent = getParent();
-        if (parent != null) {
-            parent.requestDisallowInterceptTouchEvent(disallow);
-        }
-    }
+    // -------------------------------------------------------------- gestures
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (project == null) return false;
-        if (scaleDetector != null) {
-            scaleDetector.onTouchEvent(e);
-            if (scaleDetector.isInProgress()) {
-                disallowParentIntercept(true);
-                resetDrag();
-                return true;
-            }
+        if (velocity == null) velocity = VelocityTracker.obtain();
+        velocity.addMovement(e);
+        scale.onTouchEvent(e);
+        if (scale.isInProgress() || e.getPointerCount() > 1) {
+            removeCallbacks(longPress);
+            if (mode == PENDING || mode == SCRUB) mode = IDLE;
+            return true;
         }
-
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                downX = e.getX();
-                downY = e.getY();
-                downTime = System.currentTimeMillis();
-                scrubbing = false;
-                rulerScrub = e.getY() <= rulerH + dp(4);
-                resetDrag();
-                dragLabel = null;
-                if (!rulerScrub && lastPxPerMs > 0) {
-                    dragTarget = blockAt(e.getX(), e.getY());
-                    if (dragTarget != null) {
-                        dragEdge = edgeAt(dragTarget, e.getX());
-                        dragStartX = e.getX();
-                        snapshotDragTarget();
-                        if (dragEdge != 0) {
-                            // Immediately lock parent scroll when touching trim handles!
-                            disallowParentIntercept(true);
-                        }
-                    }
-                }
-                if (rulerScrub) {
-                    disallowParentIntercept(true);
-                    seekToX(e.getX());
-                } else if (dragTarget == null && e.getX() >= headerW) {
-                    seekToX(e.getX());
-                }
+                scroller.forceFinished(true);
+                getParent().requestDisallowInterceptTouchEvent(true);
+                layoutLanes();
+                downX = lastX = e.getX();
+                downY = lastY = e.getY();
+                downMs = now();
+                downScrollY = scrollY;
+                dragStarted = false;
+                target = selected();
+                edge = target == null ? 0 : handleAt(target, downX, downY);
+                mode = edge != 0 ? TRIM : PENDING;
+                if (mode == PENDING) postDelayed(longPress, ViewConfiguration.getLongPressTimeout());
                 return true;
-
             case MotionEvent.ACTION_MOVE:
-                if (rulerScrub) {
-                    disallowParentIntercept(true);
-                    scrubbing = true;
-                    seekToX(e.getX());
-                    return true;
+                lastX = e.getX();
+                lastY = e.getY();
+                float dx = lastX - downX, dy = lastY - downY;
+                if (mode == PENDING && Math.hypot(dx, dy) > slop) {
+                    removeCallbacks(longPress);
+                    boolean vertical = Math.abs(dy) > Math.abs(dx) && contentH > getHeight();
+                    mode = vertical ? VSCROLL : SCRUB;
+                    if (mode == SCRUB && listener != null) listener.onScrubStart();
                 }
-                if (dragTarget != null && !dragging) {
-                    float dx = Math.abs(e.getX() - downX);
-                    float dy = Math.abs(e.getY() - downY);
-                    boolean shouldStartDrag = (dragEdge != 0 && dx > dp(4))
-                            || (dragEdge == 0 && (dx > dp(10) || dy > dp(10)));
-                    if (shouldStartDrag) {
-                        dragging = true;
-                        disallowParentIntercept(true);
-                        reorderDrag = dragEdge == 0
-                                && dragTarget instanceof Clip
-                                && !((Clip) dragTarget).pip;
-                        if (listener != null) {
-                            listener.onBlockDragStart(dragTarget);
-                        }
-                    }
-                }
-                if (dragging) {
-                    disallowParentIntercept(true);
-                    dragFingerX = e.getX();
-                    dragFingerY = e.getY();
-                    if (reorderDrag) {
-                        dragX = e.getX();
-                        invalidate();
-                    } else {
-                        fireBlockDrag(e.getX());
-                    }
-                    return true;
-                }
-                if (Math.abs(e.getX() - downX) > dp(10)) {
-                    scrubbing = true;
-                }
-                if (dragTarget == null && e.getX() >= headerW) {
-                    seekToX(e.getX());
+                if (mode == SCRUB) seek(downMs - Math.round(dx / pxPerMs()));
+                else if (mode == VSCROLL) {
+                    scrollY = Math.max(0, Math.min(Math.max(0, contentH - getHeight()), downScrollY - dy));
+                    invalidate();
+                } else if (mode == TRIM && (dragStarted || Math.abs(dx) > slop / 2f)) {
+                    if (!dragStarted) beginDrag();
+                    drag(dx);
+                } else if (mode == MOVE) {
+                    if (target instanceof Clip && !((Clip) target).pip) invalidate();
+                    else drag(dx);
                 }
                 return true;
-
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                disallowParentIntercept(false);
-                if (dragging) {
-                    if (reorderDrag && dragTarget instanceof Clip && listener != null) {
-                        long dropMs = xToTime(dragX);
-                        listener.onVideoReorder((Clip) dragTarget, dropMs);
+                removeCallbacks(longPress);
+                boolean up = e.getActionMasked() == MotionEvent.ACTION_UP;
+                if (mode == PENDING && up) tap(e.getX(), e.getY());
+                else if (mode == SCRUB && up) {
+                    velocity.computeCurrentVelocity(1000);
+                    int v = (int) -velocity.getXVelocity();
+                    if (Math.abs(v) > dp(120)) {
+                        scroller.fling(Math.round(now() * pxPerMs()), 0, v, 0, 0,
+                                Math.round(project.durationMs() * pxPerMs()), 0, 0);
+                        postInvalidateOnAnimation();
                     }
-                    if (listener != null) {
-                        listener.onBlockDragEnd();
+                } else if ((mode == TRIM || mode == MOVE) && dragStarted && listener != null) {
+                    if (mode == MOVE && target instanceof Clip && !((Clip) target).pip) {
+                        listener.onVideoReorder((Clip) target, ms(lastX));
                     }
-                    resetDrag();
-                    downX = -1;
-                    scrubbing = false;
-                    rulerScrub = false;
-                    invalidate();
-                    return true;
+                    listener.onBlockDragEnd();
                 }
-                if (!scrubbing && !rulerScrub && System.currentTimeMillis() - downTime < 450) {
-                    AudioClip ac = audioAt(e.getX(), e.getY());
-                    if (ac != null) {
-                        if (listener != null) listener.onAudioTap(ac);
-                    } else {
-                        ShapeLayer sl = shapeAt(e.getX(), e.getY());
-                        if (sl != null) {
-                            if (listener != null) listener.onShapeTap(sl);
-                        } else {
-                            TextLayer tl = textAt(e.getX(), e.getY());
-                            if (tl != null) {
-                                if (listener != null) listener.onTextTap(tl);
-                            } else {
-                                Clip c = clipAt(e.getX(), e.getY());
-                                if (listener != null) {
-                                    if (c != null) listener.onClipTap(c);
-                                    else listener.onEmptyTap();
-                                }
-                            }
-                        }
-                    }
-                }
-                downX = -1;
-                scrubbing = false;
-                rulerScrub = false;
+                mode = IDLE;
+                target = null;
+                readout = null;
+                snapMs = -1;
+                velocity.recycle();
+                velocity = null;
+                invalidate();
                 return true;
-
             default:
-                break;
+                return true;
         }
-        return super.onTouchEvent(e);
     }
 
-    private void seekToX(float x) {
-        long ms = Math.min(totalMs(), xToTime(x));
-        if (listener != null) listener.onSeek(ms);
+    @Override
+    public void computeScroll() {
+        if (scroller.computeScrollOffset() && mode == IDLE) {
+            seek(Math.round(scroller.getCurrX() / pxPerMs()));
+            postInvalidateOnAnimation();
+        }
+    }
+
+    private void seek(long t) {
+        if (listener != null) listener.onSeek(Math.max(0, Math.min(project.durationMs(), t)));
         invalidate();
     }
 
-    private AudioClip audioAt(float x, float y) {
-        if (project == null || x < headerW || lastAudioH <= 0) return null;
-        if (y < lastAudioTop || y > lastAudioTop + lastAudioH) return null;
-        ArrayList<Integer> lanes = activeAudioLanes();
-        if (lanes.isEmpty()) return null;
-        float laneH = lastAudioH / lanes.size();
-        int li = (int) ((y - lastAudioTop) / laneH);
-        if (li < 0 || li >= lanes.size()) return null;
-        int laneIdx = lanes.get(li);
-        long total = totalMs();
-        long ms = xToTime(x);
-        for (AudioClip a : project.audioTracks) {
-            if (a == null || a.type == null) continue;
-            boolean inLane = false;
-            for (String t : AUDIO_LANES[laneIdx]) {
-                if (t.equals(a.type)) {
-                    inLane = true;
-                    break;
-                }
-            }
-            if (!inLane) continue;
-            long aEnd = a.durationMs > 0 ? a.startMs + a.durationMs : total;
-            if (ms >= a.startMs && ms <= aEnd) return a;
-        }
-        return null;
+    /** -1 / +1 when the finger is on the selected block's left / right handle. */
+    private int handleAt(Object o, float px, float py) {
+        Lane l = laneOf(o);
+        if (l == null || py < l.top - dp(6) || py > l.top + l.h + dp(6)) return 0;
+        float a = x(startOf(o)), b = a + durOf(o) * pxPerMs(), in = Math.min(dp(10), (b - a) / 3);
+        if (px >= a - dp(26) && px <= a + in) return -1;
+        if (px >= b - in && px <= b + dp(26)) return 1;
+        return 0;
     }
 
-    private void drawVideoBlock(Canvas canvas, Clip c, int index, float x,
-                                float w, float top, float h, int W, Context ctx) {
-        rect.set(x + 1, top + 1, Math.min(W - 1, x + w - 1), top + h - 1);
-        Bitmap th = null;
-        if (thumbProvider != null && !"color".equals(c.type)) {
-            try {
-                th = thumbProvider.thumbFor(c);
-            } catch (Exception ignored) {}
-        }
-        if (th != null && !th.isRecycled() && th.getWidth() > 0 && th.getHeight() > 0) {
-            BitmapShader shader = new BitmapShader(th, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP);
-            Matrix m = new Matrix();
-            float sc = rect.height() / (float) th.getHeight();
-            m.setScale(sc, sc);
-            m.postTranslate(rect.left, rect.top);
-            shader.setLocalMatrix(m);
-            paint.setShader(shader);
-            canvas.drawRoundRect(rect, dp(7), dp(7), paint);
-            paint.setShader(null);
-            // Subtle dark gradient scrim at top for legible clip label
-            paint.setColor(0x55000000);
-            canvas.drawRoundRect(rect, dp(7), dp(7), paint);
-        } else {
-            int baseCol = colorFor(c);
-            paint.setShader(new LinearGradient(rect.left, rect.top, rect.left, rect.bottom,
-                    baseCol, (baseCol & 0x00FFFFFF) | 0xCC000000, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(rect, dp(7), dp(7), paint);
-            paint.setShader(null);
-
-            // Filmstrip frame dividers
-            paint.setColor(0x24FFFFFF);
-            paint.setStrokeWidth(dp(1));
-            for (float fx = rect.left + dp(34); fx < rect.right - dp(10); fx += dp(34)) {
-                canvas.drawLine(fx, rect.top + dp(3), fx, rect.bottom - dp(3), paint);
-            }
-        }
-
-        if (c.pip) {
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1.8f));
-            paint.setColor(0xFFFFFFFF);
-            canvas.drawRoundRect(rect, dp(7), dp(7), paint);
-            paint.setStyle(Paint.Style.FILL);
-        }
-
-        boolean sel = selectedClipId != null && selectedClipId.equals(c.id);
-        if (sel) {
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(3f));
-            paint.setColor(ThemeHelper.coral());
-            canvas.drawRoundRect(rect, dp(7), dp(7), paint);
-            paint.setStyle(Paint.Style.FILL);
-        }
-
-        if (w > dp(22)) {
-            String label = index >= 0 ? ("#" + (index + 1)) : "PIP";
-            if (w > dp(64) && c.name != null && !c.name.isEmpty()) {
-                String nm = c.name.length() > 10 ? c.name.substring(0, 10) + "\u2026" : c.name;
-                label += " " + nm;
-            }
-            if (Math.abs(c.speed - 1.0) > 0.05) {
-                label += " (" + String.format(Locale.US, "%.1fx", c.speed) + ")";
-            }
-            textPaint.setColor(0xFFFFFFFF);
-            textPaint.setTextSize(dp(10));
-            canvas.drawText(label, x + dp(8), top + dp(15), textPaint);
-            if (h > dp(34) && w > dp(44)) {
-                textPaint.setColor(0xFFE2E8F0);
-                textPaint.setTextSize(dp(9));
-                String sub = fmtDur(c.durationMs);
-                if (c.filter != null && !"none".equals(c.filter) && w > dp(76)) {
-                    sub += " \u2022 " + c.filter.toUpperCase(Locale.US);
-                }
-                canvas.drawText(sub, x + dp(8), top + h - dp(6), textPaint);
-            }
-        }
-
-        if (sel) {
-            drawTrimHandles(canvas, rect.left, rect.top, rect.right, rect.bottom);
-        }
-    }
-
-    private void drawWaveform(Canvas canvas, AudioClip a, RectF r) {
-        if (a == null || a.id == null) return;
-        float[] peaks = waveCache.get(a.id);
-        if (peaks == null) {
-            loadWaveform(a);
+    private void tap(float px, float py) {
+        if (listener == null) return;
+        Lane main = lanes.isEmpty() ? null : lanes.get(0);
+        if (main == null) return;
+        if (empty()) {
+            if (py > dp(28)) listener.onAddMedia();
             return;
         }
-        if (peaks.length == 0) return;
-        paint.setColor(0xFFFFFFFF);
-        paint.setAlpha(105);
-        float bw = r.width() / peaks.length;
-        float cy = r.centerY();
-        float maxH = r.height() / 2f - dp(2);
-        for (int i = 0; i < peaks.length; i++) {
-            float h = Math.max(dp(1), peaks[i] * maxH);
-            float x = r.left + i * bw;
-            canvas.drawRect(x, cy - h, x + bw * 0.68f, cy + h, paint);
+        boolean onMain = py >= main.top - dp(4) && py <= main.top + main.h + dp(4);
+        if (onMain && selected() == null && px > getWidth() - dp(54)) {
+            listener.onAddMedia();
+            return;
         }
-        paint.setAlpha(255);
-    }
-
-    private void loadWaveform(AudioClip a) {
-        if (a.id == null || waveLoading.contains(a.id)) return;
-        waveLoading.add(a.id);
-        final String aid = a.id;
-        final String src = a.src;
-        new Thread(() -> {
-            try {
-                AudioMixer mixer = new AudioMixer();
-                AudioMixer.Decoded d = mixer.decodeRange(src, 0, Long.MAX_VALUE);
-                float[] peaks = new float[0];
-                if (d != null && d.pcm != null && d.pcm.length > 0) {
-                    int ch = Math.max(1, d.channels);
-                    int frames = d.pcm.length / ch;
-                    int nPeaks = 64;
-                    peaks = new float[nPeaks];
-                    int perPeak = Math.max(1, frames / nPeaks);
-                    for (int i = 0; i < nPeaks; i++) {
-                        int s0 = i * perPeak;
-                        int s1 = Math.min(frames, s0 + perPeak);
-                        int max = 0;
-                        for (int f = s0; f < s1; f++) {
-                            for (int c = 0; c < ch; c++) {
-                                int v = Math.abs(d.pcm[f * ch + c]);
-                                if (v > max) max = v;
-                            }
-                        }
-                        peaks[i] = max / 32768f;
-                    }
+        if (onMain) {
+            List<Object> clips = itemsIn(MAIN);
+            for (int i = 1; i < clips.size(); i++) {
+                if (Math.abs(px - x(((Clip) clips.get(i)).startMs)) < dp(15)) {
+                    listener.onTransitionTap((Clip) clips.get(i));
+                    return;
                 }
-                final float[] fp = peaks;
-                post(() -> {
-                    waveCache.put(aid, fp);
-                    waveLoading.remove(aid);
-                    invalidate();
-                });
-            } catch (Exception e) {
-                post(() -> waveLoading.remove(aid));
-            }
-        }).start();
-    }
-
-    private void drawTrimHandles(Canvas canvas, float l, float t, float r, float b) {
-        float hw = dp(7);
-        float cy = (t + b) / 2f;
-        float hh = Math.min(dp(22), (b - t) * 0.72f);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0xFFFFFFFF);
-        rect.set(l - hw / 2f, cy - hh / 2f, l + hw / 2f, cy + hh / 2f);
-        canvas.drawRoundRect(rect, dp(3.5f), dp(3.5f), paint);
-        rect.set(r - hw / 2f, cy - hh / 2f, r + hw / 2f, cy + hh / 2f);
-        canvas.drawRoundRect(rect, dp(3.5f), dp(3.5f), paint);
-
-        // Dark grip line inside each handle
-        paint.setColor(0xFF0F172A);
-        paint.setStrokeWidth(dp(1.2f));
-        canvas.drawLine(l, cy - hh * 0.25f, l, cy + hh * 0.25f, paint);
-        canvas.drawLine(r, cy - hh * 0.25f, r, cy + hh * 0.25f, paint);
-    }
-
-    private Clip clipAt(float x, float y) {
-        if (project == null || x < headerW) return null;
-        boolean inMain = y >= lastVideoTop && y <= lastVideoTop + lastMainH;
-        boolean inPip = lastPipH > 0 && y >= lastPipTop && y <= lastPipTop + lastPipH;
-        if (!inMain && !inPip) return null;
-        long ms = xToTime(x);
-        for (Clip c : project.clips) {
-            if (c == null || c.pip != inPip) continue;
-            if (ms >= c.startMs && ms <= c.startMs + c.durationMs) {
-                return c;
             }
         }
-        return null;
+        Object b = blockAt(px, py);
+        if (b instanceof Clip) listener.onClipTap((Clip) b);
+        else if (b instanceof AudioClip) listener.onAudioTap((AudioClip) b);
+        else if (b instanceof TextLayer) listener.onTextTap((TextLayer) b);
+        else if (b instanceof ShapeLayer) listener.onShapeTap((ShapeLayer) b);
+        else {
+            for (Lane l : lanes) {
+                if (py < l.top || py > l.top + l.h || px < x(0)) continue;
+                if (l.kind == ADD_AUDIO) {
+                    listener.onAddAudio();
+                    return;
+                }
+                if (l.kind == ADD_TEXT) {
+                    listener.onAddText();
+                    return;
+                }
+            }
+            listener.onEmptyTap();
+        }
     }
 
-    private TextLayer textAt(float x, float y) {
-        if (project == null || project.textLayers == null || lastTextH <= 0 || x < headerW) {
-            return null;
+    private void beginDrag() {
+        dragStarted = true;
+        baseStart = startOf(target);
+        baseDur = durOf(target);
+        baseOff = target instanceof Clip ? ((Clip) target).srcStartMs
+                : target instanceof AudioClip ? ((AudioClip) target).srcOffsetMs : 0;
+        if (listener != null) {
+            listener.onScrubStart();
+            listener.onBlockDragStart(target);
         }
-        if (y < lastTextTop || y > lastTextTop + lastTextH) return null;
-        long ms = xToTime(x);
-        for (TextLayer t : project.textLayers) {
-            if (t == null) continue;
-            if (ms >= t.startMs && ms <= t.startMs + t.durationMs) {
-                return t;
-            }
-        }
-        return null;
     }
 
-    private ShapeLayer shapeAt(float x, float y) {
-        if (project == null || project.shapes == null || lastShapeH <= 0 || x < headerW) {
-            return null;
+    private void drag(float dx) {
+        long d = Math.round(dx / pxPerMs());
+        long start = baseStart, dur = baseDur, off = baseOff;
+        boolean hasSource = target instanceof Clip || target instanceof AudioClip;
+        if (edge == 0) {
+            start = snap(Math.max(0, baseStart + d));
+        } else if (edge > 0) {
+            dur = Math.max(300, snap(baseStart + Math.max(300, baseDur + d)) - baseStart);
+        } else {
+            long lo = hasSource && !isStill(target) ? -baseOff : -baseStart;
+            if (target instanceof Clip && !((Clip) target).pip && isStill(target)) lo = -600_000;
+            long shift = Math.max(lo, Math.min(baseDur - 300, d));
+            if (!(target instanceof Clip) || ((Clip) target).pip) shift = Math.max(shift, -baseStart);
+            start = Math.max(0, baseStart + shift);
+            dur = baseDur - shift;
+            off = Math.max(0, baseOff + (isStill(target) ? 0 : shift));
         }
-        if (y < lastShapeTop || y > lastShapeTop + lastShapeH) return null;
-        long ms = xToTime(x);
-        for (ShapeLayer s : project.shapes) {
-            if (s == null) continue;
-            if (ms >= s.startMs && ms <= s.startMs + s.durationMs) {
-                return s;
+        readout = edge == 0 ? String.format(Locale.US, "%d:%04.1f", start / 60000, start % 60000 / 1000f)
+                : String.format(Locale.US, "%.1fs", dur / 1000f);
+        if (listener != null) listener.onBlockDrag(target, edge, start, dur, off);
+        invalidate();
+    }
+
+    /** Photos and scenes have no source position, so they can be stretched freely. */
+    private static boolean isStill(Object o) {
+        return o instanceof Clip && !"video".equals(((Clip) o).type);
+    }
+
+    /** Sticks to the start, the playhead, markers and the edges of other clips. */
+    private long snap(long t) {
+        long best = t, dist = Math.max(20, Math.round(dp(7) / pxPerMs()));
+        List<Long> points = new ArrayList<>();
+        points.add(0L);
+        points.add(now());
+        if (project.markers != null) points.addAll(project.markers);
+        for (Clip k : project.clips) {
+            if (k == null || k == target) continue;
+            points.add(k.startMs);
+            points.add(k.endMs());
+        }
+        long before = snapMs;
+        snapMs = -1;
+        for (Long p : points) {
+            if (p != null && Math.abs(t - p) < dist) {
+                dist = Math.abs(t - p);
+                best = p;
+                snapMs = p;
             }
         }
-        return null;
+        if (snapMs >= 0 && snapMs != before) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        return best;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        removeCallbacks(longPress);
+        super.onDetachedFromWindow();
     }
 }

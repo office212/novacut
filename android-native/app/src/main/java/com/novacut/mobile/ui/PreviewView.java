@@ -28,7 +28,6 @@ import com.novacut.mobile.render.TimelineRenderer;
  * - Magnetic Center Alignment Crosshairs (cyan dashed guides at X=50%, Y=50%)
  * - Rule-of-Thirds & Social Safe-Zone Grid overlay toggle
  * - Live A/B Split-Screen Color Grading Comparison curtain (draggable split ratio)
- * - Live Stereo dB Audio Level VU Meter (L/R bars) during playback
  * - Optional seamless Loop Playback mode
  */
 public class PreviewView extends View
@@ -65,10 +64,16 @@ public class PreviewView extends View
     private final Paint handleStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint badgeBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint badgeTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint vuBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint vuBarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF videoRect = new RectF();
+    private final android.graphics.Path roundClip = new android.graphics.Path();
     private final RectF tempRect = new RectF();
+
+    private Runnable onEnded;
+
+    /** Called when playback reaches the end and stops by itself. */
+    public void setOnEnded(Runnable r) {
+        onEnded = r;
+    }
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -91,6 +96,7 @@ public class PreviewView extends View
                 pause();
                 timeMs = dur;
                 invalidate();
+                if (onEnded != null) onEnded.run();
                 return;
             }
             postDelayed(this, 33);
@@ -148,8 +154,6 @@ public class PreviewView extends View
         badgeTextPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
         badgeTextPaint.setTextAlign(Paint.Align.CENTER);
 
-        vuBgPaint.setStyle(Paint.Style.FILL);
-        vuBgPaint.setColor(0xCC090D16);
     }
 
     public void setSelectedOverlay(String textId, String shapeId) {
@@ -218,10 +222,48 @@ public class PreviewView extends View
     public void updateProject(Project p) {
         if (project != p) {
             project = p;
+            lastAudioSignature = audioSignature(p);
             markAudioDirty();
             prefetchVideo();
             invalidate();
+            return;
         }
+        // Same project object, but edits (new music, mute, split, delete...) may have
+        // changed what should be heard: re-render the preview mix when they did.
+        String sig = audioSignature(p);
+        if (!sig.equals(lastAudioSignature)) {
+            lastAudioSignature = sig;
+            markAudioDirty();
+            if (playing) ensureAudio();
+        }
+    }
+
+    private String lastAudioSignature = "";
+
+    /** Everything that affects the preview audio mix, as a compact string. */
+    private static String audioSignature(Project p) {
+        if (p == null) return "";
+        StringBuilder sb = new StringBuilder(256);
+        if (p.audioTracks != null) {
+            for (com.novacut.mobile.models.AudioClip a : p.audioTracks) {
+                if (a == null) continue;
+                sb.append(a.id).append(':').append(a.src).append(':').append(a.startMs).append(':')
+                        .append(a.durationMs).append(':').append(a.srcOffsetMs).append(':').append(a.volume)
+                        .append(':').append(a.muted).append(':').append(a.solo).append(':')
+                        .append(a.fadeInMs).append(':').append(a.fadeOutMs).append('|');
+            }
+        }
+        sb.append('#');
+        if (p.clips != null) {
+            for (com.novacut.mobile.models.Clip c : p.clips) {
+                if (c == null) continue;
+                sb.append(c.id).append(':').append(c.src).append(':').append(c.startMs).append(':')
+                        .append(c.durationMs).append(':').append(c.srcStartMs).append(':').append(c.speed)
+                        .append(':').append(c.volume).append(':').append(c.muted).append(':')
+                        .append(c.reversed).append(':').append(c.freezeFrame).append('|');
+            }
+        }
+        return sb.toString();
     }
 
     public void setProject(Project p) {
@@ -372,6 +414,7 @@ public class PreviewView extends View
         if (decodeHandler != null) {
             decodeHandler.removeCallbacksAndMessages(null);
         }
+        final android.os.HandlerThread oldThread = decodeThread;
         if (decodeThread != null) {
             decodeThread.quitSafely();
             decodeThread = null;
@@ -380,6 +423,17 @@ public class PreviewView extends View
         if (previewAudio != null) {
             previewAudio.release();
             previewAudio = null;
+        }
+        // Release the video decoders and cached frames once the prefetch thread has finished.
+        final TimelineRenderer r = renderer;
+        if (r != null) {
+            new Thread(() -> {
+                try {
+                    if (oldThread != null) oldThread.join(2000);
+                } catch (InterruptedException ignored) {
+                }
+                r.clearCache();
+            }, "novacut-preview-release").start();
         }
     }
 
@@ -424,12 +478,17 @@ public class PreviewView extends View
         int rw = Math.max(1, Math.round(videoRect.width()));
         int rh = Math.max(1, Math.round(videoRect.height()));
         long nowMs = getTimeMs();
+        // At the very end keep showing the last frame instead of black.
+        long endMs = project != null ? project.videoDurationMs() : 0;
+        if (endMs > 0 && nowMs >= endMs) nowMs = endMs - 1;
         float d = getResources().getDisplayMetrics().density;
 
         try {
             canvas.save();
             canvas.translate(videoRect.left, videoRect.top);
-            canvas.clipRect(0, 0, rw, rh);
+            roundClip.reset();
+            roundClip.addRoundRect(0, 0, rw, rh, 4f * d, 4f * d, android.graphics.Path.Direction.CW);
+            canvas.clipPath(roundClip);
 
             if (abCompareMode) {
                 int splitX = Math.round(rw * abSplitRatio);
@@ -497,11 +556,7 @@ public class PreviewView extends View
 
             canvas.restore();
 
-            // Subtle monitor frame border
-            canvas.drawRect(videoRect, borderPaint);
 
-            // Live Stereo VU Meter along right edge of monitor
-            drawStereoVuMeter(canvas, vw, vh, nowMs, d);
         } catch (Exception ignored) {
         }
     }
@@ -547,62 +602,4 @@ public class PreviewView extends View
         }
     }
 
-    private void drawStereoVuMeter(Canvas canvas, int vw, int vh, long nowMs, float d) {
-        float meterW = 12f * d;
-        float meterH = Math.min(vh * 0.65f, 150f * d);
-        if (meterH < 40f * d) return;
-        float mx = vw - meterW - 6f * d;
-        float my = (vh - meterH) / 2f;
-
-        tempRect.set(mx, my, mx + meterW, my + meterH);
-        canvas.drawRoundRect(tempRect, 5f * d, 5f * d, vuBgPaint);
-
-        float levelL = 0.06f;
-        float levelR = 0.05f;
-        if (playing && project != null) {
-            float maxVol = 0.2f;
-            if (project.clips != null) {
-                for (Clip c : project.clips) {
-                    if (c != null && !c.muted && "video".equals(c.type)
-                            && nowMs >= c.startMs && nowMs < c.startMs + c.durationMs) {
-                        maxVol = Math.max(maxVol, Math.min(1f, c.volume));
-                    }
-                }
-            }
-            if (project.audioTracks != null) {
-                for (AudioClip a : project.audioTracks) {
-                    if (a != null && !a.muted && nowMs >= a.startMs
-                            && (a.durationMs <= 0 || nowMs < a.startMs + a.durationMs)) {
-                        maxVol = Math.max(maxVol, Math.min(1f, a.volume));
-                    }
-                }
-            }
-            levelL = Math.min(0.95f, maxVol * (0.45f + 0.48f * Math.abs((float) Math.sin(nowMs * 0.019))));
-            levelR = Math.min(0.95f, maxVol * (0.42f + 0.50f * Math.abs((float) Math.cos(nowMs * 0.023))));
-        }
-
-        float pad = 2.2f * d;
-        float barMaxH = meterH - 14f * d;
-        float barW = (meterW - pad * 3f) / 2f;
-        float bottomY = my + meterH - 11f * d;
-
-        vuBarPaint.setShader(new LinearGradient(
-                0, bottomY, 0, my + 3f * d,
-                new int[]{0xFF10B981, 0xFFF59E0B, 0xFFEF4444},
-                new float[]{0f, 0.7f, 1f},
-                Shader.TileMode.CLAMP));
-
-        float hL = Math.max(3f * d, barMaxH * levelL);
-        tempRect.set(mx + pad, bottomY - hL, mx + pad + barW, bottomY);
-        canvas.drawRoundRect(tempRect, 2f * d, 2f * d, vuBarPaint);
-
-        float hR = Math.max(3f * d, barMaxH * levelR);
-        tempRect.set(mx + pad * 2f + barW, bottomY - hR, mx + pad * 2f + barW * 2f, bottomY);
-        canvas.drawRoundRect(tempRect, 2f * d, 2f * d, vuBarPaint);
-
-        vuBarPaint.setShader(null);
-        badgeTextPaint.setTextSize(6.5f * d);
-        canvas.drawText("dB", mx + meterW / 2f, my + meterH - 2.5f * d, badgeTextPaint);
-        badgeTextPaint.setTextSize(10f * d);
-    }
 }
