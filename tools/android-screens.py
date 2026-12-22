@@ -153,6 +153,8 @@ if tap("Export"):
     shot("09-exported")
     files = adb("shell", "ls", "/sdcard/Movies/NovaCut").split()
     print("RESULT exported files:", files, flush=True)
+    for f in files:
+        adb("pull", f"/sdcard/Movies/NovaCut/{f}", os.path.join(OUT, "exported.mp4"))
     if not (done and files):
         problem("RESULT: export failed")
     else:
@@ -166,8 +168,6 @@ if tap("Export"):
         print("RESULT exported length:", round(length, 2), "s", flush=True)
         if not 4.5 <= length <= 5.1:
             problem("RESULT: the exported video should be about 4.8 s long")
-    for f in files:
-        adb("pull", f"/sdcard/Movies/NovaCut/{f}", os.path.join(OUT, "exported.mp4"))
     back()
 back()
 shot("10-home-with-project", 3)

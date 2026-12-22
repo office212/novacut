@@ -65,6 +65,7 @@ public class PreviewView extends View
     private final Paint badgeBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint badgeTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF videoRect = new RectF();
+    private final android.graphics.Path roundClip = new android.graphics.Path();
     private final RectF tempRect = new RectF();
 
     private Runnable onEnded;
@@ -485,7 +486,9 @@ public class PreviewView extends View
         try {
             canvas.save();
             canvas.translate(videoRect.left, videoRect.top);
-            canvas.clipRect(0, 0, rw, rh);
+            roundClip.reset();
+            roundClip.addRoundRect(0, 0, rw, rh, 14f * d, 14f * d, android.graphics.Path.Direction.CW);
+            canvas.clipPath(roundClip);
 
             if (abCompareMode) {
                 int splitX = Math.round(rw * abSplitRatio);
@@ -554,7 +557,7 @@ public class PreviewView extends View
             canvas.restore();
 
             // Subtle monitor frame border
-            canvas.drawRect(videoRect, borderPaint);
+            canvas.drawRoundRect(videoRect, 14f * d, 14f * d, borderPaint);
 
         } catch (Exception ignored) {
         }

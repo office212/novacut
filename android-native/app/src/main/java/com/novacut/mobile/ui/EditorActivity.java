@@ -232,10 +232,9 @@ public class EditorActivity extends Activity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(ThemeHelper.cardBg(this));
+        topBar.setBackgroundColor(ThemeHelper.bg(this));
         int pad = dp(12);
         topBar.setPadding(pad, dp(10), pad, dp(10));
-        topBar.setElevation(dp(4));
         topBar.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -693,6 +692,7 @@ public class EditorActivity extends Activity {
         HorizontalScrollView timelineScroll =
                 new HorizontalScrollView(this);
         timelineScroll.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        timelineScroll.setClipToOutline(true);
         timelineScroll.setHorizontalScrollBarEnabled(
                 false);
         timelineScroll.setBackground(ThemeHelper.rounded(

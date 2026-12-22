@@ -623,7 +623,7 @@ public class MainActivity extends Activity {
             if (p.clips != null && !p.clips.isEmpty()) d = p.videoDurationMs();
         } catch (Exception ignored) {
         }
-        cover.addView(coverBadge(ratioLabel(p.outW, p.outH)), badgeParams(Gravity.TOP | Gravity.START));
+        cover.addView(coverBadge(ratioLabel(p.outW, p.outH)), badgeParams(Gravity.BOTTOM | Gravity.START));
         if (d > 0) cover.addView(coverBadge(formatDur(d)), badgeParams(Gravity.BOTTOM | Gravity.END));
         if (sel) {
             View ring = new View(this);
