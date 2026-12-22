@@ -18,6 +18,14 @@ PKG = "com.novacut.mobile"
 os.makedirs(OUT, exist_ok=True)
 
 
+problems = []
+
+
+def problem(*what):
+    problems.append(" ".join(map(str, what)))
+    print(*what, flush=True)
+
+
 def adb(*args, binary=False):
     r = subprocess.run(["adb", *args], capture_output=True)
     return r.stdout if binary else r.stdout.decode("utf-8", "replace")
@@ -55,7 +63,7 @@ def find(text):
 def tap(text, hold=0, wait=1.5):
     pos = find(text)
     if not pos:
-        print("NOT FOUND:", text, flush=True)
+        problem("NOT FOUND:", text)
         return False
     x, y = map(str, pos)
     if hold:
@@ -72,7 +80,7 @@ def wait_for(text, seconds):
         if find(text):
             return True
         time.sleep(2)
-    print("TIMED OUT waiting for:", text, flush=True)
+    problem("TIMED OUT waiting for:", text)
     return False
 
 
@@ -98,7 +106,14 @@ def start(lang):
     launch()
 
 
+# Popups about other apps on a slow emulator would cover the screen. Problems in NovaCut
+# itself are still caught: the system log is checked at the end.
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+adb("shell", "am", "broadcast", "-a", "android.intent.action.CLOSE_SYSTEM_DIALOGS")
+adb("logcat", "-c")
 start("en")
+if find("isn't responding"):
+    tap("Wait")
 shot("01-home")
 # Test media made on the device itself: a short screen recording and two pictures.
 rec = subprocess.Popen(["adb", "shell", "screenrecord", "--time-limit", "6", "/sdcard/Download/a-video.mp4"])
@@ -137,7 +152,9 @@ if tap("Export"):
     done = wait_for("Saved to your gallery", 240)
     shot("09-exported")
     files = adb("shell", "ls", "/sdcard/Movies/NovaCut").split()
-    print("RESULT export:", "ok" if done and files else "FAILED", files, flush=True)
+    print("RESULT exported files:", files, flush=True)
+    if not (done and files):
+        problem("RESULT: export failed")
     for f in files:
         adb("pull", f"/sdcard/Movies/NovaCut/{f}", os.path.join(OUT, "exported.mp4"))
     back()
@@ -189,6 +206,12 @@ if tap("\u05E1\u05E8\u05D8\u05D5\u05DF \u05D4\u05D3\u05D2\u05DE\u05D4", wait=5):
         back()
     back()
     shot("25-home-gallery-he", 3)
-crashed = "FATAL EXCEPTION" in adb("logcat", "-d")
-print("RESULT crashes:", "FOUND" if crashed else "none", flush=True)
-sys.exit(1 if crashed else 0)
+log = adb("logcat", "-d")
+with open(os.path.join(OUT, "logcat.txt"), "w") as f:
+    f.write(log)
+if re.search(r"FATAL EXCEPTION[^\n]*\n[^\n]*Process: " + re.escape(PKG), log):
+    problem("RESULT: the app crashed")
+if "ANR in " + PKG in log:
+    problem("RESULT: the app stopped responding")
+print("RESULT problems:", len(problems), problems, flush=True)
+sys.exit(1 if problems else 0)
