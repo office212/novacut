@@ -17,7 +17,7 @@ import android.view.ViewConfiguration;
 import android.widget.OverScroller;
 
 import com.novacut.mobile.R;
-import com.novacut.mobile.export.AudioMixer;
+import com.novacut.mobile.audio.SoundFiles;
 import com.novacut.mobile.models.AudioClip;
 import com.novacut.mobile.models.Clip;
 import com.novacut.mobile.models.Project;
@@ -644,17 +644,12 @@ public class TimelineView extends View {
     private void loadWave(String src) {
         if (src == null || !wavesLoading.add(src)) return;
         new Thread(() -> {
+            // It reads whole songs: playback comes first.
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             float[] peaks = new float[0];
             try {
-                AudioMixer.Decoded d = new AudioMixer().decodeRange(src, 0, Long.MAX_VALUE);
-                if (d != null && d.pcm != null && d.pcm.length > 0) {
-                    int per = Math.max(1, d.rate * WAVE_MS / 1000) * Math.max(1, d.channels);
-                    peaks = new float[d.pcm.length / per + 1];
-                    for (int i = 0; i < d.pcm.length; i++) {
-                        peaks[i / per] = Math.max(peaks[i / per], Math.abs(d.pcm[i]) / 32768f);
-                    }
-                }
-            } catch (Throwable ignored) {
+                peaks = SoundFiles.peaks(src, 0, 0, WAVE_MS);
+            } catch (Exception ignored) {
                 // No waveform; the block is still usable.
             }
             final float[] out = peaks;
@@ -828,19 +823,36 @@ public class TimelineView extends View {
     private void drag(float dx) {
         long d = Math.round(dx / pxPerMs());
         long start = baseStart, dur = baseDur, off = baseOff;
-        boolean hasSource = target instanceof Clip || target instanceof AudioClip;
+        // How much further the file goes on beyond each edge, and how fast it plays.
+        double pace = 1;
+        boolean backwards = false;
+        long roomBefore = Long.MAX_VALUE / 4, roomAfter = roomBefore;
+        boolean hasSource = target instanceof AudioClip || (target instanceof Clip && !isStill(target));
+        if (hasSource && edge != 0) {
+            if (target instanceof Clip) {
+                pace = ((Clip) target).speed > 0 ? ((Clip) target).speed : 1;
+                backwards = ((Clip) target).reversed;
+            }
+            long file = listener == null ? 0 : listener.probeNaturalMs(target);
+            long before = Math.round(baseOff / pace);
+            long after = file > 0 ? Math.max(0, Math.round((file - baseOff) / pace) - baseDur) : roomAfter;
+            roomBefore = backwards ? after : before;
+            roomAfter = backwards ? before : after;
+        }
         if (edge == 0) {
             start = snap(Math.max(0, baseStart + d));
         } else if (edge > 0) {
             dur = Math.max(300, snap(baseStart + Math.max(300, baseDur + d)) - baseStart);
+            dur = Math.min(dur, baseDur + roomAfter);
+            if (hasSource && backwards) off = Math.max(0, baseOff + Math.round((baseDur - dur) * pace));
         } else {
-            long lo = hasSource && !isStill(target) ? -baseOff : -baseStart;
+            long lo = hasSource ? -roomBefore : -baseStart;
             if (target instanceof Clip && !((Clip) target).pip && isStill(target)) lo = -600_000;
             long shift = Math.max(lo, Math.min(baseDur - 300, d));
             if (!(target instanceof Clip) || ((Clip) target).pip) shift = Math.max(shift, -baseStart);
             start = Math.max(0, baseStart + shift);
             dur = baseDur - shift;
-            off = Math.max(0, baseOff + (isStill(target) ? 0 : shift));
+            if (hasSource && !backwards) off = Math.max(0, baseOff + Math.round(shift * pace));
         }
         readout = edge == 0 ? String.format(Locale.US, "%d:%04.1f", start / 60000, start % 60000 / 1000f)
                 : String.format(Locale.US, "%.1fs", dur / 1000f);
@@ -848,9 +860,9 @@ public class TimelineView extends View {
         invalidate();
     }
 
-    /** Photos and scenes have no source position, so they can be stretched freely. */
+    /** Photos, scenes and frozen pictures have no source position, so they can be stretched freely. */
     private static boolean isStill(Object o) {
-        return o instanceof Clip && !"video".equals(((Clip) o).type);
+        return o instanceof Clip && (!"video".equals(((Clip) o).type) || ((Clip) o).freezeFrame);
     }
 
     /** Sticks to the start, the playhead, markers and the edges of other clips. */

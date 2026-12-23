@@ -54,6 +54,19 @@ public class Clip {
         return startMs + durationMs;
     }
 
+    /** How long the clip can be, from where it starts in the file to the file's end. */
+    public long longestMs(long fileMs) {
+        return Math.round((fileMs - srcStartMs) / (speed > 0 ? speed : 1.0));
+    }
+
+    /** Changes the speed and keeps showing the same part of the video. */
+    public void changeSpeed(double to) {
+        if ("video".equals(type) && !freezeFrame) {
+            durationMs = Math.max(300, Math.round(durationMs * (speed > 0 ? speed : 1.0) / to));
+        }
+        speed = to;
+    }
+
     /** Play the clip's source window backwards. */
     public boolean reversed = false;
     /** Hold the first frame for the whole clip (video only). */

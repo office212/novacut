@@ -83,14 +83,15 @@ function clipVolume(item, fallback) {
 function syncVideoAudio(p, timeMs) {
   if (!p || !p.clips) return;
   const active = new Set();
+  const { prev } = mainTrackAt(p, timeMs); // still moving under the clip that comes in, but no longer heard
   p.clips.forEach((c) => {
     if (c.type !== 'video' || c.freezeFrame || c.reversed) return; // drawn by seeking, without sound
-    if (timeMs < c.startMs || timeMs >= c.startMs + c.durationMs) return;
+    if (c !== prev && (timeMs < c.startMs || timeMs >= c.startMs + c.durationMs)) return;
     const entry = videoEntry(c);
     if (!videoReady(entry)) return;
     const vid = entry.el;
     active.add(vid);
-    const vol = state.trackMuted.video || state.trackMuted.audio ? 0 : clipVolume(c, 1);
+    const vol = c === prev || state.trackMuted.video || state.trackMuted.audio ? 0 : clipVolume(c, 1);
     ensureAudioCtx();
     const node = ensureVideoAudioNode(vid);
     if (node) {

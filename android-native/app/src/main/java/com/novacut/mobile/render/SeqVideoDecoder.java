@@ -33,11 +33,14 @@ public class SeqVideoDecoder {
     /** The newest picture we handed out, and when it starts. */
     private YuvFrame last;
     private long lastAtUs;
+    /** The first moment it is right for: before that, the picture before it was on the screen. */
+    private long lastFromUs;
     /** The decoder gave us everything up to the end of the file. */
     private boolean ended;
     /** A picture this much older than asked for is still the right one. */
     private static final long EARLY_US = 30000;
     private static final long STALL_NS = 2_000_000_000L;
+    private long durationMs;
     private boolean inEos;
     private boolean released;
     /** Decoder proved unusable: stop trying. */
@@ -93,6 +96,7 @@ public class SeqVideoDecoder {
             dec.start();
             info = new MediaCodec.BufferInfo();
             this.path = path;
+            durationMs = fmt.containsKey(MediaFormat.KEY_DURATION) ? fmt.getLong(MediaFormat.KEY_DURATION) / 1000 : 0;
             lastOutUs = -1;
             inEos = false;
             released = false;
@@ -103,6 +107,11 @@ public class SeqVideoDecoder {
             release();
             return false;
         }
+    }
+
+    /** How long the pictures of the file go on, or 0 when it doesn't say. */
+    public long getDurationMs() {
+        return durationMs;
     }
 
     public String getPath() {
@@ -139,14 +148,17 @@ public class SeqVideoDecoder {
      * Returns a Bitmap of the frame at targetMs, decoding forward
      * as needed. Seeks if the target is behind us. Returns null on
      * failure or timeout. Caller owns the returned Bitmap.
+     *
+     * @param reuse a bitmap that may be drawn over, or null
      */
-    public Bitmap getFrameAt(long targetMs) {
+    public Bitmap getFrameAt(long targetMs, Bitmap reuse) {
         if (released || broken || dec == null
                 || ext == null) {
             return null;
         }
         try {
-            return getFrameAtInner(targetMs);
+            YuvFrame frame = getFrameAtInner(targetMs);
+            return frame == null ? null : frame.toBitmap(reuse);
         } catch (Throwable t) {
             Log.w(TAG, "getFrameAt failed", t);
             broken = true;
@@ -154,15 +166,15 @@ public class SeqVideoDecoder {
         }
     }
 
-    private Bitmap getFrameAtInner(long targetMs) {
+    private YuvFrame getFrameAtInner(long targetMs) {
         long targetUs = targetMs * 1000;
         // The picture on screen lasts until the next one. Decoding another one for every call ran
         // ahead of videos with fewer frames than asked for, until it had to jump back.
-        if (last != null && lastAtUs >= targetUs - EARLY_US && lastAtUs <= targetUs + 100000) {
-            return last.toBitmap();
+        if (last != null && lastAtUs >= targetUs - EARLY_US && lastFromUs <= targetUs) {
+            return last;
         }
         // Jumped backwards (or far forward): seek.
-        if (targetUs < lastOutUs - 100000
+        if (targetUs < lastOutUs + EARLY_US
                 || targetUs > lastOutUs + 5000000) {
             seekTo(targetMs);
             if (broken) return null;
@@ -190,6 +202,7 @@ public class SeqVideoDecoder {
             giveUp = System.nanoTime() + STALL_NS;
             boolean eos = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
             YuvFrame frame = null;
+            long beforeUs = lastOutUs;
             try {
                 if (info.size > 0) lastOutUs = info.presentationTimeUs;
                 if (info.size > 0 && lastOutUs >= targetUs - EARLY_US) {
@@ -203,7 +216,8 @@ public class SeqVideoDecoder {
             if (frame != null) {
                 last = frame;
                 lastAtUs = lastOutUs;
-                return frame.toBitmap();
+                lastFromUs = beforeUs < 0 ? targetUs : beforeUs + EARLY_US + 1;
+                return frame;
             }
             if (eos) {
                 ended = true;
@@ -214,8 +228,8 @@ public class SeqVideoDecoder {
     }
 
     /** Past the last picture of the file: it stays on screen. */
-    private Bitmap finalPicture(long targetUs) {
-        return last != null && targetUs - lastAtUs < 300000 ? last.toBitmap() : null;
+    private YuvFrame finalPicture(long targetUs) {
+        return last != null && targetUs - lastAtUs < 300000 ? last : null;
     }
 
     public void release() {

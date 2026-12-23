@@ -19,6 +19,7 @@ import android.media.ExifInterface;
 import android.media.MediaMetadataRetriever;
 import android.os.Build;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 
 import com.novacut.mobile.models.Clip;
@@ -26,8 +27,10 @@ import com.novacut.mobile.models.Project;
 import com.novacut.mobile.models.ShapeLayer;
 import com.novacut.mobile.models.TextLayer;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,28 +48,52 @@ public class TimelineRenderer {
 
     private static final String TAG = "NovaCutRenderer";
 
-    private final Map<String, Bitmap> bitmapCache = new HashMap<>();
-    private final Map<String, Bitmap> chromaCache = new HashMap<>();
+    /** Photos, least recently used first. */
+    private final LinkedHashMap<String, Bitmap> images = new LinkedHashMap<>(16, 0.75f, true);
+    private final Object imageLoading = new Object();
     private final Map<String, VideoState> videoStates = new HashMap<>();
-    private final List<String> cacheOrder = new ArrayList<>();
     private static final int MAX_CACHED_BITMAPS = 8;
 
+    /** The open video of one clip, and the pictures around the playhead. */
     private static class VideoState {
+        /** Held while decoding, so the lock on the state itself is only ever held for a moment. */
+        final Object decoding = new Object();
         MediaMetadataRetriever mmr;
-        long srcDurationMs;
-        final LinkedHashMap<Long, Bitmap> buckets = new LinkedHashMap<>();
+        SeqVideoDecoder seqDec;
+        volatile long srcDurationMs;
+        volatile long usedAt = SystemClock.uptimeMillis();
+        long clipEndMs;
+
+        final Map<Long, Bitmap> buckets = new HashMap<>();
+        /** Pictures no longer needed, to be drawn over; the oldest are certainly off the screen. */
+        final ArrayDeque<Bitmap> spare = new ArrayDeque<>();
+        String src;
         boolean chromaApplied = false;
         Bitmap lastGood;
-        final Object mmrLock = new Object();
-        SeqVideoDecoder seqDec;
     }
 
-    private static final long PREVIEW_BUCKET_MS = 100;
-    private static final long EXPORT_BUCKET_MS = 33;
-    private long videoBucketMs = PREVIEW_BUCKET_MS;
+    private static final int SPARE = 3;
+    /** Videos kept open. Phones have few video decoders, and every open one keeps pictures in memory. */
+    private static final int MAX_OPEN_VIDEOS = 4;
+    private static final int MAX_STILLS = 12;
+    private static final int BACKWARDS_BATCH = 10;
+    private static final int PREVIEW_SIZE = 1280;
+    private static final int EXPORT_SIZE = 1920;
     private boolean isExport;
-    private static final int MAX_BUCKETS_PER_CLIP = 6;
-    private static final int BACKWARDS_BATCH = 8;
+
+    /** The last picture of videos that were closed, shown until they are open again. */
+    private final LinkedHashMap<String, Bitmap> stills = new LinkedHashMap<>();
+
+    /** Time between two pictures that are kept, in the time of the file. */
+    private long stepMs(Clip c) {
+        if (isExport) return c.reversed ? 33 : 1;
+        return c.reversed ? 66 : 33;
+    }
+
+    private int picturesKept(Clip c) {
+        if (c.reversed) return isExport ? BACKWARDS_BATCH + 1 : BACKWARDS_BATCH * 2;
+        return isExport ? 2 : 12;
+    }
 
     private boolean bypassColorGrading = false;
 
@@ -80,7 +107,6 @@ public class TimelineRenderer {
 
     public void setExportMode(boolean export) {
         isExport = export;
-        videoBucketMs = export ? EXPORT_BUCKET_MS : PREVIEW_BUCKET_MS;
     }
 
     private final Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -120,6 +146,62 @@ public class TimelineRenderer {
         } catch (Exception e) {
             Log.w(TAG, "drawFrame failed at " + timeMs, e);
         }
+        if (isExport) closeVideosBefore(timeMs);
+    }
+
+    /** A clip that is seen at some moment, and the time inside it. */
+    public static final class Shot {
+        final Clip clip;
+        final long localMs;
+
+        Shot(Clip clip, long localMs) {
+            this.clip = clip;
+            this.localMs = localMs;
+        }
+    }
+
+    /** Adds the clips to {@code out} whose pictures drawFrame() needs at a moment. */
+    public void addShots(Project p, long timeMs, List<Shot> out) {
+        Clip active = findActiveClip(p, timeMs);
+        if (active != null) {
+            out.add(new Shot(active, timeMs - active.startMs));
+            Clip prev = clipBeforeTransition(p, active, timeMs);
+            if (prev != null) out.add(new Shot(prev, timeMs - prev.startMs));
+        }
+        for (Clip c : p.clips) {
+            if (c != null && c != active && isOverlay(c) && timeMs >= c.startMs && timeMs < c.endMs()) {
+                out.add(new Shot(c, timeMs - c.startMs));
+            }
+        }
+    }
+
+    /**
+     * Gets a picture ready. On the UI thread drawing never waits for a file: it shows what is there,
+     * so call this from another thread before.
+     */
+    public void prepare(Shot shot, int W, int H) {
+        if ("video".equals(shot.clip.type)) videoFrameBitmap(shot.clip, shot.localMs);
+        else if ("image".equals(shot.clip.type)) imageFrameBitmap(shot.clip, W, H);
+    }
+
+    /** Whether something drawn since the last call was not ready, and a similar picture was shown. */
+    public boolean wasIncomplete() {
+        boolean was = incomplete;
+        incomplete = false;
+        return was;
+    }
+
+    private boolean incomplete;
+
+    private static boolean isOverlay(Clip c) {
+        return c.pip || (c.splitMode != null && !"none".equals(c.splitMode));
+    }
+
+    /** The clip that is still seen while the transition into {@code active} runs, or null. */
+    private Clip clipBeforeTransition(Project p, Clip active, long timeMs) {
+        String tr = active.transitionIn;
+        boolean running = tr != null && !"none".equals(tr) && timeMs - active.startMs < active.transitionMs;
+        return running ? findPrevClip(p, active) : null;
     }
 
     private void drawClipWithTransition(Canvas canvas, Project p, Clip active,
@@ -127,17 +209,16 @@ public class TimelineRenderer {
         long localMs = timeMs - active.startMs;
         String tr = active.transitionIn;
         long trMs = active.transitionMs;
-        Clip prev = ("none".equals(tr) || tr == null || trMs <= 0 || localMs >= trMs)
-                ? null : findPrevClip(p, active);
+        Clip prev = clipBeforeTransition(p, active, timeMs);
         if (prev == null) {
             drawClip(canvas, active, timeMs, W, H);
             return;
         }
         float k = Math.min(1f, Math.max(0f, localMs / (float) trMs));
-        long prevLocal = prev.durationMs - (trMs - localMs);
         applyCombinedColorFilter(prev);
         try {
-            drawClipInternal(canvas, prev, prev.startMs + Math.max(0, prevLocal), W, H);
+            // It just goes on past its end, so its movement doesn't stop or jump when the transition starts.
+            drawClipInternal(canvas, prev, timeMs, W, H);
         } finally {
             clearPaint();
         }
@@ -452,17 +533,38 @@ public class TimelineRenderer {
     }
 
     private Bitmap imageFrameBitmap(Clip c, int W, int H) {
-        Bitmap base = getCachedBitmap(c.src, W, H);
-        if (base == null || base.isRecycled()) return null;
-        if (!c.chromaKey) return base;
-        String key = c.src + "|chroma";
-        Bitmap keyed = chromaCache.get(key);
-        if (keyed == null || keyed.isRecycled()) {
-            keyed = applyChromaKey(base);
-            if (keyed != null) chromaCache.put(key, keyed);
-            else return base;
+        if (c.src == null || c.src.isEmpty()) return null;
+        String key = c.chromaKey ? c.src + "|chroma" : c.src;
+        synchronized (images) {
+            Bitmap ready = images.get(key);
+            if (ready != null && !ready.isRecycled()) return ready;
         }
-        return keyed;
+        // Reading a photo takes long enough to be seen as a hiccup.
+        if (isUiThread()) {
+            incomplete = true;
+            return null;
+        }
+        synchronized (imageLoading) {
+            synchronized (images) {
+                Bitmap ready = images.get(key);
+                if (ready != null && !ready.isRecycled()) return ready;
+            }
+            Bitmap bmp = decodeBitmap(c.src, W, H);
+            if (bmp != null && c.chromaKey) {
+                Bitmap keyed = applyChromaKey(bmp);
+                if (keyed != null) bmp = keyed;
+            }
+            if (bmp == null) return null;
+            synchronized (images) {
+                Iterator<Bitmap> oldest = images.values().iterator();
+                while (images.size() >= MAX_CACHED_BITMAPS) {
+                    oldest.next();
+                    oldest.remove();
+                }
+                images.put(key, bmp);
+            }
+            return bmp;
+        }
     }
 
     private Bitmap applyChromaKey(Bitmap src) {
@@ -470,6 +572,7 @@ public class TimelineRenderer {
         int h = src.getHeight();
         if (w <= 0 || h <= 0) return null;
         Bitmap out = src.copy(Bitmap.Config.ARGB_8888, true);
+        out.setHasAlpha(true);
         int n = w * h;
         int[] px = new int[n];
         out.getPixels(px, 0, w, 0, 0, w, h);
@@ -487,7 +590,7 @@ public class TimelineRenderer {
     }
 
     private void drawVideoClip(Canvas canvas, Clip c, long localMs, int W, int H) {
-        Bitmap bmp = videoFrameBitmap(c, localMs, W, H);
+        Bitmap bmp = videoFrameBitmap(c, localMs);
         if (bmp == null || bmp.isRecycled()) {
             canvas.drawColor(Color.parseColor("#111111"));
             return;
@@ -495,86 +598,102 @@ public class TimelineRenderer {
         drawBitmapFit(canvas, bmp, c, W, H);
     }
 
-    private Bitmap videoFrameBitmap(Clip c, long localMs, int W, int H) {
+    /** The place in the file that a clip shows at a moment, also past its end while a transition runs. */
+    static long mediaTime(Clip c, long localMs, long srcDurationMs) {
+        if (c.freezeFrame) return Math.max(0, c.srcStartMs);
+        double speed = c.speed > 0 ? c.speed : 1.0;
+        long inside = Math.max(0, Math.min(localMs, c.durationMs));
+        long past = Math.max(0, localMs - c.durationMs);
+        // The very end of the file would wrap around to its first picture.
+        long last = srcDurationMs > 0 ? srcDurationMs - 1 : Long.MAX_VALUE;
+        if (c.reversed) {
+            long at = Math.min(last, c.srcStartMs + (long) ((c.durationMs - inside) * speed));
+            return Math.max(0, at - (long) (past * speed));
+        }
+        if (past == 0) {
+            long at = Math.max(0, c.srcStartMs + (long) (inside * speed));
+            return srcDurationMs > 0 ? at % srcDurationMs : at;
+        }
+        long end = mediaTime(c, c.durationMs - 1, srcDurationMs);
+        return Math.min(last, end + (long) ((past + 1) * speed));
+    }
+
+    private Bitmap videoFrameBitmap(Clip c, long localMs) {
         VideoState vs = getVideoState(c);
-        if (vs == null) return null;
+        if (vs == null) {
+            incomplete = true;
+            return still(c);
+        }
+        vs.usedAt = SystemClock.uptimeMillis();
 
         synchronized (vs) {
-            if (vs.chromaApplied != c.chromaKey) {
-                for (Bitmap b : vs.buckets.values()) {
-                    recycleQuietly(b);
-                }
+            if (vs.chromaApplied != c.chromaKey || !c.src.equals(vs.src)) {
                 vs.buckets.clear();
                 vs.chromaApplied = c.chromaKey;
+                vs.src = c.src;
             }
-        }
-        double speed = c.speed > 0 ? c.speed : 1.0;
-        long mediaMs;
-        if (c.freezeFrame) {
-            mediaMs = c.srcStartMs;
-        } else if (c.reversed) {
-            mediaMs = c.srcStartMs + (long) ((c.durationMs - localMs) * speed);
-            // The very end of the file would wrap around to its first picture.
-            if (vs.srcDurationMs > 0) mediaMs = Math.min(mediaMs, vs.srcDurationMs - 1);
-        } else {
-            mediaMs = c.srcStartMs + (long) (localMs * speed);
-        }
-        if (mediaMs < 0) mediaMs = 0;
-        if (vs.srcDurationMs > 0) {
-            mediaMs = mediaMs % vs.srcDurationMs;
-        }
-        long bucket = (mediaMs / videoBucketMs) * videoBucketMs;
-
-        synchronized (vs) {
-            Bitmap bmp = vs.buckets.get(bucket);
-            if (bmp != null && !bmp.isRecycled()) {
-                return bmp;
-            }
+            Bitmap ready = vs.buckets.get(bucketAt(vs, c, localMs));
+            if (ready != null) return ready;
             if (isUiThread()) {
-                bmp = nearestBucketFrame(vs, bucket);
-                if (bmp == null || bmp.isRecycled()) {
-                    bmp = vs.lastGood;
+                incomplete = true;
+                Bitmap near = nearestBucketFrame(vs, bucketAt(vs, c, localMs));
+                if (near == null) near = vs.lastGood;
+                return near != null ? near : still(c);
+            }
+        }
+        synchronized (vs.decoding) {
+            SeqVideoDecoder dec = decoderOf(vs, c); // also finds out how long the file is
+            long bucket = bucketAt(vs, c, localMs);
+            synchronized (vs) {
+                Bitmap ready = vs.buckets.get(bucket);
+                if (ready != null) return ready;
+            }
+            if (c.reversed && dec != null) grabBackwards(vs, c, dec, bucket);
+            Bitmap fresh = dec == null ? null : dec.getFrameAt(bucket, spare(vs));
+            if (fresh == null) fresh = grabFrameAt(vs, c.src, bucket);
+            if (fresh == null) {
+                synchronized (vs) {
+                    return vs.lastGood;
                 }
-                return (bmp == null || bmp.isRecycled()) ? null : bmp;
             }
+            return keep(vs, c, bucket, fresh);
         }
-        Bitmap fresh = null;
-        if (!c.reversed && !c.freezeFrame) {
-            fresh = seqGrab(vs, c, mediaMs);
-        } else if (c.reversed && isExport) {
-            fresh = grabBackwards(vs, c, bucket);
+    }
+
+    private long bucketAt(VideoState vs, Clip c, long localMs) {
+        long step = stepMs(c);
+        return mediaTime(c, localMs, vs.srcDurationMs) / step * step;
+    }
+
+    private Bitmap still(Clip c) {
+        synchronized (videoStates) {
+            return stills.get(c.id);
         }
-        if (fresh == null) {
-            synchronized (vs.mmrLock) {
-                fresh = grabFrameAt(vs.mmr, bucket);
-            }
+    }
+
+    private static Bitmap spare(VideoState vs) {
+        synchronized (vs) {
+            return vs.spare.size() > SPARE ? vs.spare.poll() : null;
+        }
+    }
+
+    /** Stores a picture and lets go of the ones furthest away from it. */
+    private Bitmap keep(VideoState vs, Clip c, long bucket, Bitmap fresh) {
+        if (c.chromaKey) {
+            Bitmap keyed = applyChromaKey(fresh);
+            if (keyed != null) fresh = keyed;
         }
         synchronized (vs) {
-            Bitmap bmp = vs.buckets.get(bucket);
-            if (bmp != null && !bmp.isRecycled()) {
-                if (fresh != null) recycleQuietly(fresh);
-                return bmp;
-            }
-            if (fresh == null) {
-                bmp = vs.lastGood;
-                return (bmp == null || bmp.isRecycled()) ? null : bmp;
-            }
-            fresh = scaleDownIfNeeded(fresh, 1920);
-            if (c.chromaKey) {
-                Bitmap keyed = applyChromaKey(fresh);
-                if (keyed != null) {
-                    if (keyed != fresh) recycleQuietly(fresh);
-                    fresh = keyed;
-                }
-            }
-            while (vs.buckets.size() >= (c.reversed ? BACKWARDS_BATCH : MAX_BUCKETS_PER_CLIP)) {
-                Long oldest = vs.buckets.keySet().iterator().next();
-                vs.buckets.remove(oldest);
+            while (vs.buckets.size() >= picturesKept(c)) {
+                long far = bucket;
+                for (long at : vs.buckets.keySet()) if (Math.abs(at - bucket) >= Math.abs(far - bucket)) far = at;
+                Bitmap gone = vs.buckets.remove(far);
+                if (gone != null && gone != vs.lastGood && gone.isMutable()) vs.spare.add(gone);
             }
             vs.buckets.put(bucket, fresh);
             vs.lastGood = fresh;
-            return fresh;
         }
+        return fresh;
     }
 
     private void drawPipOverlays(Canvas canvas, Project p, long timeMs, int W, int H) {
@@ -607,7 +726,7 @@ public class TimelineRenderer {
         String type = c.type != null ? c.type : "image";
         Bitmap bmp = null;
         if ("video".equals(type)) {
-            bmp = videoFrameBitmap(c, localMs, W, H);
+            bmp = videoFrameBitmap(c, localMs);
         } else if ("image".equals(type)) {
             bmp = imageFrameBitmap(c, W, H);
         }
@@ -655,7 +774,7 @@ public class TimelineRenderer {
         String type = c.type != null ? c.type : "image";
         Bitmap bmp = null;
         if ("video".equals(type)) {
-            bmp = videoFrameBitmap(c, localMs, W, H);
+            bmp = videoFrameBitmap(c, localMs);
         } else if ("image".equals(type)) {
             bmp = imageFrameBitmap(c, W, H);
         }
@@ -711,21 +830,12 @@ public class TimelineRenderer {
         if (c == null || c.src == null || c.src.isEmpty()) return null;
         synchronized (videoStates) {
             VideoState vs = videoStates.get(c.id);
-            if (vs != null) return vs;
-            MediaMetadataRetriever mmr = new MediaMetadataRetriever();
-            try {
-                mmr.setDataSource(c.src);
-            } catch (Exception e) {
-                try { mmr.release(); } catch (Exception ignored) {}
-                return null;
+            if (vs == null) {
+                if (isUiThread()) return null;
+                vs = new VideoState();
+                videoStates.put(c.id, vs);
             }
-            vs = new VideoState();
-            vs.mmr = mmr;
-            try {
-                String d = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
-                if (d != null) vs.srcDurationMs = Long.parseLong(d);
-            } catch (Exception ignored) {}
-            videoStates.put(c.id, vs);
+            vs.clipEndMs = c.endMs();
             return vs;
         }
     }
@@ -739,7 +849,6 @@ public class TimelineRenderer {
         long bestDist = Long.MAX_VALUE;
         for (Map.Entry<Long, Bitmap> e : vs.buckets.entrySet()) {
             Bitmap b = e.getValue();
-            if (b == null || b.isRecycled()) continue;
             long d = Math.abs(e.getKey() - bucket);
             if (d < bestDist) {
                 bestDist = d;
@@ -749,78 +858,50 @@ public class TimelineRenderer {
         return best;
     }
 
-    public void warmVideoFrame(Clip c, long localMs) {
-        videoFrameBitmap(c, localMs, 0, 0);
-    }
-
-    private Bitmap seqGrab(VideoState vs, Clip c, long mediaMs) {
-        SeqVideoDecoder dec;
-        synchronized (vs) {
-            dec = vs.seqDec;
-            if (dec != null && !c.src.equals(dec.getPath())) {
-                dec.release();
-                dec = null;
-                vs.seqDec = null;
-            }
-            if (dec == null) {
-                dec = new SeqVideoDecoder();
-                dec.setMaxSize(isExport ? 1920 : 960);
-                if (!dec.open(c.src)) {
-                    dec.release();
-                    dec = null;
-                } else {
-                    vs.seqDec = dec;
-                }
-            }
-        }
-        if (dec == null) return null;
-        Bitmap bmp = dec.getFrameAt(mediaMs);
-        if (bmp == null && dec.isBroken()) {
-            synchronized (vs) {
-                if (vs.seqDec == dec) vs.seqDec = null;
-            }
-            dec.release();
-        }
-        return bmp;
+    /** The clip's decoder, opened if needed, or null when this phone can't decode it this way. */
+    private SeqVideoDecoder decoderOf(VideoState vs, Clip c) {
+        if (vs.seqDec != null && !vs.seqDec.isBroken() && c.src.equals(vs.seqDec.getPath())) return vs.seqDec;
+        if (vs.seqDec != null) vs.seqDec.release();
+        vs.seqDec = null;
+        SeqVideoDecoder dec = new SeqVideoDecoder();
+        dec.setMaxSize(isExport ? EXPORT_SIZE : PREVIEW_SIZE);
+        if (!dec.open(c.src)) return null;
+        if (dec.getDurationMs() > 0) vs.srcDurationMs = dec.getDurationMs();
+        return vs.seqDec = dec;
     }
 
     /**
      * Frames of a reversed clip. Videos only decode forwards, so going back one frame means decoding
      * from the previous key frame every time; this takes the frames before the wanted one in the same go.
      */
-    private Bitmap grabBackwards(VideoState vs, Clip c, long bucket) {
-        long first = Math.max(0, bucket - (BACKWARDS_BATCH - 1) * videoBucketMs);
-        synchronized (vs) {
-            vs.buckets.clear();
+    private void grabBackwards(VideoState vs, Clip c, SeqVideoDecoder dec, long bucket) {
+        long step = stepMs(c);
+        for (long at = Math.max(0, bucket - (BACKWARDS_BATCH - 1) * step); at < bucket; at += step) {
+            Bitmap b = dec.getFrameAt(at, spare(vs));
+            if (b == null) return;
+            keep(vs, c, at, b);
         }
-        for (long at = first; at < bucket; at += videoBucketMs) {
-            Bitmap b = seqGrab(vs, c, at);
-            if (b == null) break;
-            b = scaleDownIfNeeded(b, 1920);
-            if (c.chromaKey) {
-                Bitmap keyed = applyChromaKey(b);
-                if (keyed != null && keyed != b) {
-                    recycleQuietly(b);
-                    b = keyed;
-                }
-            }
-            synchronized (vs) {
-                vs.buckets.put(at, b);
-            }
-        }
-        return seqGrab(vs, c, bucket);
     }
 
-    private Bitmap grabFrameAt(MediaMetadataRetriever mmr, long timeMs) {
+    /** Slower, but copes with files that the decoder refuses. */
+    private Bitmap grabFrameAt(VideoState vs, String src, long timeMs) {
         try {
+            if (vs.mmr == null) {
+                MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+                mmr.setDataSource(src);
+                vs.mmr = mmr;
+                String d = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                if (d != null && vs.srcDurationMs <= 0) vs.srcDurationMs = Long.parseLong(d);
+            }
             if (Build.VERSION.SDK_INT >= 27) {
-                int maxDim = isExport ? 1920 : 960;
-                return mmr.getScaledFrameAtTime(
+                int maxDim = isExport ? EXPORT_SIZE : PREVIEW_SIZE;
+                return vs.mmr.getScaledFrameAtTime(
                         timeMs * 1000,
                         MediaMetadataRetriever.OPTION_CLOSEST,
                         maxDim, maxDim);
             }
-            return mmr.getFrameAtTime(timeMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST);
+            Bitmap full = vs.mmr.getFrameAtTime(timeMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST);
+            return full == null ? null : scaleDownIfNeeded(full, EXPORT_SIZE);
         } catch (Exception e) {
             return null;
         }
@@ -1107,28 +1188,6 @@ public class TimelineRenderer {
         textPaint.setAlpha(255);
     }
 
-    private Bitmap getCachedBitmap(String src, int targetW, int targetH) {
-        if (src == null || src.isEmpty()) return null;
-        Bitmap bmp = bitmapCache.get(src);
-        if (bmp != null && !bmp.isRecycled()) return bmp;
-
-        bmp = decodeBitmap(src, targetW, targetH);
-        if (bmp != null) {
-            evictIfNeeded();
-            bitmapCache.put(src, bmp);
-            cacheOrder.add(src);
-        }
-        return bmp;
-    }
-
-    private void evictIfNeeded() {
-        while (cacheOrder.size() >= MAX_CACHED_BITMAPS) {
-            String oldest = cacheOrder.remove(0);
-            Bitmap b = bitmapCache.remove(oldest);
-            recycleQuietly(b);
-        }
-    }
-
     private Bitmap decodeBitmap(String src, int targetW, int targetH) {
         try {
             BitmapFactory.Options bounds = new BitmapFactory.Options();
@@ -1158,32 +1217,71 @@ public class TimelineRenderer {
     }
 
     public void clearCache() {
-        for (Bitmap b : bitmapCache.values()) recycleQuietly(b);
-        bitmapCache.clear();
-        for (Bitmap b : chromaCache.values()) recycleQuietly(b);
-        chromaCache.clear();
+        synchronized (images) {
+            images.clear();
+        }
+        List<VideoState> open;
         synchronized (videoStates) {
-            for (VideoState vs : videoStates.values()) {
-                if (vs == null) continue;
-                synchronized (vs) {
-                    for (Bitmap b : vs.buckets.values()) recycleQuietly(b);
-                    vs.buckets.clear();
-                }
-                vs.lastGood = null;
-                synchronized (vs) {
-                    if (vs.seqDec != null) {
-                        vs.seqDec.release();
-                        vs.seqDec = null;
+            open = new ArrayList<>(videoStates.values());
+            videoStates.clear();
+            stills.clear();
+        }
+        for (VideoState vs : open) close(vs);
+    }
+
+    /** Closes the videos used longest ago when too many are open. Not for the UI thread. */
+    public void closeIdleVideos() {
+        List<VideoState> close = new ArrayList<>();
+        synchronized (videoStates) {
+            long now = SystemClock.uptimeMillis();
+            while (videoStates.size() > MAX_OPEN_VIDEOS) {
+                String oldest = null;
+                long at = now - 1000;
+                for (Map.Entry<String, VideoState> e : videoStates.entrySet()) {
+                    if (e.getValue().usedAt < at) {
+                        at = e.getValue().usedAt;
+                        oldest = e.getKey();
                     }
                 }
-                if (vs.mmr != null) {
-                    try { vs.mmr.release(); } catch (Exception ignored) {}
-                    vs.mmr = null;
+                if (oldest == null) break;
+                VideoState vs = videoStates.remove(oldest);
+                if (vs.lastGood != null) stills.put(oldest, vs.lastGood);
+                if (stills.size() > MAX_STILLS) stills.remove(stills.keySet().iterator().next());
+                close.add(vs);
+            }
+        }
+        for (VideoState vs : close) close(vs);
+    }
+
+    /** An export never goes back, so a clip that is over (and its transition with it) isn't needed again. */
+    private void closeVideosBefore(long timeMs) {
+        List<VideoState> over = new ArrayList<>();
+        synchronized (videoStates) {
+            for (Iterator<VideoState> all = videoStates.values().iterator(); all.hasNext(); ) {
+                VideoState vs = all.next();
+                if (vs.clipEndMs + 3000 < timeMs) {
+                    over.add(vs);
+                    all.remove();
                 }
             }
-            videoStates.clear();
         }
-        cacheOrder.clear();
+        for (VideoState vs : over) close(vs);
+    }
+
+    private static void close(VideoState vs) {
+        synchronized (vs.decoding) {
+            if (vs.seqDec != null) vs.seqDec.release();
+            vs.seqDec = null;
+            if (vs.mmr != null) {
+                try { vs.mmr.release(); } catch (Exception ignored) {}
+            }
+            vs.mmr = null;
+            // The pictures may still be on the screen: the garbage collector takes them when they aren't.
+            synchronized (vs) {
+                vs.buckets.clear();
+                vs.spare.clear();
+            }
+        }
     }
 
     private int parseColorSafe(String hex, int fallback) {

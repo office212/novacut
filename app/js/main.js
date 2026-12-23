@@ -292,6 +292,12 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  new ResizeObserver(() => {
+    measurePreview();
+    if (state.view === 'editor' && !state.playing) renderPreviewFrame();
+  }).observe(prevCanvas.parentElement);
+  window.addEventListener('storage', (e) => { if (e.key === 'novacut_projects_v96' && e.newValue) adoptProjects(e.newValue); });
+
   function tick(now) {
     if (state.view === 'editor' && state.playing) {
       const p = activeProject();
@@ -299,6 +305,7 @@ window.addEventListener('DOMContentLoaded', () => {
       state.lastFrameTs = now;
       const dur = videoDurationMs(p);
       state.timeMs += dt;
+      tunePreview(dt);
       triggerPlaybackAudioTick(p, state.timeMs);
       if (state.timeMs >= dur) {
         stopActiveAudioSources();

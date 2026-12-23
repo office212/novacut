@@ -20,6 +20,9 @@ import com.novacut.mobile.models.ShapeLayer;
 import com.novacut.mobile.models.TextLayer;
 import com.novacut.mobile.render.TimelineRenderer;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Studio Live Preview Monitor (v96 Ultra).
  * Upgraded with:
@@ -39,8 +42,8 @@ public class PreviewView extends View
     private boolean playing = false;
     private boolean loopPlayback = false;
     private long timeMs = 0;
-    private long playStartMs = 0;
-    private long playStartUptime = 0;
+    private volatile long playStartMs = 0;
+    private volatile long playStartUptime = 0;
 
     private String selectedTextId;
     private String selectedShapeId;
@@ -52,8 +55,15 @@ public class PreviewView extends View
 
     private PreviewAudio previewAudio;
     private boolean audioDirty = true;
-    private android.os.HandlerThread decodeThread;
-    private android.os.Handler decodeHandler;
+    /** Decodes the pictures around the playhead, and those of the clip that comes next. */
+    private Worker nowWorker, nextWorker;
+    private long preparedAt, tickedAt;
+    private int retries;
+    /** Pictures decoded ahead of the playhead, and how far apart. */
+    private static final int AHEAD = 5;
+    private static final long STEP_MS = 33;
+    /** A clip is opened this long before it starts: opening a video takes a moment. */
+    private static final long NEXT_CLIP_MS = 1500;
 
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -79,7 +89,15 @@ public class PreviewView extends View
         @Override
         public void run() {
             if (!playing) return;
-            prefetchVideo();
+            long now = SystemClock.uptimeMillis();
+            if (now - tickedAt < 10) { // fast screens: more often than this can't be seen
+                postOnAnimation(this);
+                return;
+            }
+            tickedAt = now;
+            if (audioDirty) ensureAudio();
+            followSound();
+            if (now - preparedAt >= STEP_MS - 5) prefetchVideo();
             invalidate();
             long dur = project != null ? project.videoDurationMs() : 0;
             if (dur > 0 && getTimeMs() >= dur) {
@@ -87,10 +105,8 @@ public class PreviewView extends View
                     timeMs = 0;
                     playStartMs = 0;
                     playStartUptime = SystemClock.uptimeMillis();
-                    if (previewAudio != null && previewAudio.isReady()) {
-                        previewAudio.play(0);
-                    }
-                    postDelayed(this, 33);
+                    if (previewAudio != null) previewAudio.play(PreviewView.this::clockMs);
+                    postOnAnimation(this);
                     return;
                 }
                 pause();
@@ -99,9 +115,25 @@ public class PreviewView extends View
                 if (onEnded != null) onEnded.run();
                 return;
             }
-            postDelayed(this, 33);
+            postOnAnimation(this);
+        }
+
+        /**
+         * Sound reaches the ear later than it is played, with wireless headphones a lot later.
+         * Moves the picture gently until it shows what is heard.
+         */
+        private void followSound() {
+            long heard = previewAudio == null ? -1 : previewAudio.heardMs();
+            if (heard < 0) return;
+            long off = heard - clockMs();
+            if (Math.abs(off) > 5 && Math.abs(off) < 2000) playStartMs += Math.max(-8, Math.min(8, off / 4));
         }
     };
+
+    /** Where the playhead is, for the sound's own thread. */
+    private long clockMs() {
+        return playStartMs + (SystemClock.uptimeMillis() - playStartUptime);
+    }
 
     public PreviewView(Context context) {
         super(context);
@@ -224,6 +256,7 @@ public class PreviewView extends View
             project = p;
             lastAudioSignature = audioSignature(p);
             markAudioDirty();
+            ensureAudio();
             prefetchVideo();
             invalidate();
             return;
@@ -234,8 +267,9 @@ public class PreviewView extends View
         if (!sig.equals(lastAudioSignature)) {
             lastAudioSignature = sig;
             markAudioDirty();
-            if (playing) ensureAudio();
+            ensureAudio();
         }
+        retries = 0;
     }
 
     private String lastAudioSignature = "";
@@ -281,7 +315,7 @@ public class PreviewView extends View
         prefetchVideo();
     }
 
-    /** The mix changed; re-render on the next play. */
+    /** The sound changed. It is heard right away while playing, or else on the next play. */
     public void markAudioDirty() {
         audioDirty = true;
     }
@@ -289,19 +323,14 @@ public class PreviewView extends View
     private void ensureAudio() {
         if (project == null) return;
         if (previewAudio == null) {
-            previewAudio = new PreviewAudio(getContext());
+            previewAudio = new PreviewAudio();
+            audioDirty = true;
         }
-        if (audioDirty && !previewAudio.isPreparing()) {
-            audioDirty = false;
-            previewAudio.prepare(project, () -> {
-                post(() -> {
-                    if (playing && previewAudio != null
-                            && previewAudio.isReady()) {
-                        previewAudio.play(getTimeMs());
-                    }
-                });
-            });
-        }
+        if (!audioDirty) return;
+        audioDirty = false;
+        previewAudio.setProject(project);
+        if (!playing) previewAudio.prepare(timeMs);
+        else if (!previewAudio.isPlaying()) previewAudio.play(this::clockMs);
     }
 
     public void setRenderer(TimelineRenderer r) {
@@ -316,11 +345,10 @@ public class PreviewView extends View
         if (timeMs >= dur) timeMs = 0;
         playStartMs = timeMs;
         playStartUptime = SystemClock.uptimeMillis();
-        playing = true;
         ensureAudio();
-        if (previewAudio != null && previewAudio.isReady()) {
-            previewAudio.play(timeMs);
-        }
+        playing = true;
+        if (previewAudio != null) previewAudio.play(this::clockMs);
+        tickedAt = 0;
         removeCallbacks(ticker);
         post(ticker);
         invalidate();
@@ -344,6 +372,7 @@ public class PreviewView extends View
         pause();
         long dur = project != null ? project.videoDurationMs() : 0;
         timeMs = Math.max(0, Math.min(dur, ms));
+        retries = 0;
         prefetchVideo();
         invalidate();
     }
@@ -363,63 +392,80 @@ public class PreviewView extends View
 
     private void prefetchVideo() {
         if (renderer == null || project == null) return;
-        Clip active;
-        try {
-            active = renderer.findActiveClip(project, getTimeMs());
-        } catch (Exception e) {
-            return;
+        preparedAt = SystemClock.uptimeMillis();
+        long t = shownMs();
+        List<TimelineRenderer.Shot> now = new ArrayList<>(), next = new ArrayList<>();
+        renderer.addShots(project, t, now);
+        if (playing) {
+            for (int i = 1; i <= AHEAD; i++) renderer.addShots(project, t + i * STEP_MS, now);
+            long start = Long.MAX_VALUE;
+            for (Clip c : project.clips) if (c != null && c.startMs > t) start = Math.min(start, c.startMs);
+            if (start < t + NEXT_CLIP_MS) {
+                for (int i = 0; i < 3; i++) renderer.addShots(project, start + i * STEP_MS, next);
+            }
         }
-        if (active == null || !"video".equals(active.type)) {
-            return;
+        if (nowWorker == null) {
+            nowWorker = new Worker("video-now");
+            nextWorker = new Worker("video-next");
         }
-        if (decodeThread == null) {
-            decodeThread = new android.os.HandlerThread("video-prefetch");
-            decodeThread.start();
-            decodeHandler = new android.os.Handler(decodeThread.getLooper());
+        nowWorker.prepare(now, !playing);
+        if (!next.isEmpty()) nextWorker.prepare(next, false);
+    }
+
+    /** The moment on the screen: at the very end it is still the last picture. */
+    private long shownMs() {
+        long now = getTimeMs(), end = project == null ? 0 : project.videoDurationMs();
+        return end > 0 && now >= end ? end - 1 : now;
+    }
+
+    /**
+     * Prepares pictures on its own thread. A newer wish replaces the pictures it hasn't started on:
+     * a phone that can't keep up shows fewer pictures, but not older ones.
+     */
+    private final class Worker {
+        final android.os.HandlerThread thread;
+        private final android.os.Handler handler;
+        private volatile List<TimelineRenderer.Shot> newest;
+
+        Worker(String name) {
+            thread = new android.os.HandlerThread(name);
+            thread.start();
+            handler = new android.os.Handler(thread.getLooper());
         }
-        final Clip c = active;
-        final long base = getTimeMs() - c.startMs;
-        final java.util.List<Clip> pips = new java.util.ArrayList<>();
-        try {
-            if (project.clips != null) {
-                long t = getTimeMs();
-                for (Clip pc : project.clips) {
-                    if (pc != null && pc.pip && "video".equals(pc.type)
-                            && t >= pc.startMs && t < pc.startMs + pc.durationMs) {
-                        pips.add(pc);
+
+        void prepare(List<TimelineRenderer.Shot> shots, boolean thenDraw) {
+            final TimelineRenderer r = renderer;
+            android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
+            final int size = Math.min(screen.widthPixels, screen.heightPixels);
+            newest = shots;
+            handler.removeCallbacksAndMessages(null);
+            handler.post(() -> {
+                for (TimelineRenderer.Shot shot : shots) {
+                    if (newest != shots) return;
+                    try {
+                        r.prepare(shot, size, size);
+                    } catch (Throwable e) {
+                        android.util.Log.w("NovaCutPreview", "no picture", e);
                     }
                 }
-            }
-        } catch (Exception ignored) {
+                r.closeIdleVideos();
+                if (thenDraw) postInvalidate();
+            });
         }
-        decodeHandler.removeCallbacksAndMessages(null);
-        decodeHandler.post(() -> {
-            try {
-                renderer.warmVideoFrame(c, base);
-                renderer.warmVideoFrame(c, base + 150);
-                renderer.warmVideoFrame(c, base + 300);
-                for (Clip pc : pips) {
-                    renderer.warmVideoFrame(pc, getTimeMs() - pc.startMs);
-                }
-            } catch (Throwable ignored) {
-            }
-            postInvalidate();
-        });
+
+        void quit() {
+            handler.removeCallbacksAndMessages(null);
+            thread.quitSafely();
+        }
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         removeCallbacks(ticker);
-        if (decodeHandler != null) {
-            decodeHandler.removeCallbacksAndMessages(null);
-        }
-        final android.os.HandlerThread oldThread = decodeThread;
-        if (decodeThread != null) {
-            decodeThread.quitSafely();
-            decodeThread = null;
-            decodeHandler = null;
-        }
+        final Worker[] old = {nowWorker, nextWorker};
+        for (Worker w : old) if (w != null) w.quit();
+        nowWorker = nextWorker = null;
         if (previewAudio != null) {
             previewAudio.release();
             previewAudio = null;
@@ -429,7 +475,7 @@ public class PreviewView extends View
         if (r != null) {
             new Thread(() -> {
                 try {
-                    if (oldThread != null) oldThread.join(2000);
+                    for (Worker w : old) if (w != null) w.thread.join(2000);
                 } catch (InterruptedException ignored) {
                 }
                 r.clearCache();
@@ -477,10 +523,7 @@ public class PreviewView extends View
         computeVideoBounds(vw, vh);
         int rw = Math.max(1, Math.round(videoRect.width()));
         int rh = Math.max(1, Math.round(videoRect.height()));
-        long nowMs = getTimeMs();
-        // At the very end keep showing the last frame instead of black.
-        long endMs = project != null ? project.videoDurationMs() : 0;
-        if (endMs > 0 && nowMs >= endMs) nowMs = endMs - 1;
+        long nowMs = shownMs();
         float d = getResources().getDisplayMetrics().density;
 
         try {
@@ -553,6 +596,12 @@ public class PreviewView extends View
 
             // On-Canvas Transform Gizmo around Selected Text or Shape Layer
             drawSelectedOverlayGizmo(canvas, nowMs, rw, rh, d);
+
+            // An edit can need a picture that nobody asked for yet, e.g. without its green background.
+            if (renderer.wasIncomplete() && !playing && retries < 3) {
+                retries++;
+                prefetchVideo();
+            }
 
             canvas.restore();
 

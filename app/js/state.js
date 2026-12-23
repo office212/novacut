@@ -222,6 +222,23 @@ function saveProjects() {
   }
 }
 
+/**
+ * Another tab saved: take its projects over. Without this, the next save here would bring back the
+ * list this tab started with, and lose everything done in the other one.
+ */
+function adoptProjects(json) {
+  let saved;
+  try { saved = JSON.parse(json); } catch (e) { return; }
+  if (!Array.isArray(saved) || exportInProgress) return;
+  const projects = saved.filter(p => p && typeof p === 'object' && typeof p.id === 'string').map(normalizeProject);
+  const open = state.view === 'editor' ? activeProject() : null;
+  if (open && !projects.some(p => p.id === open.id)) projects.unshift(open);
+  if (!projects.length) return;
+  state.projects = projects;
+  if (state.view === 'editor') refreshEditorUI();
+  else renderHomeProjects();
+}
+
 function t(key) {
   const dict = I18N[state.lang] || I18N.he;
   return dict[key] || I18N.en[key] || key;

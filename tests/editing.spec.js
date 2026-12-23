@@ -207,6 +207,87 @@ test('a hostile project file cannot run code or replace a project', async ({ pag
   expect(await page.evaluate((x) => state.projects.filter((p) => p.id === x).length, id)).toBe(1);
 });
 
+test('a clip keeps moving while the next one comes in, in the preview and in the export', async ({ page }) => {
+  await open(page);
+  await importVideo(page);
+  // The first half (red) of the video, then a clip that wipes in from the left.
+  await page.evaluate(() => {
+    const p = activeProject();
+    const c = p.clips[0];
+    p.clips = [Object.assign(c, { durationMs: 800 }),
+      { id: 'next', type: 'color', src: '#00FF00', startMs: 800, durationMs: 1500, transitionIn: 'wipe', transitionMs: 1000 }];
+    saveProjects();
+    refreshEditorUI();
+  });
+  expect(await colorAt(page, 700)).toBe('red');
+  // 1.25 s of the recording: its blue half, still on the right of the wipe.
+  const right = await page.evaluate(async () => {
+    const cv = document.createElement('canvas');
+    state.timeMs = 1300;
+    const draw = () => renderPreviewFrame({ canvas: cv, clean: true, scale: 1 });
+    draw();
+    await new Promise((r) => setTimeout(r, 500));
+    draw();
+    const at = (x) => [...cv.getContext('2d').getImageData(cv.width * x, cv.height / 2, 1, 1).data.slice(0, 3)];
+    return [at(0.25), at(0.75)];
+  });
+  expect(right[0]).toEqual([0, 255, 0]);
+  expect(right[1][2]).toBeGreaterThan(150);
+  expect(right[1][0]).toBeLessThan(100);
+  // The export asks for the same picture.
+  expect(await page.evaluate(() => visibleClips(activeProject(), 1300).map(({ c, localMs }) => clipSourceMs(c, localMs)))).toEqual([500, 1300]);
+  // Playing, its video runs on without sound instead of being sought for every picture.
+  const player = await page.evaluate(() => {
+    const p = activeProject();
+    state.playing = true;
+    syncVideoAudio(p, 1000);
+    const v = clipVideos.get(p.clips[0].id).el;
+    const node = videoAudioNodes.get(v);
+    const out = { paused: v.paused, silent: node ? node.gain.gain.value === 0 : v.muted };
+    pausePlayback();
+    return out;
+  });
+  expect(player).toEqual({ paused: false, silent: true });
+});
+
+test('the preview is as sharp as the screen and keeps its shape', async ({ page }) => {
+  await open(page);
+  for (const [outW, outH] of [[1080, 1920], [1920, 1080], [1080, 1080]]) {
+    const size = await page.evaluate(([w, h]) => {
+      Object.assign(activeProject(), { outW: w, outH: h });
+      refreshEditorUI();
+      const cv = /** @type {HTMLCanvasElement} */ (document.getElementById('previewCanvas'));
+      const box = cv.getBoundingClientRect();
+      const stage = cv.parentElement.getBoundingClientRect();
+      return { px: cv.width, want: box.width * devicePixelRatio, ratio: box.width / box.height, inside: box.width <= stage.width && box.height <= stage.height };
+    }, [outW, outH]);
+    expect(Math.abs(size.px - size.want)).toBeLessThanOrEqual(1);
+    expect(Math.abs(size.ratio / (outW / outH) - 1)).toBeLessThan(0.02);
+    expect(size.inside).toBe(true);
+  }
+});
+
+test('two open tabs do not undo each other\'s work', async ({ page, context }) => {
+  await open(page);
+  const other = await context.newPage();
+  await other.goto('/app/');
+  await expect(other.locator('#viewEditor')).toBeVisible();
+  const second = await other.evaluate(() => {
+    const p = JSON.parse(JSON.stringify(activeProject()));
+    p.id = 'made-in-other-tab';
+    p.name = 'Second';
+    state.projects.push(p);
+    activeProject().name = 'Renamed there';
+    saveProjects();
+    return p.id;
+  });
+  await expect.poll(() => page.evaluate(() => activeProject().name)).toBe('Renamed there');
+  await page.evaluate(() => { activeProject().markers.push(123); saveProjects(); });
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('novacut_projects_v96')));
+  expect(saved.map((p) => p.id)).toContain(second);
+  expect(saved.find((p) => p.name === 'Renamed there').markers).toContain(123);
+});
+
 test('fades still work on a clip with its own opacity', async ({ page }) => {
   await open(page);
   const red = await page.evaluate(() => {

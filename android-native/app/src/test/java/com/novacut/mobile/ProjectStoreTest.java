@@ -66,6 +66,36 @@ public class ProjectStoreTest {
         assertTrue(sound.exists());
     }
 
+    @Test
+    public void theLastOfManySavesIsTheOneThatStays() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        ProjectStore store = new ProjectStore(ctx);
+        Project p = new Project();
+        for (int i = 0; i <= 200; i++) {
+            p.name = "n" + i;
+            store.save(p);
+            p.name = "changed after saving";
+        }
+        assertEquals("n200", new ProjectStore(ctx).load(p.id).name);
+        store.delete(p.id);
+        assertEquals(null, store.load(p.id));
+    }
+
+    @Test
+    public void aFailedSaveIsReported() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        java.util.concurrent.atomic.AtomicInteger told = new java.util.concurrent.atomic.AtomicInteger();
+        ProjectStore.setOnSaveFailed(told::incrementAndGet);
+        ProjectStore store = new ProjectStore(ctx);
+        Project p = new Project();
+        File inTheWay = new File(ctx.getFilesDir(), "projects/" + p.id + ".json.tmp");
+        assertTrue(inTheWay.mkdir());
+        assertTrue(new File(inTheWay, "x").createNewFile());
+        store.save(p);
+        ProjectStore.flush();
+        assertEquals(1, told.get());
+    }
+
     private static File file(Context ctx, String path) throws Exception {
         File f = new File(ctx.getFilesDir(), path);
         f.getParentFile().mkdirs();

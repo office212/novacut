@@ -187,6 +187,8 @@ public class EditorActivity extends Activity {
         // Auto-save on leaving.
         if (project != null) {
             store.save(project);
+            // Android may end the app at any time from here on.
+            ProjectStore.flush();
         }
     }
 
@@ -642,19 +644,8 @@ public class EditorActivity extends Activity {
                                     newStartMs);
                         }
                     } else if (edge > 0) {
-                        long dur = Math.max(500,
-                                newDurMs);
-                        if ("video".equals(c.type)) {
-                            long srcDur =
-                                    cachedSrcDur(c.src);
-                            if (srcDur > 0) {
-                                dur = Math.min(dur,
-                                        Math.max(500,
-                                                srcDur
-                                                        - c.srcStartMs));
-                            }
-                        }
-                        c.durationMs = dur;
+                        c.srcStartMs = Math.max(0, newSrcOffMs);
+                        c.durationMs = Math.max(500, newDurMs);
                         relayoutClips();
                     } else {
                         c.srcStartMs = Math.max(0,
@@ -1165,54 +1156,28 @@ public class EditorActivity extends Activity {
         toast("Analyzing audio...");
         new Thread(() -> {
             try {
-                com.novacut.mobile.export.AudioMixer.Decoded
-                        d = new com.novacut.mobile.export
-                                .AudioMixer()
-                                .decodeRange(ac.src, 0,
-                                        Long.MAX_VALUE);
-                if (d == null || d.pcm == null
-                        || d.pcm.length == 0) {
+                // Only the part that is used: the sound may already be cut at its ends.
+                float[] peaks = com.novacut.mobile.audio.SoundFiles.peaks(
+                        ac.src, ac.srcOffsetMs, ac.durationMs, 100);
+                if (peaks.length == 0) {
                     runOnUiThread(() -> toast(
                             "Could not analyze"));
                     return;
                 }
-                short[] pcm = d.pcm;
-                int ch = Math.max(1, d.channels);
-                int frames = pcm.length / ch;
-                int rate = d.rate > 0 ? d.rate : 44100;
-                // Threshold: -40dB ~ 327
-                int thresh = 327;
-                int winFrames = rate / 10; // 100ms windows
-                int firstAudible = -1;
-                int lastAudible = -1;
-                for (int w = 0; w * winFrames < frames;
-                     w++) {
-                    int start = w * winFrames;
-                    int end = Math.min(frames,
-                            start + winFrames);
-                    int peak = 0;
-                    for (int f = start; f < end; f++) {
-                        for (int c = 0; c < ch; c++) {
-                            int v = Math.abs(
-                                    pcm[f * ch + c]);
-                            if (v > peak) peak = v;
-                        }
-                    }
-                    if (peak > thresh) {
-                        if (firstAudible < 0)
-                            firstAudible = start;
-                        lastAudible = end;
-                    }
+                int first = -1, last = -1;
+                for (int i = 0; i < peaks.length; i++) {
+                    if (peaks[i] <= 0.01f) continue; // quieter than -40 dB
+                    if (first < 0) first = i;
+                    last = i;
                 }
-                if (firstAudible < 0) {
+                if (first < 0) {
                     runOnUiThread(() -> toast(
                             "All silence"));
                     return;
                 }
-                long trimStartMs =
-                        (firstAudible * 1000L) / rate;
-                long trimEndMs =
-                        (lastAudible * 1000L) / rate;
+                long trimStartMs = first * 100L;
+                long trimEndMs = (last + 1) * 100L;
+                if (ac.durationMs > 0) trimEndMs = Math.min(trimEndMs, ac.durationMs);
                 long newDur = trimEndMs - trimStartMs;
                 if (newDur <= 0) {
                     runOnUiThread(() -> toast(

@@ -16,6 +16,9 @@ import java.io.File;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Exports a Project to MP4 (H.264 video).
@@ -92,23 +95,13 @@ public class VideoExporter {
 
         boolean hadAudio = AudioMixer.hasAudibleAudio(p);
 
-        // Mix the audio to PCM up front (fast, offline). The
-        // encoded AAC samples are muxed together with the video
-        // in a single pass: no temp M4A, no remux step.
-        float[] audioPcm = null;
+        // The sound is mixed and encoded while the video is drawn. The AAC samples are muxed
+        // together with the video in a single pass: no temp M4A, no remux step.
+        final AtomicBoolean stopSound = new AtomicBoolean();
+        final FutureTask<AudioMixer.AacData> sound = new FutureTask<>(
+                () -> new AudioMixer(p, durMs).encodeAacSamples(stopSound::get));
+        if (hadAudio) new Thread(sound, "export-sound").start();
         String aErr = null;
-        if (hadAudio) {
-            try {
-                audioPcm = new AudioMixer().mixPcm(p, durMs);
-                if (audioPcm == null) {
-                    aErr = "mix silent";
-                }
-            } catch (Exception e) {
-                aErr = errName(e);
-                Log.w(TAG, "audio mix failed, video-only", e);
-                audioPcm = null;
-            }
-        }
 
         File videoTmp = new File(outFile.getParentFile(),
                 "novacut_v_" + System.currentTimeMillis()
@@ -130,11 +123,12 @@ public class VideoExporter {
             if (listener != null) listener.onProgress(0.94f);
 
             AudioMixer.AacData aac = null;
-            if (audioPcm != null) {
+            if (hadAudio) {
                 try {
-                    aac = new AudioMixer()
-                            .encodeAacSamples(audioPcm);
-                } catch (Exception e) {
+                    aac = sound.get();
+                    if (aac == null) aErr = "mix silent";
+                } catch (ExecutionException wrapped) {
+                    Exception e = wrapped.getCause() instanceof Exception ? (Exception) wrapped.getCause() : wrapped;
                     aErr = errName(e);
                     Log.w(TAG,
                             "audio encode failed, video-only",
@@ -167,6 +161,7 @@ public class VideoExporter {
                         : "none";
             }
         } finally {
+            stopSound.set(true);
             if (videoTmp != null) {
                 try {
                     videoTmp.delete();
