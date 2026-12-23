@@ -258,3 +258,42 @@ test('a project backup can be exported and imported again', async ({ page, isMob
   await page.waitForTimeout(300);
   expect((await storedProjects(page)).length).toBe(before + 1);
 });
+
+test('chroma key removes green background over another clip', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'covered on desktop');
+  await freshApp(page);
+  const centerPixel = await page.evaluate(async () => {
+    const p = activeProject();
+    // Base red clip + green PIP clip with chromaKey enabled
+    p.clips = [
+      { id: 'bg', type: 'color', src: '#FF0000', startMs: 0, durationMs: 3000, scale: 1, opacity: 1, filter: 'none' },
+      { id: 'fg', type: 'color', src: '#00FF00', startMs: 0, durationMs: 3000, scale: 1, opacity: 1, filter: 'none', pip: true, pipCorner: 0, chromaKey: true }
+    ];
+    state.timeMs = 500;
+    const cv = document.createElement('canvas');
+    renderPreviewFrame({ canvas: cv, clean: true, scale: 1, timeMs: 500 });
+    const ctx = cv.getContext('2d');
+    // Sample inside the bottom-right PIP area (where green would be if not keyed out)
+    const px = ctx.getImageData(cv.width - 40, cv.height - 40, 1, 1).data;
+    return [px[0], px[1], px[2], px[3]];
+  });
+  // Expect red background (#FF0000) to show through instead of green (#00FF00)
+  expect(centerPixel[0]).toBeGreaterThan(200);
+  expect(centerPixel[1]).toBeLessThan(40);
+});
+
+test('uploaded media blob is persisted in IndexedDB', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'covered on desktop');
+  await freshApp(page);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
+  await page.locator('#fileInputMedia').setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer: png });
+  await expect.poll(async () => (await storedProjects(page))[0].clips.some((c) => c.type === 'image' && c.imgKey)).toBe(true);
+  const hasBlob = await page.evaluate(async () => {
+    const p = JSON.parse(localStorage.getItem('novacut_projects_v96'))[0];
+    const imgClip = p.clips.find((c) => c.type === 'image');
+    const blob = await MediaDB.get(imgClip.imgKey);
+    return !!(blob && blob.size > 0);
+  });
+  expect(hasBlob).toBe(true);
+});
+

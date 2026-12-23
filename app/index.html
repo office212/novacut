@@ -519,7 +519,7 @@
   </main>
 
   <!-- Hidden file input for real device media upload -->
-  <input id="fileInputMedia" type="file" accept="image/*" multiple class="hidden" />
+  <input id="fileInputMedia" type="file" accept="image/*,video/*,audio/*" multiple class="hidden" />
 
   <!-- MODAL BACKDROP & DIALOG CONTAINER -->
   <div id="modalBackdrop" class="fixed inset-0 bg-black/75 backdrop-blur-md z-50 hidden items-center justify-center p-4">
@@ -623,7 +623,7 @@
         phone: 'טלפון / וואטסאפ',
         website: 'אתר / אינסטגרם',
         saveApplyBrand: '✨ החל כותרת מיתוג על הפרויקט',
-        uploadDevice: '📂 העלה תמונות מהמכשיר',
+        uploadDevice: '📂 העלה תמונות, וידאו או אודיו',
         builtInScenes: 'סצנות אולפן חיות להוספה בלחיצה:',
         addMusicCalm: '🎹 Ambient Piano Pad',
         addMusicUpbeat: '⚡ Future Bass 120BPM',
@@ -716,7 +716,7 @@
         phone: 'Phone / Handle',
         website: 'Website / Social Link',
         saveApplyBrand: '✨ Stamp Brand Banner on Timeline',
-        uploadDevice: '📂 Upload Photos from Device',
+        uploadDevice: '📂 Upload Photo, Video or Audio',
         builtInScenes: '1-Click Procedural Studio Scenes:',
         addMusicCalm: '🎹 Ambient Piano Pad',
         addMusicUpbeat: '⚡ Future Bass 120BPM',
@@ -809,7 +809,7 @@
         phone: 'Teléfono',
         website: 'Sitio Web',
         saveApplyBrand: '✨ Aplicar Marca al Proyecto',
-        uploadDevice: '📂 Subir fotos',
+        uploadDevice: '📂 Subir foto, video o audio',
         builtInScenes: 'Escenas de Estudio en 1 Clic:',
         addMusicCalm: '🎹 Ambient Piano Pad',
         addMusicUpbeat: '⚡ Future Bass 120BPM',
@@ -902,7 +902,7 @@
         phone: 'Téléphone',
         website: 'Site Web',
         saveApplyBrand: '✨ Appliquer la Marque au Projet',
-        uploadDevice: '📂 Importer des photos',
+        uploadDevice: '📂 Importer photo, vidéo ou audio',
         builtInScenes: 'Scènes Studio en 1 Clic :',
         addMusicCalm: '🎹 Ambient Piano Pad',
         addMusicUpbeat: '⚡ Future Bass 120BPM',
@@ -995,7 +995,7 @@
         phone: 'Telefon',
         website: 'Webseite',
         saveApplyBrand: '✨ Branding auf Projekt anwenden',
-        uploadDevice: '📂 Fotos laden',
+        uploadDevice: '📂 Foto, Video oder Audio laden',
         builtInScenes: '1-Klick Studio-Szenen:',
         addMusicCalm: '🎹 Ambient Piano Pad',
         addMusicUpbeat: '⚡ Future Bass 120BPM',
@@ -1029,8 +1029,10 @@
         storageFull: 'האחסון בדפדפן מלא. השינויים האחרונים לא נשמרו.',
         compareOn: '🌓 השוואה A/B פעילה', compareOff: '🌓 השוואה A/B כבויה',
         exporting: 'מקליט וידאו...', exportNotSupported: 'הדפדפן הזה לא תומך בהקלטת וידאו. נסו Chrome, Edge או Firefox.',
-        exportDone: 'הוידאו יוצא ✓', imageOnly: 'אפשר להעלות רק תמונות כרגע. תמיכה בקבצי וידאו תגיע בהמשך.',
-        imageLoadFailed: 'לא הצלחנו לטעון את התמונה', imageTooLarge: 'התמונה גדולה מדי לשמירה בפרויקט. היא תוצג עד לרענון הדף.',
+        exportDone: 'הוידאו יוצא ✓', imageOnly: 'סוג קובץ לא נתמך. ניתן להעלות תמונות, וידאו או אודיו.',
+        imageLoadFailed: 'לא הצלחנו לטעון את התמונה', imageTooLarge: 'הקובץ גדול מדי ל-localStorage ונשמר ב-IndexedDB.',
+        mediaLoadFailed: 'לא הצלחנו לטעון את קובץ המדיה', uploadAudioBtn: '🎵 העלה קובץ אודיו מהמכשיר',
+        exportFormatLabel: 'פורמט ייצוא', formatAuto: 'WebM (ברירת מחדל)', formatMp4: 'MP4 (אם נתמך)',
         mediaMissing: 'מדיה חסרה, העלו שוב', brandSaved: 'ערכת המיתוג נשמרה ✓',
         dockMedia: 'מדיה', dockAudio: 'אודיו', dockText: 'טקסט', dockShapes: 'צורות ומדבקות', dockBA: 'לפני/אחרי', dockBrand: 'מיתוג', dockTest: 'בדיקת דפדפן',
         importProject: 'ייבוא', projectImported: 'הפרויקט יובא ✓', notAProject: 'זה לא קובץ פרויקט של NovaCut',
@@ -1043,8 +1045,10 @@
         storageFull: 'Browser storage is full. Your latest changes were not saved.',
         compareOn: '🌓 A/B Compare ON', compareOff: '🌓 A/B Compare OFF',
         exporting: 'Recording video...', exportNotSupported: 'This browser cannot record video. Try Chrome, Edge or Firefox.',
-        exportDone: 'Video exported ✓', imageOnly: 'Only images can be uploaded for now. Video file support is coming.',
-        imageLoadFailed: 'Could not load that image', imageTooLarge: 'This image is too large to save in the project. It will show until you reload.',
+        exportDone: 'Video exported ✓', imageOnly: 'Unsupported file type. Upload images, video, or audio.',
+        imageLoadFailed: 'Could not load that image', imageTooLarge: 'Large file saved in IndexedDB.',
+        mediaLoadFailed: 'Could not load that media file', uploadAudioBtn: '🎵 Upload audio from device',
+        exportFormatLabel: 'Export format', formatAuto: 'WebM (Default)', formatMp4: 'MP4 (If supported)',
         mediaMissing: 'Media missing, upload again', brandSaved: 'Brand kit saved ✓',
         dockMedia: 'Media', dockAudio: 'Audio', dockText: 'Text', dockShapes: 'Shapes & Stickers', dockBA: 'Before/After', dockBrand: 'Brand', dockTest: 'Browser Check',
         importProject: 'Import', projectImported: 'Project imported ✓', notAProject: 'That is not a NovaCut project file',
@@ -1057,8 +1061,10 @@
         storageFull: 'El almacenamiento del navegador está lleno. Los últimos cambios no se guardaron.',
         compareOn: '🌓 Comparación A/B activada', compareOff: '🌓 Comparación A/B desactivada',
         exporting: 'Grabando video...', exportNotSupported: 'Este navegador no puede grabar video. Prueba Chrome, Edge o Firefox.',
-        exportDone: 'Video exportado ✓', imageOnly: 'Por ahora solo se pueden subir imágenes. Pronto habrá soporte para video.',
-        imageLoadFailed: 'No se pudo cargar la imagen', imageTooLarge: 'La imagen es demasiado grande para guardarla en el proyecto. Se verá hasta que recargues.',
+        exportDone: 'Video exportado ✓', imageOnly: 'Tipo de archivo no compatible. Sube imágenes, video o audio.',
+        imageLoadFailed: 'No se pudo cargar la imagen', imageTooLarge: 'Archivo grande guardado en IndexedDB.',
+        mediaLoadFailed: 'No se pudo cargar el archivo multimedia', uploadAudioBtn: '🎵 Subir audio del dispositivo',
+        exportFormatLabel: 'Formato de exportación', formatAuto: 'WebM (Predeterminado)', formatMp4: 'MP4 (Si es compatible)',
         mediaMissing: 'Falta el archivo, súbelo de nuevo', brandSaved: 'Kit de marca guardado ✓',
         dockMedia: 'Medios', dockAudio: 'Audio', dockText: 'Texto', dockShapes: 'Formas y stickers', dockBA: 'Antes/Después', dockBrand: 'Marca', dockTest: 'Revisión del navegador',
         importProject: 'Importar', projectImported: 'Proyecto importado ✓', notAProject: 'No es un archivo de proyecto de NovaCut',
@@ -1071,8 +1077,10 @@
         storageFull: 'Le stockage du navigateur est plein. Vos dernières modifications n\'ont pas été enregistrées.',
         compareOn: '🌓 Comparaison A/B activée', compareOff: '🌓 Comparaison A/B désactivée',
         exporting: 'Enregistrement de la vidéo...', exportNotSupported: 'Ce navigateur ne peut pas enregistrer de vidéo. Essayez Chrome, Edge ou Firefox.',
-        exportDone: 'Vidéo exportée ✓', imageOnly: 'Seules les images peuvent être importées pour l\'instant. Les vidéos arrivent bientôt.',
-        imageLoadFailed: 'Impossible de charger l\'image', imageTooLarge: 'Image trop lourde pour être enregistrée dans le projet. Elle restera visible jusqu\'au rechargement.',
+        exportDone: 'Vidéo exportée ✓', imageOnly: 'Type de fichier non pris en charge. Importez des images, vidéos ou audio.',
+        imageLoadFailed: 'Impossible de charger l\'image', imageTooLarge: 'Fichier volumineux enregistré dans IndexedDB.',
+        mediaLoadFailed: 'Impossible de charger ce fichier média', uploadAudioBtn: '🎵 Importer un fichier audio',
+        exportFormatLabel: 'Format d\'exportation', formatAuto: 'WebM (Par défaut)', formatMp4: 'MP4 (Si pris en charge)',
         mediaMissing: 'Média manquant, importez-le à nouveau', brandSaved: 'Kit de marque enregistré ✓',
         dockMedia: 'Médias', dockAudio: 'Audio', dockText: 'Texte', dockShapes: 'Formes et stickers', dockBA: 'Avant/Après', dockBrand: 'Marque', dockTest: 'Vérif. navigateur',
         importProject: 'Importer', projectImported: 'Projet importé ✓', notAProject: 'Ce n\'est pas un fichier de projet NovaCut',
@@ -1085,8 +1093,10 @@
         storageFull: 'Der Browserspeicher ist voll. Deine letzten Änderungen wurden nicht gespeichert.',
         compareOn: '🌓 A/B-Vergleich an', compareOff: '🌓 A/B-Vergleich aus',
         exporting: 'Video wird aufgenommen...', exportNotSupported: 'Dieser Browser kann kein Video aufnehmen. Versuche Chrome, Edge oder Firefox.',
-        exportDone: 'Video exportiert ✓', imageOnly: 'Derzeit können nur Bilder hochgeladen werden. Videodateien folgen.',
-        imageLoadFailed: 'Bild konnte nicht geladen werden', imageTooLarge: 'Das Bild ist zu groß, um im Projekt gespeichert zu werden. Es bleibt bis zum Neuladen sichtbar.',
+        exportDone: 'Video exportiert ✓', imageOnly: 'Nicht unterstützter Dateityp. Lade Bilder, Videos oder Audio hoch.',
+        imageLoadFailed: 'Bild konnte nicht geladen werden', imageTooLarge: 'Große Datei in IndexedDB gespeichert.',
+        mediaLoadFailed: 'Mediendatei konnte nicht geladen werden', uploadAudioBtn: '🎵 Audio vom Gerät hochladen',
+        exportFormatLabel: 'Exportformat', formatAuto: 'WebM (Standard)', formatMp4: 'MP4 (Falls unterstützt)',
         mediaMissing: 'Medium fehlt, erneut hochladen', brandSaved: 'Markenkit gespeichert ✓',
         dockMedia: 'Medien', dockAudio: 'Audio', dockText: 'Text', dockShapes: 'Formen & Sticker', dockBA: 'Vorher/Nachher', dockBrand: 'Marke', dockTest: 'Browser-Check',
         importProject: 'Importieren', projectImported: 'Projekt importiert ✓', notAProject: 'Das ist keine NovaCut-Projektdatei',
@@ -1158,6 +1168,65 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     }
+
+    const MediaDB = (() => {
+      const DB_NAME = 'novacut_media_v1';
+      const STORE = 'blobs';
+      let dbPromise = null;
+      function open() {
+        if (dbPromise) return dbPromise;
+        if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+        dbPromise = new Promise((resolve) => {
+          try {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          } catch (e) { resolve(null); }
+        });
+        return dbPromise;
+      }
+      async function put(key, blob) {
+        const db = await open();
+        if (!db || !key || !blob) return false;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE, 'readwrite');
+            tx.objectStore(STORE).put(blob, key);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          } catch (e) { resolve(false); }
+        });
+      }
+      async function get(key) {
+        const db = await open();
+        if (!db || !key) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE, 'readonly');
+            const req = tx.objectStore(STORE).get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch (e) { resolve(null); }
+        });
+      }
+      async function del(key) {
+        const db = await open();
+        if (!db || !key) return false;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE, 'readwrite');
+            tx.objectStore(STORE).delete(key);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          } catch (e) { resolve(false); }
+        });
+      }
+      return { open, put, get, del, supported: () => typeof indexedDB !== 'undefined' };
+    })();
 
     /********************************************************************
      * 2. APPLICATION STATE & DEFAULT STUDIO PROJECTS
@@ -1447,6 +1516,9 @@
     let audioCtx = null;
     let lastBeepBeat = -1;
     let exportAudioDest = null; // set while exporting so the soundtrack is recorded too
+    const uploadedAudioBuffers = {};
+    const pendingAudioLoads = new Set();
+    const activeAudioSources = new Map();
 
     function ensureAudioCtx() {
       if (!audioCtx) {
@@ -1456,6 +1528,27 @@
       if (audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume();
       }
+    }
+
+    function stopActiveAudioSources() {
+      activeAudioSources.forEach((entry) => {
+        try { entry.src.stop(); } catch (e) {}
+        try { entry.src.disconnect(); } catch (e) {}
+      });
+      activeAudioSources.clear();
+    }
+
+    function hydrateAudioBuffer(mediaKey) {
+      if (!mediaKey || uploadedAudioBuffers[mediaKey] || pendingAudioLoads.has(mediaKey)) return;
+      pendingAudioLoads.add(mediaKey);
+      MediaDB.get(mediaKey).then(async (blob) => {
+        if (!blob) return;
+        ensureAudioCtx();
+        if (!audioCtx) return;
+        const arr = await blob.arrayBuffer();
+        const decoded = await audioCtx.decodeAudioData(arr);
+        uploadedAudioBuffers[mediaKey] = decoded;
+      }).catch(() => {}).finally(() => pendingAudioLoads.delete(mediaKey));
     }
 
     function playSynthTone(freq, durSec, type = 'sine', gainVal = 0.08) {
@@ -1498,12 +1591,55 @@
     }
 
     function triggerPlaybackAudioTick(p, timeMs) {
-      if (!p || !p.audioTracks || state.trackMuted.audio) return;
+      if (!p || !p.audioTracks || state.trackMuted.audio) {
+        stopActiveAudioSources();
+        return;
+      }
+      // Handle real imported audio files (continuous AudioBufferSourceNode)
+      p.audioTracks.forEach(a => {
+        if (a.type !== 'file' || !a.mediaKey) return;
+        const end = a.startMs + (a.durationMs || 5000);
+        const inRange = !a.muted && timeMs >= a.startMs && timeMs < end;
+        const active = activeAudioSources.get(a.id);
+        if (!inRange) {
+          if (active) {
+            try { active.src.stop(); } catch (e) {}
+            activeAudioSources.delete(a.id);
+          }
+          return;
+        }
+        if (!active) {
+          const buf = uploadedAudioBuffers[a.mediaKey];
+          if (!buf) {
+            hydrateAudioBuffer(a.mediaKey);
+            return;
+          }
+          try {
+            ensureAudioCtx();
+            if (!audioCtx) return;
+            const src = audioCtx.createBufferSource();
+            src.buffer = buf;
+            const gain = audioCtx.createGain();
+            gain.gain.value = a.volume !== undefined ? a.volume : 0.9;
+            src.connect(gain);
+            if (!exportAudioDest) gain.connect(audioCtx.destination);
+            else gain.connect(exportAudioDest);
+            const offsetSec = Math.max(0, (timeMs - a.startMs) / 1000);
+            const remSec = Math.max(0.05, (end - timeMs) / 1000);
+            src.start(0, offsetSec % Math.max(0.1, buf.duration), remSec);
+            src.onended = () => { if (activeAudioSources.get(a.id)?.src === src) activeAudioSources.delete(a.id); };
+            activeAudioSources.set(a.id, { src, gain });
+          } catch (e) {}
+        } else if (active.gain) {
+          active.gain.gain.value = a.volume !== undefined ? a.volume : 0.9;
+        }
+      });
+
       const beatIndex = Math.floor(timeMs / 480);
       if (beatIndex === lastBeepBeat) return;
       lastBeepBeat = beatIndex;
       p.audioTracks.forEach(a => {
-        if (a.muted) return;
+        if (a.muted || a.type === 'file') return;
         const end = a.startMs + (a.durationMs || 5000);
         if (timeMs >= a.startMs && timeMs <= end) {
           const notes = a.mood === 'dramatic' ? [110, 146.8, 164.8, 130.8]
@@ -1899,6 +2035,12 @@
         });
         body.appendChild(eGrid);
       } else if (state.activeShelf === 'audio') {
+        const upAudioBtn = document.createElement('button');
+        upAudioBtn.className = 'brand-grad w-full py-2.5 px-3 rounded-xl text-xs font-black shadow-md flex items-center justify-center gap-1.5';
+        upAudioBtn.textContent = t('uploadAudioBtn');
+        upAudioBtn.addEventListener('click', () => document.getElementById('fileInputMedia').click());
+        body.appendChild(upAudioBtn);
+
         const items = [
           { type: 'music', mood: 'upbeat', label: t('addMusicUpbeat'), dur: 10000 },
           { type: 'music', mood: 'calm', label: t('addMusicCalm'), dur: 10000 },
@@ -2019,18 +2161,79 @@
      * 7. REAL-TIME CANVAS VIDEO PREVIEW + TRANSFORM GIZMO + SAFE GRID
      ********************************************************************/
     const uploadedImages = {};
+    const uploadedVideos = {};
+    const pendingMediaLoads = new Set();
+    let _chromaCanvas = null;
+    let _chromaCtx = null;
 
-    // Returns the decoded image for an uploaded clip, restoring it from the saved data URL after a reload.
+    // Returns the decoded image for an uploaded clip, restoring from IndexedDB or imgData fallback.
     function clipImage(c) {
       if (!c.imgKey) return null;
-      if (!uploadedImages[c.imgKey] && c.imgData) {
-        const img = new Image();
-        img.onload = () => renderPreviewFrame();
-        img.src = c.imgData;
-        uploadedImages[c.imgKey] = img;
+      if (!uploadedImages[c.imgKey]) {
+        if (c.imgData) {
+          const img = new Image();
+          img.onload = () => renderPreviewFrame();
+          img.src = c.imgData;
+          uploadedImages[c.imgKey] = img;
+        }
+        if (!pendingMediaLoads.has(c.imgKey)) {
+          pendingMediaLoads.add(c.imgKey);
+          MediaDB.get(c.imgKey).then((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const fullImg = new Image();
+            fullImg.onload = () => {
+              uploadedImages[c.imgKey] = fullImg;
+              renderPreviewFrame();
+            };
+            fullImg.src = url;
+          }).finally(() => pendingMediaLoads.delete(c.imgKey));
+        }
       }
       const img = uploadedImages[c.imgKey];
       return img && img.complete && img.naturalWidth ? img : null;
+    }
+
+    function clipVideo(c) {
+      const key = c.mediaKey || c.imgKey;
+      if (!key) return null;
+      if (!uploadedVideos[key] && !pendingMediaLoads.has(key)) {
+        pendingMediaLoads.add(key);
+        MediaDB.get(key).then((blob) => {
+          if (!blob) return;
+          const v = document.createElement('video');
+          v.muted = true;
+          v.playsInline = true;
+          v.preload = 'auto';
+          v.src = URL.createObjectURL(blob);
+          v.onloadeddata = () => renderPreviewFrame();
+          uploadedVideos[key] = v;
+        }).finally(() => pendingMediaLoads.delete(key));
+      }
+      const v = uploadedVideos[key];
+      return v && v.readyState >= 2 && v.videoWidth ? v : null;
+    }
+
+    function applyChromaKey(canvas, w, h) {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        const maxRB = r > b ? r : b;
+        const diff = g - maxRB;
+        if (g > 45 && diff > 16) {
+          if (diff > 48) {
+            d[i + 3] = 0;
+          } else {
+            const k = (diff - 16) / 32;
+            d[i + 3] = Math.round(d[i + 3] * (1 - k));
+            // Suppress green spill on semi-transparent edges
+            d[i + 1] = Math.min(g, maxRB + 8);
+          }
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
     }
 
     function drawMissingMedia(ctx, W, H) {
@@ -2131,6 +2334,40 @@
       return parts.join(' ');
     }
 
+    function drawClipVisual(ctx, c, effMs, W, H) {
+      if (c.type === 'color') {
+        ctx.fillStyle = c.src || '#6366F1';
+        ctx.fillRect(0, 0, W, H);
+      } else if (c.type === 'image') {
+        const img = clipImage(c);
+        if (img) {
+          const scale = Math.max(W / img.width, H / img.height);
+          const dw = img.width * scale;
+          const dh = img.height * scale;
+          ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        } else {
+          drawMissingMedia(ctx, W, H);
+        }
+      } else if (c.type === 'video') {
+        const vid = clipVideo(c);
+        if (vid) {
+          const dur = isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 10;
+          const targetSec = Math.max(0, Math.min(dur - 0.02, ((c.srcStartMs || 0) + effMs) / 1000));
+          if (Math.abs(vid.currentTime - targetSec) > 0.07 && !vid.seeking) {
+            try { vid.currentTime = targetSec; } catch (e) {}
+          }
+          const scale = Math.max(W / vid.videoWidth, H / vid.videoHeight);
+          const dw = vid.videoWidth * scale;
+          const dh = vid.videoHeight * scale;
+          ctx.drawImage(vid, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        } else {
+          drawMissingMedia(ctx, W, H);
+        }
+      } else {
+        drawProceduralScene(ctx, c.scenePreset || 'neonCity', effMs, W, H);
+      }
+    }
+
     function drawSingleClipContent(ctx, c, localMs, W, H, forceOriginal = false) {
       ctx.save();
       ctx.filter = buildCssFilter(c, forceOriginal);
@@ -2152,18 +2389,23 @@
       let effMs = c.freezeFrame ? 0 : localMs * (c.speed || 1);
       if (c.reversed) effMs = Math.max(0, c.durationMs - effMs);
 
-      if (c.type === 'color') {
-        ctx.fillStyle = c.src || '#6366F1';
-        ctx.fillRect(0, 0, W, H);
-      } else if (c.type === 'image' && clipImage(c)) {
-        const img = clipImage(c);
-        const scale = Math.max(W / img.width, H / img.height);
-        const dw = img.width * scale;
-        const dh = img.height * scale;
-        ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      if (c.chromaKey && !forceOriginal) {
+        const cw = Math.max(1, Math.round(W));
+        const ch = Math.max(1, Math.round(H));
+        if (!_chromaCanvas) {
+          _chromaCanvas = document.createElement('canvas');
+          _chromaCtx = _chromaCanvas.getContext('2d', { willReadFrequently: true });
+        }
+        if (_chromaCanvas.width !== cw || _chromaCanvas.height !== ch) {
+          _chromaCanvas.width = cw;
+          _chromaCanvas.height = ch;
+        }
+        _chromaCtx.clearRect(0, 0, cw, ch);
+        drawClipVisual(_chromaCtx, c, effMs, cw, ch);
+        applyChromaKey(_chromaCanvas, cw, ch);
+        ctx.drawImage(_chromaCanvas, 0, 0, W, H);
       } else {
-        if (c.type === 'image') drawMissingMedia(ctx, W, H);
-        else drawProceduralScene(ctx, c.scenePreset || 'neonCity', effMs, W, H);
+        drawClipVisual(ctx, c, effMs, W, H);
       }
       ctx.restore();
 
@@ -3527,6 +3769,8 @@
         const swActive = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
         [
           ['Video export (MediaRecorder)', canRecord, canRecord ? 'OK' : 'Not supported'],
+          ['WebCodecs (VideoEncoder)', typeof VideoEncoder !== 'undefined', typeof VideoEncoder !== 'undefined' ? 'OK' : 'Unavailable'],
+          ['Media storage (IndexedDB)', MediaDB.supported(), MediaDB.supported() ? 'OK' : 'Unavailable'],
           ['Audio engine (Web Audio)', !!(window.AudioContext || window.webkitAudioContext), ''],
           isNativeApp()
             ? ['Offline mode (Android app)', true, 'OK']
@@ -3563,11 +3807,18 @@
     function openExportModal() {
       openModal(t('exportModalTitle'), (body) => {
         const p = activeProject();
+        const supportsMp4 = typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported && (
+          MediaRecorder.isTypeSupported('video/mp4;codecs=avc1,mp4a.40.2') || MediaRecorder.isTypeSupported('video/mp4')
+        );
         body.innerHTML = `
           <div class="grid grid-cols-3 gap-2">
             <button data-q="720p" class="q-btn chip-btn py-2.5 rounded-xl text-xs font-extrabold">720p HD</button>
             <button data-q="1080p" class="q-btn chip-btn active py-2.5 rounded-xl text-xs font-extrabold">1080p FHD</button>
             <button data-q="4K" class="q-btn chip-btn py-2.5 rounded-xl text-xs font-extrabold">4K Ultra</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button data-fmt="webm" class="fmt-btn chip-btn active py-2 rounded-xl text-xs font-extrabold">${t('formatAuto')}</button>
+            <button data-fmt="mp4" class="fmt-btn chip-btn py-2 rounded-xl text-xs font-extrabold ${supportsMp4 ? '' : 'opacity-40 cursor-not-allowed'}" ${supportsMp4 ? '' : 'disabled'}>${t('formatMp4')}</button>
           </div>
           <div id="exportProgWrap" class="hidden space-y-1.5 pt-2">
             <div class="flex justify-between text-xs font-bold">
@@ -3589,6 +3840,13 @@
             b.classList.add('active');
           });
         });
+        body.querySelectorAll('.fmt-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            if (b.disabled) return;
+            body.querySelectorAll('.fmt-btn').forEach(x => x.classList.remove('active'));
+            b.classList.add('active');
+          });
+        });
 
         body.querySelector('#btnRunJsonExport').addEventListener('click', () => {
           const blob = new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' });
@@ -3605,6 +3863,7 @@
             return;
           }
           const quality = (body.querySelector('.q-btn.active') || {}).dataset?.q || '1080p';
+          const wantMp4 = ((body.querySelector('.fmt-btn.active') || {}).dataset?.fmt === 'mp4');
           const shortSide = quality === '4K' ? 2160 : quality === '720p' ? 720 : 1080;
           const wrap = body.querySelector('#exportProgWrap');
           const bar = body.querySelector('#exportBar');
@@ -3613,11 +3872,13 @@
           body.querySelector('#exportStageLbl').textContent = t('exporting');
 
           state.playing = false;
+          stopActiveAudioSources();
           exportInProgress = true;
           runBtn.disabled = true;
           runBtn.style.opacity = '0.6';
           const finish = () => {
             exportInProgress = false;
+            stopActiveAudioSources();
             exportAudioDest = null;
             runBtn.disabled = false;
             runBtn.style.opacity = '';
@@ -3659,9 +3920,13 @@
             }
           }
           const hasAudio = stream.getAudioTracks().length > 0;
-          const mime = (hasAudio
+          const mp4Candidates = hasAudio
+            ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4']
+            : ['video/mp4;codecs=avc1', 'video/mp4'];
+          const webmCandidates = hasAudio
             ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
-            : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'])
+            : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+          const mime = (wantMp4 ? mp4Candidates.concat(webmCandidates) : webmCandidates)
             .find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
           const bitrate = shortSide >= 2160 ? 40e6 : shortSide >= 1080 ? 12e6 : 6e6;
           let recorder;
@@ -3854,6 +4119,7 @@
         const dur = videoDurationMs(p);
         if (!state.playing && state.timeMs >= dur) state.timeMs = 0;
         state.playing = !state.playing;
+        if (!state.playing) stopActiveAudioSources();
         state.lastFrameTs = performance.now();
         ensureAudioCtx();
         refreshEditorUI();
@@ -3866,17 +4132,20 @@
       });
       document.getElementById('btnStepStart').addEventListener('click', () => {
         state.playing = false;
+        stopActiveAudioSources();
         state.timeMs = 0;
         refreshEditorUI();
       });
       document.getElementById('btnStepBack').addEventListener('click', () => {
         state.playing = false;
+        stopActiveAudioSources();
         state.timeMs = Math.max(0, state.timeMs - 200);
         refreshEditorUI();
       });
       document.getElementById('btnStepFwd').addEventListener('click', () => {
         const p = activeProject();
         state.playing = false;
+        stopActiveAudioSources();
         state.timeMs = Math.min(videoDurationMs(p), state.timeMs + 200);
         refreshEditorUI();
       });
@@ -3941,51 +4210,112 @@
         const files = Array.from(e.target.files || []);
         e.target.value = '';
         if (!files.length) return;
-        const images = files.filter(f => f.type.startsWith('image/'));
-        if (images.length < files.length) showToast(t('imageOnly'));
-        if (!images.length) return;
+        const supported = files.filter(f => f.type.startsWith('image/') || f.type.startsWith('video/') || f.type.startsWith('audio/'));
+        if (supported.length < files.length) showToast(t('imageOnly'));
+        if (!supported.length) return;
         const p = activeProject();
         pushUndo();
-        images.forEach(file => {
-          const url = URL.createObjectURL(file);
-          const img = new Image();
+        let addedClips = false;
+        supported.forEach(file => {
           const key = uid();
-          const clip = {
-            id: uid(), type: 'image', imgKey: key, name: file.name,
-            startMs: 0, durationMs: 3500, speed: 1, volume: 1, scale: 1,
-            brightness: 0, contrast: 1, saturation: 1, warmth: 0, opacity: 1,
-            filter: 'none', transitionIn: 'fade', transitionMs: 600
-          };
-          img.onload = () => {
-            // Keep a downscaled JPEG copy in the project so the clip survives a reload.
-            const maxSide = 1280;
-            const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-            const cv = document.createElement('canvas');
-            cv.width = Math.max(1, Math.round(img.naturalWidth * k));
-            cv.height = Math.max(1, Math.round(img.naturalHeight * k));
-            cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-            clip.imgData = cv.toDataURL('image/jpeg', 0.85);
-            URL.revokeObjectURL(url);
-            uploadedImages[key] = img;
-            if (!saveProjects()) {
-              delete clip.imgData;
+          if (file.type.startsWith('image/')) {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            const clip = {
+              id: uid(), type: 'image', imgKey: key, name: file.name,
+              startMs: 0, durationMs: 3500, speed: 1, volume: 1, scale: 1,
+              brightness: 0, contrast: 1, saturation: 1, warmth: 0, opacity: 1,
+              filter: 'none', transitionIn: 'fade', transitionMs: 600
+            };
+            MediaDB.put(key, file);
+            img.onload = () => {
+              // Keep a downscaled JPEG copy in the project so the clip survives a reload even without IndexedDB.
+              const maxSide = 1280;
+              const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+              const cv = document.createElement('canvas');
+              cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+              cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+              cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+              clip.imgData = cv.toDataURL('image/jpeg', 0.85);
+              URL.revokeObjectURL(url);
+              uploadedImages[key] = img;
+              if (!saveProjects()) {
+                delete clip.imgData;
+                saveProjects();
+                showToast(t('imageTooLarge'));
+              }
+              renderPreviewFrame();
+            };
+            img.onerror = () => {
+              URL.revokeObjectURL(url);
+              p.clips = p.clips.filter(c => c.id !== clip.id);
+              relayoutMainClips(p);
               saveProjects();
-              showToast(t('imageTooLarge'));
-            }
-            renderPreviewFrame();
-          };
-          img.onerror = () => {
-            URL.revokeObjectURL(url);
-            p.clips = p.clips.filter(c => c.id !== clip.id);
-            relayoutMainClips(p);
-            saveProjects();
-            refreshEditorUI();
-            showToast(t('imageLoadFailed') + ': ' + file.name);
-          };
-          img.src = url;
-          p.clips.push(clip);
+              refreshEditorUI();
+              showToast(t('imageLoadFailed') + ': ' + file.name);
+            };
+            img.src = url;
+            p.clips.push(clip);
+            addedClips = true;
+          } else if (file.type.startsWith('video/')) {
+            const url = URL.createObjectURL(file);
+            const vid = document.createElement('video');
+            vid.muted = true;
+            vid.playsInline = true;
+            vid.preload = 'auto';
+            const clip = {
+              id: uid(), type: 'video', mediaKey: key, name: file.name,
+              startMs: 0, srcStartMs: 0, durationMs: 4000, speed: 1, volume: 1, muted: false, scale: 1,
+              brightness: 0, contrast: 1, saturation: 1, warmth: 0, opacity: 1,
+              filter: 'none', transitionIn: 'fade', transitionMs: 600,
+              reversed: false, freezeFrame: false, chromaKey: false, pip: false, splitMode: 'none', pipCorner: 0
+            };
+            MediaDB.put(key, file);
+            vid.onloadeddata = () => {
+              const durMs = isFinite(vid.duration) && vid.duration > 0 ? Math.max(500, Math.round(vid.duration * 1000)) : 4000;
+              clip.durationMs = durMs;
+              clip.sourceDurationMs = durMs;
+              uploadedVideos[key] = vid;
+              relayoutMainClips(p);
+              saveProjects();
+              refreshEditorUI();
+            };
+            vid.onerror = () => {
+              URL.revokeObjectURL(url);
+              p.clips = p.clips.filter(c => c.id !== clip.id);
+              relayoutMainClips(p);
+              saveProjects();
+              refreshEditorUI();
+              showToast(t('mediaLoadFailed') + ': ' + file.name);
+            };
+            vid.src = url;
+            p.clips.push(clip);
+            state.selectedType = 'clip';
+            state.selectedId = clip.id;
+            addedClips = true;
+          } else if (file.type.startsWith('audio/')) {
+            MediaDB.put(key, file);
+            ensureAudioCtx();
+            const audioItem = {
+              id: uid(), type: 'file', mediaKey: key, name: file.name,
+              startMs: state.timeMs || 0, durationMs: 5000, volume: 0.9, muted: false
+            };
+            p.audioTracks.push(audioItem);
+            state.selectedType = 'audio';
+            state.selectedId = audioItem.id;
+            file.arrayBuffer().then(async (arr) => {
+              if (!audioCtx) return;
+              const decoded = await audioCtx.decodeAudioData(arr);
+              uploadedAudioBuffers[key] = decoded;
+              audioItem.durationMs = Math.max(500, Math.round(decoded.duration * 1000));
+              saveProjects();
+              refreshEditorUI();
+            }).catch(() => {
+              showToast(t('mediaLoadFailed') + ': ' + file.name);
+            });
+          }
         });
-        relayoutMainClips(p);
+        if (addedClips) relayoutMainClips(p);
         saveProjects();
         refreshEditorUI();
       });
@@ -4225,12 +4555,14 @@
         } else if (e.key === 'ArrowLeft') {
           e.preventDefault();
           state.playing = false;
+          stopActiveAudioSources();
           state.timeMs = Math.max(0, state.timeMs - 100);
           refreshEditorUI();
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
           const p = activeProject();
           state.playing = false;
+          stopActiveAudioSources();
           state.timeMs = Math.min(videoDurationMs(p), state.timeMs + 100);
           refreshEditorUI();
         }
@@ -4245,6 +4577,7 @@
           state.timeMs += dt;
           triggerPlaybackAudioTick(p, state.timeMs);
           if (state.timeMs >= dur) {
+            stopActiveAudioSources();
             if (state.loopPlayback) {
               state.timeMs = 0;
             } else {
