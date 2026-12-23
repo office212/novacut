@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.WindowInsets;
 
 import com.novacut.mobile.models.AudioClip;
+import com.novacut.mobile.models.Clip;
 import com.novacut.mobile.models.Project;
 import com.novacut.mobile.ui.ThemeHelper;
 
@@ -56,6 +57,58 @@ public class ProjectStoreTest {
         java.nio.file.Files.write(new File(ctx.getFilesDir(), "projects/broken.json").toPath(), "{oops".getBytes());
         store.deleteUnusedFiles(Arrays.asList(sound.getAbsolutePath()));
         assertTrue(sound.exists());
+    }
+
+    private static File file(Context ctx, String path) throws Exception {
+        File f = new File(ctx.getFilesDir(), path);
+        f.getParentFile().mkdirs();
+        assertTrue(f.createNewFile());
+        return f;
+    }
+
+    private static Project projectWith(File... files) {
+        Project p = new Project();
+        for (File f : files) {
+            Clip c = new Clip();
+            c.src = f.getAbsolutePath();
+            p.clips.add(c);
+        }
+        return p;
+    }
+
+    @Test
+    public void deletingAProjectDeletesOnlyItsOwnFiles() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File own = file(ctx, "media/own.mp4"), shared = file(ctx, "media/shared.mp4");
+        File restored = file(ctx, "restored_1/clip.mp4"), logo = file(ctx, "branding/logo.png");
+        Project gone = projectWith(own, shared, restored, logo), kept = projectWith(shared);
+        ProjectStore store = new ProjectStore(ctx);
+        store.save(gone);
+        store.save(kept);
+
+        store.delete(gone.id);
+        assertFalse(own.exists());
+        assertFalse(restored.getParentFile().exists());
+        assertTrue(shared.exists());
+        assertTrue("the brand kit still needs its logo", logo.exists());
+        assertEquals(1, store.listAll().size());
+    }
+
+    @Test
+    public void filesLeftByOldProjectsAreCleanedUp() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        File used = file(ctx, "media/used.mp4"), left = file(ctx, "media/left.mp4"), music = file(ctx, "music_calm_1.wav");
+        File fresh = file(ctx, "media/fresh.mp4"), unknown = file(ctx, "something.dat");
+        for (File f : Arrays.asList(used, left, music, unknown)) assertTrue(f.setLastModified(1_000_000L));
+        ProjectStore store = new ProjectStore(ctx);
+        store.save(projectWith(used));
+
+        store.deleteForgottenFiles(2_000_000L);
+        assertFalse(left.exists());
+        assertFalse(music.exists());
+        assertTrue(used.exists());
+        assertTrue("may be an import that is still running", fresh.exists());
+        assertTrue("not ours to judge", unknown.exists());
     }
 
     /** From Android 15 apps are drawn behind the system bars: the content has to move out of their way. */

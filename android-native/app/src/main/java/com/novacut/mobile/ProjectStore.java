@@ -2,6 +2,8 @@ package com.novacut.mobile;
 
 import android.content.Context;
 
+import com.novacut.mobile.models.AudioClip;
+import com.novacut.mobile.models.Clip;
 import com.novacut.mobile.models.Project;
 
 import java.io.File;
@@ -9,9 +11,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Simple JSON file persistence for projects.
@@ -19,10 +24,14 @@ import java.util.List;
  */
 public class ProjectStore {
 
+    private static final String RESTORED = "restored_";
+
+    private final File filesDir;
     private final File projectsDir;
 
     public ProjectStore(Context ctx) {
-        projectsDir = new File(ctx.getFilesDir(), "projects");
+        filesDir = ctx.getFilesDir();
+        projectsDir = new File(filesDir, "projects");
         if (!projectsDir.exists()) {
             projectsDir.mkdirs();
         }
@@ -99,27 +108,74 @@ public class ProjectStore {
         return out;
     }
 
-    /** Delete a project and its file. */
+    /** Deletes projects, and the imported files that only they used. */
+    public void delete(Collection<String> ids) {
+        Set<String> files = new HashSet<>();
+        for (String id : ids) {
+            if (id == null) continue;
+            Project p = load(id);
+            if (p != null) files.addAll(filesOf(p));
+            try { new File(projectsDir, id + ".json").delete(); } catch (Exception ignored) {}
+        }
+        deleteUnusedFiles(files);
+    }
+
     public void delete(String id) {
-        if (id == null) return;
-        File f = new File(projectsDir, id + ".json");
-        try { f.delete(); } catch (Exception ignored) {}
+        delete(Collections.singleton(id));
+    }
+
+    private static Set<String> filesOf(Project p) {
+        Set<String> out = new HashSet<>();
+        for (Clip c : p.clips) if (c.src != null) out.add(c.src);
+        for (AudioClip a : p.audioTracks) if (a.src != null) out.add(a.src);
+        return out;
+    }
+
+    /** Folder and name: the start of the path can change, e.g. when the app moves to another phone. */
+    private static String nameOf(String path) {
+        File f = new File(path);
+        return (f.getParentFile() == null ? "" : f.getParentFile().getName()) + "/" + f.getName();
     }
 
     /** Deletes imported files that no saved project mentions any more. */
-    public void deleteUnusedFiles(java.util.Collection<String> paths) {
+    public void deleteUnusedFiles(Collection<String> paths) {
         if (paths.isEmpty()) return;
-        java.util.Set<String> used = new java.util.HashSet<>();
+        Set<String> used = new HashSet<>();
         List<Project> projects = listAll();
-        for (Project p : projects) {
-            for (com.novacut.mobile.models.Clip c : p.clips) used.add(c.src);
-            for (com.novacut.mobile.models.AudioClip a : p.audioTracks) used.add(a.src);
-        }
+        for (Project p : projects) for (String path : filesOf(p)) used.add(nameOf(path));
         String[] saved = projectsDir.list((dir, name) -> name.endsWith(".json"));
         if (saved == null || saved.length != projects.size()) return; // one can't be read, so we can't know
-        String ours = projectsDir.getParentFile().getAbsolutePath() + File.separator;
+        String ours = filesDir.getAbsolutePath() + File.separator;
+        String logos = ours + "branding" + File.separator; // the brand kit keeps its logo without any project
         for (String path : paths) {
-            if (path != null && path.startsWith(ours) && !used.contains(path)) new File(path).delete();
+            if (path == null || !path.startsWith(ours) || path.startsWith(logos) || used.contains(nameOf(path))) continue;
+            File f = new File(path);
+            // A restored backup has a folder of its own; it goes with its last file.
+            if (f.delete() && f.getParentFile().getName().startsWith(RESTORED)) f.getParentFile().delete();
         }
+    }
+
+    /**
+     * Deletes media left behind by projects that are gone, and by clips removed in earlier sessions.
+     * Call it once when the app starts: later, an open editor may still bring a removed clip back.
+     *
+     * @param before only files older than this (ms since 1970), so an import in progress is safe
+     */
+    public void deleteForgottenFiles(long before) {
+        List<File> found = new ArrayList<>();
+        File[] top = filesDir.listFiles();
+        if (top == null) return;
+        for (File f : top) {
+            String name = f.getName();
+            if (f.isDirectory() && (name.equals("media") || name.startsWith(RESTORED))) {
+                File[] inside = f.listFiles();
+                if (inside != null) Collections.addAll(found, inside);
+            } else if (f.isFile() && name.matches("(music|sfx|tts|voiceover)_.*")) {
+                found.add(f);
+            }
+        }
+        List<String> old = new ArrayList<>();
+        for (File f : found) if (f.isFile() && f.lastModified() < before) old.add(f.getAbsolutePath());
+        deleteUnusedFiles(old);
     }
 }
