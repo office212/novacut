@@ -138,6 +138,14 @@ public class PreviewAudio {
                         mixer = new AudioMixer(of, of.videoDurationMs());
                         preparedTo = 0;
                     }
+                    long late = Math.max(0, clock.getAsLong()) * SR / 1000 - at;
+                    if (late > SR / 5) {
+                        // The phone was too busy and the sound ran out. The picture went on: catch up with it.
+                        at += late;
+                        synchronized (this) {
+                            firstFrame += late;
+                        }
+                    }
                     if (at >= mixer.totalFrames()) break;
                     if (at >= preparedTo) {
                         AudioMixer next = new AudioMixer(of, of.videoDurationMs());

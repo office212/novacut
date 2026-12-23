@@ -418,10 +418,14 @@ public class PreviewView extends View
         return end > 0 && now >= end ? end - 1 : now;
     }
 
-    /** Prepares pictures on its own thread; newer wishes replace those it hasn't started on. */
+    /**
+     * Prepares pictures on its own thread. A newer wish replaces the pictures it hasn't started on:
+     * a phone that can't keep up shows fewer pictures, but not older ones.
+     */
     private final class Worker {
         final android.os.HandlerThread thread;
         private final android.os.Handler handler;
+        private volatile List<TimelineRenderer.Shot> newest;
 
         Worker(String name) {
             thread = new android.os.HandlerThread(name);
@@ -433,9 +437,11 @@ public class PreviewView extends View
             final TimelineRenderer r = renderer;
             android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
             final int size = Math.min(screen.widthPixels, screen.heightPixels);
+            newest = shots;
             handler.removeCallbacksAndMessages(null);
             handler.post(() -> {
                 for (TimelineRenderer.Shot shot : shots) {
+                    if (newest != shots) return;
                     try {
                         r.prepare(shot, size, size);
                     } catch (Throwable e) {

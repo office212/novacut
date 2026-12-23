@@ -644,6 +644,8 @@ public class TimelineView extends View {
     private void loadWave(String src) {
         if (src == null || !wavesLoading.add(src)) return;
         new Thread(() -> {
+            // It reads whole songs: playback comes first.
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             float[] peaks = new float[0];
             try {
                 peaks = SoundFiles.peaks(src, 0, 0, WAVE_MS);

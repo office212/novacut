@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+No new features: playing, cutting and exporting work better.
+
+### Fixed
+- **Android: parts of an exported video could be black or cut diagonally.** It depended on when the phone cleaned up its memory, so long videos were hit most.
+- **Android: videos played faster or slower had no sound**, in the preview and in the export. They now keep it, at its own pitch.
+- Android: the preview went dark for a moment at a cut to another video, and the outgoing clip jumped back when a transition started.
+- Android: trimming a sped-up or reversed video cut the wrong part of the file, and could run past its end. Changing the speed in a clip's settings now changes its length, as it already did in the speed panel.
+- Android: "trim silence" ignored a trim made before it.
+- Android: changing the green screen while paused didn't change the picture.
+- Android: a project that could not be saved, for example on a full phone, was lost silently. The app now says so.
+- **Web: two open tabs overwrote each other's projects.** What is saved in one tab now shows up in the other.
+- Web: green screen clips were blurry in exports.
+
+### Changed
+- **Android: a smoother preview.** It shows up to 30 pictures a second instead of 10, prepared ahead of the playhead.
+- **Android: sound right after an edit.** It is mixed while it plays, so it no longer goes silent until the whole soundtrack is made again, and long projects need much less memory. Exports mix it while the video is drawn.
+- Android: the picture follows the sound that is heard, also with wireless headphones.
+- Android: projects are saved in the background, and at most four videos are kept open, so editing stays smooth in projects with many clips.
+- **Web: a sharp preview.** It is drawn with all the pixels of the screen, and fills its place. While playing it takes fewer on devices that can't keep up.
+- Web and Android: during a transition the outgoing clip keeps moving instead of freezing on its last picture.
+
 ## [96.2.2] - 2026-12-23
 
 ### Fixed

@@ -91,11 +91,11 @@ function maxClipDurationMs(c) {
   return Math.max(100, Math.floor((sourceLengthMs(c) - (c.srcStartMs || 0)) / (c.speed || 1)));
 }
 
-/** Position in the source for a moment inside the clip. */
+/** Position in the source for a moment inside the clip, or after it, while the next one comes in. */
 function clipSourceMs(c, localMs) {
   const start = c.srcStartMs || 0;
   if (c.freezeFrame) return start;
-  const t = Math.max(0, Math.min(c.durationMs, localMs));
+  const t = Math.max(0, localMs);
   const ms = start + (c.reversed ? c.durationMs - t : t) * (c.speed || 1);
   return Math.max(0, Math.min(sourceLengthMs(c) - 20, ms));
 }

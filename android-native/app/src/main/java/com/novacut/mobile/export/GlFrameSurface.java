@@ -143,9 +143,15 @@ final class GlFrameSurface implements AutoCloseable {
         GLES20.glViewport(0, 0, width, height);
         FloatBuffer corners = ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).asFloatBuffer();
         corners.put(new float[]{0, 0, 1, 0, 0, 1, 1, 1}).position(0);
+        // Copied into OpenGL. It doesn't keep a Java buffer alive: once that was cleaned up, in the middle of
+        // an export, pictures were drawn at random places or not at all.
+        int[] buffer = new int[1];
+        GLES20.glGenBuffers(1, buffer, 0);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer[0]);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, 32, corners, GLES20.GL_STATIC_DRAW);
         int p = GLES20.glGetAttribLocation(program, "p");
         GLES20.glEnableVertexAttribArray(p);
-        GLES20.glVertexAttribPointer(p, 2, GLES20.GL_FLOAT, false, 0, corners);
+        GLES20.glVertexAttribPointer(p, 2, GLES20.GL_FLOAT, false, 0, 0);
         return program;
     }
 

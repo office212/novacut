@@ -1,6 +1,7 @@
 /********************************************************************
  * 7. REAL-TIME CANVAS VIDEO PREVIEW + TRANSFORM GIZMO + SAFE GRID
  ********************************************************************/
+let chromaScale = 1;
 let exportPictures = null; // clip id -> canvas: the decoded pictures of this frame, during a fast export
 
 /** Shown instead of a file that is still loading, or that can't be found any more. */
@@ -146,8 +147,8 @@ function drawSingleClipContent(ctx, c, localMs, W, H, forceOriginal = false) {
   const sourceMs = clipSourceMs(c, localMs);
 
   if (c.chromaKey && !forceOriginal) {
-    const cw = Math.max(1, Math.round(W));
-    const ch = Math.max(1, Math.round(H));
+    const cw = Math.max(1, Math.round(W * chromaScale));
+    const ch = Math.max(1, Math.round(H * chromaScale));
     if (!_chromaCanvas) {
       _chromaCanvas = document.createElement('canvas');
       _chromaCtx = _chromaCanvas.getContext('2d', { willReadFrequently: true });
@@ -207,6 +208,42 @@ function previewSize(p) {
   return p.outH === 1350 ? { w: 432, h: 540 } : { w: 360, h: 640 };
 }
 
+let previewRoom = null;    // CSS pixels the preview can take: { w, h }
+let previewQuality = 1;    // goes down while playing on a device that can't draw every picture in time
+let slowMs = 0;
+
+/** Fits the preview into its stage. The canvas gets the pixels the screen really has, so it is sharp. */
+function measurePreview() {
+  const canvas = document.getElementById('previewCanvas');
+  const stage = canvas.parentElement;
+  const style = getComputedStyle(stage);
+  const limit = getComputedStyle(canvas).maxHeight;
+  const w = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const h = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  previewRoom = w > 0 && h > 0 ? { w, h: limit.endsWith('px') ? Math.min(h, parseFloat(limit)) : h } : null;
+}
+
+/** How much larger than the renderer's own size the preview is drawn. */
+function previewScale(canvas, W, H) {
+  if (!previewRoom) measurePreview();
+  if (!previewRoom) return 1;
+  const fit = Math.min(previewRoom.w / W, previewRoom.h / H);
+  const w = Math.floor(W * fit);
+  const css = [w + 'px', Math.floor(H * fit) + 'px'];
+  if (canvas.style.width !== css[0] || canvas.style.height !== css[1]) [canvas.style.width, canvas.style.height] = css;
+  const full = Math.min(3, w * (window.devicePixelRatio || 1) / W);
+  return state.playing ? Math.max(Math.min(1, full), full * previewQuality) : full;
+}
+
+/** Called for every picture while playing, with the time since the one before. */
+function tunePreview(dtMs) {
+  if (dtMs >= 500) return; // not drawing: the tab was in the background
+  slowMs = Math.max(0, slowMs + (dtMs > 28 ? dtMs : -dtMs));
+  if (slowMs < 400 || previewQuality < 0.4) return;
+  previewQuality *= dtMs > 60 ? 0.4 : 0.7;
+  slowMs = 0;
+}
+
 /** The clip on the main track at a moment, and the one before it while a transition runs. */
 function mainTrackAt(p, timeMs) {
   const mainClips = (p.clips || []).filter(c => !c.pip && (!c.splitMode || c.splitMode === 'none'));
@@ -227,7 +264,7 @@ function visibleClips(p, timeMs) {
   if (state.trackMuted.video) return [];
   const { active, prev } = mainTrackAt(p, timeMs);
   const out = [...(active ? [active] : []), ...overlayClipsAt(p, timeMs)].map(c => ({ c, localMs: timeMs - c.startMs }));
-  if (prev) out.push({ c: prev, localMs: prev.durationMs });
+  if (prev) out.push({ c: prev, localMs: timeMs - prev.startMs });
   return out;
 }
 
@@ -238,11 +275,13 @@ function renderPreviewFrame(opts) {
   const canvas = opts.canvas || document.getElementById('previewCanvas');
   if (!canvas) return;
   const clean = !!opts.clean;
-  const k = opts.scale || 1;
   const p = activeProject();
   if (!p) return;
 
   const { w: targetW, h: targetH } = previewSize(p);
+  const k = opts.scale || (opts.canvas ? 1 : previewScale(canvas, targetW, targetH));
+  // Green screen is worked out pixel by pixel: in full where there is time for it.
+  chromaScale = exportPictures || (clean && !exportInProgress) ? k : Math.min(k, 1.5);
   const pxW = Math.round(targetW * k);
   const pxH = Math.round(targetH * k);
   if (canvas.width !== pxW || canvas.height !== pxH) {
@@ -267,8 +306,8 @@ function renderPreviewFrame(opts) {
       const tr = active.transitionIn || 'none';
       const trMs = active.transitionMs || 600;
       if (prev) {
-        // The outgoing clip holds its last frame under the incoming one.
-        drawSingleClipContent(ctx, prev, prev.durationMs, W, H);
+        // The outgoing clip goes on under the incoming one, so its movement doesn't stop at the cut.
+        drawSingleClipContent(ctx, prev, timeMs - prev.startMs, W, H);
         const k = Math.max(0, Math.min(1, localMs / trMs));
         ctx.save();
         if (tr === 'fade') ctx.globalAlpha = k;

@@ -12,11 +12,13 @@ import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.ShortBuffer;
+import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * The sound of media files, decoded to 44.1 kHz stereo and kept in the cache folder.
@@ -140,11 +142,16 @@ public final class SoundFiles {
     private static final class Sound {
         private final String path;
         private final File file;
-        private final java.util.concurrent.locks.ReentrantLock lock = new java.util.concurrent.locks.ReentrantLock();
+        /**
+         * Held while decoding. Fair: a waveform being drawn reads a whole song part by part, and
+         * playback has to get its turn in between. Decoded parts are read without it.
+         */
+        private final ReentrantLock lock = new ReentrantLock(true);
+        /** Guarded by this, like the next one. */
         private final BitSet done = new BitSet();
-        private RandomAccessFile store;
+        private FileChannel store;
         /** The first part that doesn't exist, once known. */
-        private int endPart = Integer.MAX_VALUE;
+        private volatile int endPart = Integer.MAX_VALUE;
         private long length = -1;
         /** Not decodable until then; a phone that is short of decoders may manage a little later. */
         private long brokenUntilNs = System.nanoTime();
@@ -158,31 +165,42 @@ public final class SoundFiles {
         }
 
         void read(long from, int n, float[] out, int outAt) throws IOException {
-            byte[] raw = new byte[n * FRAME_BYTES];
-            lock.lock();
-            try {
-                for (int i = 0; i < n; ) {
-                    int part = (int) ((from + i) / PART);
-                    int in = (int) ((from + i) % PART);
-                    int count = Math.min(PART - in, n - i);
-                    if (ready(part)) {
-                        store.seek(((long) part * PART + in) * FRAME_BYTES);
-                        store.readFully(raw, i * FRAME_BYTES, count * FRAME_BYTES);
+            ByteBuffer raw = ByteBuffer.allocate(n * FRAME_BYTES).order(ByteOrder.LITTLE_ENDIAN);
+            for (int i = 0; i < n; ) {
+                int part = (int) ((from + i) / PART);
+                int in = (int) ((from + i) % PART);
+                int count = Math.min(PART - in, n - i);
+                if (ready(part)) {
+                    synchronized (this) {
+                        if (store != null) {
+                            raw.limit((i + count) * FRAME_BYTES).position(i * FRAME_BYTES);
+                            long at = ((long) part * PART + in) * FRAME_BYTES;
+                            while (raw.hasRemaining()) {
+                                int got = store.read(raw, at);
+                                if (got < 0) break;
+                                at += got;
+                            }
+                        }
                     }
-                    i += count;
                 }
-            } finally {
-                lock.unlock();
+                i += count;
             }
-            ShortBuffer pcm = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+            raw.clear();
+            ShortBuffer pcm = raw.asShortBuffer();
             for (int i = 0; i < n * 2; i++) out[outAt * 2 + i] = pcm.get(i) / 32768f;
+        }
+
+        private synchronized boolean isDone(int part) {
+            return done.get(part);
         }
 
         /** Makes sure a part is decoded; false when the sound doesn't reach it. */
         boolean ready(int part) throws IOException {
+            if (isDone(part)) return true;
+            if (part >= endPart) return false;
             lock.lock();
             try {
-                while (!done.get(part)) {
+                while (!isDone(part)) {
                     if (broken() || part >= endPart) return false;
                     decodeOne(part);
                 }
@@ -248,14 +266,16 @@ public final class SoundFiles {
             }
             if (!more && decoder.lastPartFrames == 0) {
                 endPart = Math.min(endPart, part);
-            } else if (!done.get(part)) {
-                byte[] raw = new byte[PART * FRAME_BYTES];
-                ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(pcm);
-                if (store == null) store = new RandomAccessFile(file, "rw");
-                store.seek((long) part * PART * FRAME_BYTES);
-                store.write(raw);
-                done.set(part);
-                bytes += raw.length;
+            } else if (!isDone(part)) {
+                ByteBuffer raw = ByteBuffer.allocate(PART * FRAME_BYTES).order(ByteOrder.LITTLE_ENDIAN);
+                raw.asShortBuffer().put(pcm);
+                synchronized (this) {
+                    if (store == null) store = new RandomAccessFile(file, "rw").getChannel();
+                    long at = (long) part * PART * FRAME_BYTES;
+                    while (raw.hasRemaining()) at += store.write(raw, at);
+                    done.set(part);
+                }
+                bytes += raw.capacity();
                 if (!more) endPart = Math.min(endPart, part + 1);
             }
             if (!more) closeDecoder();
@@ -275,12 +295,14 @@ public final class SoundFiles {
 
         void discard() {
             closeDecoder();
-            try {
-                if (store != null) store.close();
-            } catch (IOException ignored) {
+            synchronized (this) {
+                try {
+                    if (store != null) store.close();
+                } catch (IOException ignored) {
+                }
+                store = null;
+                done.clear();
             }
-            store = null;
-            done.clear();
             bytes = 0;
             file.delete();
         }

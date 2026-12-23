@@ -3,7 +3,7 @@
 // browser downloads the new copy in the background and the next visit uses it.
 
 // <generated> by tools/build-sw.mjs (npm run build). Don't edit by hand.
-const CACHE_VERSION = 'novacut-v96.2.2-74f411e1f8';
+const CACHE_VERSION = 'novacut-v96.2.2-9d36369161';
 const PRECACHE = [
   './',
   './css/editor.css',
