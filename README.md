@@ -313,11 +313,11 @@ The preview and the exported video are drawn by the same canvas renderer:
 
 ```mermaid
 flowchart TB
-  picture["Clips, titles, shapes"] --> renderer["One canvas renderer"]
   sound["Music and sounds"] --> mix["Mixed by Web Audio"]
+  picture["Clips, titles, shapes"] --> renderer["One canvas renderer"]
+  mix --> encoder["WebCodecs,<br>frame by frame"]
+  renderer --> encoder
   renderer --> preview["Live preview"]
-  renderer --> encoder["WebCodecs,<br>frame by frame"]
-  mix --> encoder
   encoder --> file["Video file"]
 ```
 
