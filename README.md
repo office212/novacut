@@ -1,174 +1,335 @@
-<div align="center">
+<p align="center"><a href="https://office212.github.io/novacut/app/"><img src="docs/assets/logo.webp" width="84" alt="NovaCut logo: an orange play triangle on a dark tile"></a></p>
 
-<a href="https://office212.github.io/novacut/app/">
-  <img src="assets/og-hero.jpg" alt="NovaCut Pro — studio video editor" width="100%" />
-</a>
+<h1 align="center">NovaCut <br><sub>Cut a Reel in a browser tab. Upload nothing.</sub></h1>
 
-# NovaCut Pro
+<p align="center">A free, open-source video editor for the browser and for Android.<br>For anyone who wants to cut a short video without uploading it, signing up or paying.</p>
 
-### A studio-grade video editor for Android and the web.
-**No uploads. No account. No tracking. Free and open source.**
+<table align="center"><tr><td align="center">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://office212.github.io/novacut/app/"><b>Open the editor →</b></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br><sub>A sample project is already on the timeline</sub></td></tr></table>
 
-[![Open the app](https://img.shields.io/badge/▶_Open_the_app-office212.github.io-FF7A1A?style=for-the-badge)](https://office212.github.io/novacut/app/)
-[![Download APK](https://img.shields.io/github/v/release/office212/novacut?style=for-the-badge&label=Android%20APK&logo=android&logoColor=white&color=F97316)](https://github.com/office212/novacut/releases/latest)
+<p align="center">Editing on an Android phone? <a href="https://github.com/office212/novacut/releases/latest">Get NovaCut Pro</a>, a 0.8 MB app.</p>
 
-[![CI](https://img.shields.io/github/actions/workflow/status/office212/novacut/ci.yml?branch=main&label=CI&logo=github)](https://github.com/office212/novacut/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](LICENSE)
-[![PWA](https://img.shields.io/badge/PWA-installable_·_offline-5A0FC8?logo=pwa&logoColor=white)](#-install-as-an-app)
-[![Languages](https://img.shields.io/badge/UI-HE_·_EN_·_ES_·_FR_·_DE-0ea5e9)](#-languages)
-[![No build step](https://img.shields.io/badge/runtime-zero_dependencies-111827)](#-how-it-works)
+<p align="center"><a href="https://github.com/office212/novacut/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/office212/novacut/ci.yml?branch=main&label=Tests&labelColor=0B0B0D" alt="Status of the automated tests"></a> <a href="https://github.com/office212/novacut/releases/latest"><img src="https://img.shields.io/github/v/release/office212/novacut?label=Release&labelColor=0B0B0D&color=C2410C" alt="Latest release"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-C2410C?labelColor=0B0B0D" alt="License: MIT"></a></p>
 
-[**Live app**](https://office212.github.io/novacut/app/) · [**Website**](https://office212.github.io/novacut/) · [**Releases**](https://github.com/office212/novacut/releases) · [**Report a bug**](https://github.com/office212/novacut/issues/new/choose) · [**עברית**](#-בעברית)
+<p align="center">
+  <a href="https://office212.github.io/novacut/app/">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="docs/assets/editor-playing-light.webp">
+      <img src="docs/assets/editor-playing-dark.webp" alt="The NovaCut editor playing a vertical video: tools on the left, the picture in the middle, color sliders on the right, and a timeline with video, text, shapes and audio lanes" width="100%">
+    </picture>
+  </a>
+</p>
+
+<p align="center"><sub>On screen: a 14-second promo for <a href="https://github.com/office212/live-globe">Live Globe</a>, put together in NovaCut for this page.</sub></p>
+
+<details>
+<summary>תקציר בעברית</summary>
+
+<div dir="rtl">
+
+עורך וידאו חינמי בקוד פתוח, לדפדפן ולאנדרואיד. מתאים למי שרוצה לערוך סרטון קצר בלי להעלות אותו לשום מקום, בלי להירשם ובלי לשלם.
+
+**[לפתיחת העורך בדפדפן ←](https://office212.github.io/novacut/app/)** אין מה להתקין, ופרויקט לדוגמה כבר מחכה על ציר הזמן.
+
+- **ציר זמן של ארבע שורות:** וידאו, טקסט, צורות וקול, עם חיתוך, פיצול, הצמדה וסימוני קצב.
+- **שמונה סגנונות צבע** והשוואת לפני ואחרי, שגוררים גם בזמן הניגון.
+- **עריכה על התמונה עצמה:** גוררים כותרות ומדבקות, עם הצמדה למרכז ורשת שלישים.
+- **ייצוא לקובץ וידאו** ב־720p, ב־1080p או ב־4K, עם הפסקול ובלי סימן מים. אפשר גם לשמור פריים כתמונת PNG, ולגבות פרויקט יחד עם קובצי המדיה שלו.
+- **הכול נשאר במכשיר:** אין שרת, ואין בקשות לאתרים אחרים.
+- **פועל גם בלי אינטרנט** אחרי הביקור הראשון, ואפשר להתקין אותו כאפליקציה.
+- **חמש שפות,** ובהן עברית מלאה מימין לשמאל, בערכת נושא כהה או בהירה.
+
+בעמוד [הגרסה האחרונה](https://github.com/office212/novacut/releases/latest) יש שני קובצי APK לאנדרואיד:
+
+- **האפליקציה המלאה,** <code dir="ltr">NovaCut-Pro-….apk</code>: נכתבה במיוחד לאנדרואיד, עם "עריכת קסם", הקלטת קריינות וייצוא MP4.
+- **עורך הדפדפן כאפליקציה,** <code dir="ltr">NovaCut-Web-….apk</code>.
 
 </div>
 
-<br />
+</details>
+
+## Three recordings in, one video out
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/finished-video-still.webp">
+  <img align="right" src="docs/assets/finished-video.webp" alt="The finished vertical video: a globe at night titled Spin the globe, a circle around Europe titled Tap a light, then a blue globe titled Hear it live" width="33%">
+</picture>
+
+The promo on screen began as three screen recordings. This is the video NovaCut made from them, and yours takes the same three steps.
+
+1. **Bring your files.** Press *Upload Photo, Video or Audio*. Despite the name nothing is uploaded: the files go into this browser's own storage.
+2. **Cut.** Drag the end of a clip to trim it, or press <kbd>S</kbd> to split it at the playhead. Titles, shapes and sound each get a lane of their own.
+3. **Export.** Pick 720p, 1080p or 4K. The finished file lands in your downloads, with its soundtrack and without a watermark.
+
+An image on this page can't play sound. The real file can: it has the music and both sound effects from the audio lane.
+
+<br clear="both">
+
+## Inside the editor
+
+### Keep the original in view while you change it
+
+Give a clip one of eight looks, or set brightness, contrast, saturation and warmth yourself. The A/B line shows the original on its left and your version on its right, and it can be dragged while the video plays.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/look-and-compare-still.webp">
+  <img src="docs/assets/look-and-compare.webp" alt="A clip is playing. The Sepia look is chosen, A/B Compare is switched on, and the dividing line is dragged across the globe between the original colors and the sepia version" width="100%">
+</picture>
+
+<p align="center"><sub>Recorded in the editor. The cursor and the zoom were added afterwards.</sub></p>
+
+### Drag a title to its place
+
+<img align="right" src="docs/assets/title-snap.webp" alt="A title being dragged over the picture: a dashed line shows it has snapped to the center, over a grid of thirds and a safe zone" width="36%">
+
+Titles and stickers move right on the picture. They snap to the center line, and the grid shows the thirds and a safe zone for social apps.
+
+**Ready to use:** four title styles and five ways to enter, from a fade to a typewriter.
+
+**Changed your mind?** The last 40 steps can be undone, and typing a title counts as one of them.
+
+<br clear="both">
+
+### Put one clip on top of another
+
+Shrink a clip into the corner with *Picture-in-Picture*, then press *Green Screen*. Wherever it was green, the main clip shows through.
 
 <p align="center">
-  <img src="docs/screenshots/editor-dark.jpg" alt="NovaCut Pro editor: media shelf, live preview, inspector and a multi-track timeline" width="100%" />
+  <img src="docs/assets/green-screen-before.webp" alt="Before: a small globe on a green background, in the corner of a larger clip" width="48%">
+  &nbsp;
+  <img src="docs/assets/green-screen-after.webp" alt="After: the green is gone, and Australia from the larger clip shows behind the small globe" width="48%">
 </p>
 
-## ✨ Highlights
+<p align="center"><sub>The same frame before and after, saved with the editor's own snapshot button.</sub></p>
 
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <h3>🎞️ Multi-track timeline</h3>
-      Video, text, shapes and audio lanes with frame-accurate trimming, splitting, drag-to-move, magnetic snapping and beat markers.
-    </td>
-    <td width="33%" valign="top">
-      <h3>🎨 Cinematic looks</h3>
-      Nine one-tap filters (Warm Cinema, VHS Retro, 8mm Vintage…), color controls and a live <b>A/B before-and-after</b> curtain.
-    </td>
-    <td width="33%" valign="top">
-      <h3>🖐️ Direct on-canvas editing</h3>
-      Drag text and stickers right on the preview, with center-snap guides, a rule-of-thirds grid and a social safe-zone overlay.
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <h3>🎬 Real video export</h3>
-      Exports your project at <b>720p, 1080p or 4K</b> with the soundtrack, as MP4 where the browser supports it and WebM elsewhere. Plus PNG snapshots and project backups that include your media.
-    </td>
-    <td valign="top">
-      <h3>🔒 Private by design</h3>
-      Everything stays on your device. The editor makes <b>zero third-party requests</b>: fonts and styles are self-hosted.
-    </td>
-    <td valign="top">
-      <h3>📱 Install & go offline</h3>
-      A Progressive Web App: install it to your home screen or desktop and keep editing without a connection.
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <h3>📐 Every format</h3>
-      9:16 Reels/TikTok, 16:9 YouTube, 1:1 square and 4:5 portrait, switchable at any time.
-    </td>
-    <td valign="top">
-      <h3>🌍 5 languages, RTL ready</h3>
-      Hebrew, English, Spanish, French and German, with full right-to-left layout and dark & light themes.
-    </td>
-    <td valign="top">
-      <h3>⚡ Zero install</h3>
-      Plain HTML, CSS and JavaScript. No framework, no server, no build step needed to run it.
-    </td>
-  </tr>
-</table>
+### Leave with a file, not a link
 
-## 📸 Screenshots
+<img align="left" src="docs/assets/export-dialog.webp" alt="The export dialog: 720p, 1080p or 4K, WebM or MP4 if supported, a button to render and download the video, and a button to download a project backup" width="48%">
 
-### NovaCut Pro for Android
+The video is made in your browser, on your own computer. An [automated test](tests/editing.spec.js) exports a short project and checks that every frame is in the file, in the right order, with the sound at its own pitch.
 
-<table>
-  <tr>
-    <td width="25%"><img src="docs/screenshots/android-home.jpg" alt="Home screen with Magic Edit styles and projects" /></td>
-    <td width="25%"><img src="docs/screenshots/android-editor.jpg" alt="Editor with the video, a filmstrip timeline and tools" /></td>
-    <td width="25%"><img src="docs/screenshots/android-export.jpg" alt="Export: format and quality on one screen" /></td>
-    <td width="25%"><img src="docs/screenshots/android-magic-he.jpg" alt="Magic Edit in Hebrew" /></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Home</sub></td>
-    <td align="center"><sub>Editor</sub></td>
-    <td align="center"><sub>Export</sub></td>
-    <td align="center"><sub>Magic Edit · Hebrew</sub></td>
-  </tr>
-</table>
+**The project is yours too:** a backup puts the timeline and all its media into one `.novacut` file, which opens in NovaCut in any other browser.
 
-### NovaCut Web
+<br clear="both">
 
-<table>
-  <tr>
-    <td width="62%"><img src="docs/screenshots/editor-light-he.jpg" alt="Light theme, Hebrew right-to-left interface" /></td>
-    <td width="38%" rowspan="2" align="center"><img src="docs/screenshots/mobile.jpg" alt="NovaCut on a phone" width="88%" /></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/dashboard.jpg" alt="Projects dashboard with quick formats" /></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Light theme · Hebrew (RTL) · Projects dashboard</sub></td>
-    <td align="center"><sub>Mobile</sub></td>
-  </tr>
-</table>
+### Use it on a phone, offline, or in Hebrew
 
-## 🚀 Get started
+- **On a phone,** the picture, the playback buttons and the timeline share the first screen, and the tools move to a bar at the bottom.
+- **Offline,** the editor still opens, edits and exports, as long as you have visited it once. Install it from the browser and it gets an icon and a window of its own.
+- **In Hebrew,** the whole layout turns right to left. It also speaks English, Spanish, French and German, in a dark theme or a light one.
 
-| Option | How |
+<p align="center">
+  <img src="docs/assets/editor-hebrew-light.webp" alt="The same project in Hebrew and in the light theme: the tools are on the right, the color sliders on the left, and the timeline still runs left to right" width="75.5%">
+  &nbsp;
+  <img src="docs/assets/phone-editor.webp" alt="The same project in a phone's browser: the picture, the playback buttons and the timeline on one screen, and the tools in a bar at the bottom" width="20.4%">
+</p>
+
+## On Android, it can make the first cut for you
+
+NovaCut Pro is a separate app, written for Android. Give its *Magic Edit* a few photos and videos and pick a style: Energetic, Cinematic, Calm or Memories. It builds a video with cuts, transitions, a color look and music, and leaves you with a normal project in which everything can still be changed.
+
+<p align="center">
+  <img src="assets/landing/home.jpg" alt="NovaCut Pro home screen: a New project button, the Magic Edit styles Energetic, Cinematic and Calm, and recent projects" width="30%">
+  &nbsp;
+  <img src="assets/landing/editor.jpg" alt="NovaCut Pro editor: the video above a timeline of real frames, with split, trim, speed, filter and adjust tools" width="30%">
+  &nbsp;
+  <img src="assets/landing/export.jpg" alt="NovaCut Pro export: format, quality from 720p to 4K with the expected file size, sound only, and SRT captions" width="30%">
+</p>
+
+<p align="center"><a href="https://github.com/office212/novacut/releases/latest"><b>Download NovaCut Pro</b></a> · 0.8 MB · Android 8 or later · no internet permission</p>
+
+| | NovaCut Web | NovaCut Pro |
+| --- | --- | --- |
+| **Runs in** | A browser, on a computer or a phone | Android 8 or later |
+| **Magic Edit** | No | Yes |
+| **Voice-over and text-to-speech** | No | Yes |
+| **Sound-only and SRT subtitle export** | No | Yes |
+| **Your own photos, videos and music** | Yes | Yes |
+| **Green screen** | Yes | Yes |
+| **Video file** | WebM, or MP4 where the browser can make it | MP4, from the phone's hardware encoder |
+| **Without a connection** | After the first visit | Always |
+| **Languages** | Hebrew, English, Spanish, French, German | The same five |
+
+<details>
+<summary>Installing the APK, and checking that it is the original</summary>
+
+<br>
+
+1. On the phone, open the [latest release](https://github.com/office212/novacut/releases/latest) and tap `NovaCut-Pro-<version>.apk`.
+2. The first time, Android asks you to allow installs from your browser or file manager. Allow it and open the file again.
+
+Every release lists the SHA-256 checksum of each download and the fingerprint of the signing certificate, so you can check a file before opening it.
+
+`NovaCut-Web-<version>.apk`, in the same release, is the browser editor packaged as an app, for Android 7 or later.
+
+</details>
+
+## Your footage stays on your device
+
+NovaCut has no server, so there is nowhere to upload to. Opening the editor loads nothing from any other site, and an [automated test](tests/smoke.spec.js) keeps it that way. NovaCut Pro goes further: it has no permission to use the internet at all.
+
+| What you make | Where it is kept |
 | --- | --- |
-| 🤖 **Android: NovaCut Pro** | Download `NovaCut-Pro-<version>.apk` from the [latest release](https://github.com/office212/novacut/releases/latest) and open it on your phone. The native editor: real video import, voice-over and hardware-accelerated export. |
-| 🤖 **Android: NovaCut Web** | `NovaCut-Web-<version>.apk` from the same release: the web editor as an Android app. |
-| 🌐 **Use it online** | Open **[office212.github.io/novacut/app](https://office212.github.io/novacut/app/)**. That's it. |
-| 💻 **Install on desktop** | In Chrome or Edge, click **Install** in the address bar. On iPhone, **Share → Add to Home Screen**. |
-| 📦 **Offline copy** | `NovaCut-Web-<version>.zip` from the release: unzip and open `index.html`. |
-| 🛠️ **Run from source** | See [Development](#-development) below. |
+| Imported photos, videos and sounds | Your browser's on-device database (IndexedDB) |
+| Projects and settings | Your browser's local storage |
+| Videos, snapshots and backups | Your downloads folder |
 
-> **Installing an APK:** Android asks you to allow installs from your browser or file manager the first time. Every release lists SHA-256 checksums so you can verify the download.
+There are no analytics and no cookies. The full text is in the [privacy policy](https://office212.github.io/novacut/#privacy).
 
-### Two apps, one project
+One thing is up to your phone: if Android's own backup is switched on, it may include the projects you keep in NovaCut Pro.
 
-| | **NovaCut Pro** (Android) | **NovaCut Web** (browser & Android) |
-| --- | :---: | :---: |
-| Code | Native Java, `android-native/` | HTML/JS, `app/` (+ `android-web/` wrapper) |
-| Magic Edit: a finished video from your clips in one tap | ✅ | — |
-| Import your own photos and videos | ✅ | ✅ |
-| Import your own music | ✅ | ✅ |
-| Green screen (chroma key) | ✅ | ✅ |
-| Voice-over recording & text-to-speech | ✅ | — |
-| Export | MP4 via the hardware encoder, as fast as the phone allows | MP4 or WebM (depends on the browser), as fast as the computer allows |
-| Works offline | ✅ (no internet permission at all) | ✅ |
-| Languages | HE · EN · ES · FR · DE | HE · EN · ES · FR · DE |
+## Know this before you start
 
-### ⌨️ Keyboard shortcuts
+- **It is new in public.** The first open-source release came out on December 21, 2026, and most releases since then are fixes. Keep your original files.
+- **Clearing your browser's data deletes your projects.** Save a backup of the ones that matter: *Export Video*, then *Download Project Backup*.
+- **On the web, video is exported at 30 frames a second,** as WebM by default. MP4 depends on your browser.
+- **On the web, reversed and frozen clips are silent,** and there is no voice-over recording.
+- **It isn't on Google Play.** The Android apps are APK files on the [releases page](https://github.com/office212/novacut/releases).
+- **The automated tests use Chromium,** at desktop and phone size. Firefox and Safari are not covered.
 
-| Key | Action | | Key | Action |
-| :---: | --- | --- | :---: | --- |
-| <kbd>Space</kbd> | Play / pause | | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo |
-| <kbd>S</kbd> | Split clip at playhead | | <kbd>Ctrl</kbd>+<kbd>Y</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | Redo |
-| <kbd>D</kbd> | Duplicate selection | | <kbd>←</kbd> <kbd>→</kbd> | Step 100 ms |
-| <kbd>Del</kbd> | Delete selection | | <kbd>M</kbd> | Add beat marker |
-| <kbd>Esc</kbd> | Close dialog | | *double-click a slider* | Reset to default |
+<details>
+<summary><b>What does it cost?</b></summary>
 
-## 📲 Install as an app
+<br>
 
-NovaCut Pro ships a web app manifest and a service worker. After the first visit, the editor, its fonts and styles are cached, so it opens instantly and works **fully offline**. Updates download in the background the next time you're online.
+Nothing. There is no paid version, no ads and no watermark. The code is under the [MIT license](LICENSE).
 
-## 🌍 Languages
+</details>
 
-| 🇮🇱 עברית | 🇺🇸 English | 🇪🇸 Español | 🇫🇷 Français | 🇩🇪 Deutsch |
-| :---: | :---: | :---: | :---: | :---: |
-| RTL | LTR | LTR | LTR | LTR |
+<details>
+<summary><b>Which files can I use, and what do I get back?</b></summary>
 
-Want to add a language? Add it to the dictionaries in `app/js/i18n.js` and `app/js/i18n-ui.js` and open a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
+<br>
 
-## 🔒 Privacy
+Bring any photos, videos and sounds that your browser can open. You get back a WebM or MP4 video, a PNG of any frame, or a `.novacut` backup. NovaCut Pro can also export the sound alone, and the titles as SRT subtitles.
 
-- Your media and projects never leave your device. There is **no backend**.
-- Projects and settings are stored in your browser's local storage, and imported photos, videos and music in its on-device database (IndexedDB).
-- No analytics, no cookies, no CDN calls: fonts and CSS are bundled with the app.
-- Clearing the site data in your browser deletes everything, so keep a backup of projects that matter: **Export → Project backup** saves the project and its media in one `.novacut` file.
+</details>
 
-Full policy: [office212.github.io/novacut/#privacy](https://office212.github.io/novacut/#privacy).
+<details>
+<summary><b>Is there an iPhone app?</b></summary>
 
-## 🧠 How it works
+<br>
+
+No. You can add the browser editor to the Home Screen with **Share → Add to Home Screen**, but Safari is not among the browsers it is tested in.
+
+</details>
+
+<details>
+<summary><b>What is inside?</b></summary>
+
+<br>
+
+Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.com/Vanilagy/mediabunny) writes the video files, and the fonts and icons are open source. All of it is served with the editor, and none of it is fetched from elsewhere. NovaCut Pro is written in Java and uses no third-party libraries.
+
+</details>
+
+## Every tool, shortcut and way to run it
+
+<details>
+<summary><b>Every tool in the browser editor</b></summary>
+
+<br>
+
+- **Formats:** 9:16 for Reels and TikTok, 16:9 for YouTube, 1:1 and 4:5. You can switch at any time.
+- **Timeline:** video, text, shapes and audio lanes. Trim, split, duplicate, drag to move, magnetic snapping, beat markers and zoom. Click a lane's name to hide or mute it.
+- **Looks:** Vivid, Warm, Cool, B&W, Sepia, Vignette, VHS and 8mm Film, on one clip or on all of them.
+- **Color:** brightness, contrast, saturation, warmth and opacity.
+- **Transitions:** fade, slide, zoom, wipe and glitch.
+- **Clips:** speed from 0.25× to 4×, reverse, freeze frame, rotate, flip, zoom, picture-in-picture and green screen.
+- **Text, shapes and stickers:** four title styles, five entrances, circle, rectangle, arrow, line and 12 emoji.
+- **Sound:** your own files, with their real waveform, and built-in music and effects that the editor generates itself. A meter shows the level while you play.
+- **Backgrounds:** six animated scenes drawn in code.
+- **Brand kit:** your business name and phone number, added as a title near the bottom of the picture.
+- **Out:** video, a PNG of the current frame at full size, and project backups.
+
+</details>
+
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
+
+<br>
+
+| Key | What it does |
+| :---: | --- |
+| <kbd>Space</kbd> | Play or pause |
+| <kbd>S</kbd> | Split the clip at the playhead |
+| <kbd>D</kbd> | Duplicate the selection |
+| <kbd>Del</kbd> | Delete the selection |
+| <kbd>M</kbd> | Add a beat marker |
+| <kbd>←</kbd> <kbd>→</kbd> | Step 100 ms |
+| <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Undo |
+| <kbd>Ctrl</kbd> + <kbd>Y</kbd>, or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> | Redo |
+| <kbd>Esc</kbd> | Close a dialog |
+| Double-click a slider | Back to its default |
+
+On a Mac, <kbd>⌘</kbd> works in place of <kbd>Ctrl</kbd>.
+
+</details>
+
+<details>
+<summary><b>Install it, or keep an offline copy</b></summary>
+
+<br>
+
+- **On a computer:** in Chrome or Edge, click **Install** in the address bar.
+- **On an iPhone:** **Share → Add to Home Screen**.
+- **As a folder on your disk:** download `NovaCut-Web-<version>.zip` from the [latest release](https://github.com/office212/novacut/releases/latest), unzip it and open `index.html`.
+- **As an Android app:** `NovaCut-Web-<version>.apk`, from the same release.
+
+After the first visit the editor, its fonts and its styles are kept in the browser, so it opens without a connection. Updates download in the background the next time you are online.
+
+</details>
+
+<details>
+<summary><b>Five languages, right to left included</b></summary>
+
+<br>
+
+Hebrew, English, Spanish, French and German. The editor opens in your browser's language, and you can change it at any time.
+
+To add a language, add it to the dictionaries in `app/js/i18n.js` and `app/js/i18n-ui.js` and open a pull request. The details are in [CONTRIBUTING.md](CONTRIBUTING.md#translations).
+
+</details>
+
+## Take it apart
+
+The browser editor runs as it is, with nothing to compile. You need Node.js 20.19 or newer to work on it.
+
+```bash
+git clone https://github.com/office212/novacut.git
+cd novacut
+npm install
+npm run serve                    # http://localhost:8080/app/
+```
+
+Before you send a change:
+
+```bash
+npm run build                    # styles, fonts, icons, offline file list
+npx playwright install chromium  # first time only
+npm test                         # end-to-end tests, desktop and phone
+```
+
+The preview and the exported video are drawn by the same canvas renderer:
+
+```mermaid
+flowchart TB
+  picture["Clips, titles, shapes"] --> renderer["One canvas renderer"]
+  sound["Music and sounds"] --> mix["Mixed by Web Audio"]
+  renderer --> preview["Live preview"]
+  renderer --> encoder["WebCodecs,<br>frame by frame"]
+  mix --> encoder
+  encoder --> file["Video file"]
+```
+
+<details>
+<summary><b>How it works, in more detail</b></summary>
+
+<br>
+
+- **Rendering:** a single `<canvas>` renderer draws clips, transitions, picture-in-picture, shapes and animated text. The same renderer draws the live preview and, at a higher scale, the exported frames.
+- **Export:** frames are rendered one by one to an off-screen canvas and encoded with WebCodecs through [Mediabunny](https://github.com/Vanilagy/mediabunny), with the soundtrack mixed offline by Web Audio. The export continues when you switch tabs. Browsers without the needed codecs play the project into a `MediaRecorder` instead.
+- **Export on Android:** frames go to the hardware encoder through OpenGL with exact timestamps, so an export is not tied to real time.
+- **State:** plain JavaScript objects, persisted to `localStorage`, with a 40-step undo history.
 
 ```
 android-native/           ← NovaCut Pro for Android (Java, no third-party libraries)
@@ -183,25 +344,14 @@ app/
 └── sw.js                 ← offline cache (file list and version are generated)
 ```
 
-- **Rendering:** a single `<canvas>` renderer draws clips, transitions, picture-in-picture, shapes and animated text. The same renderer draws the live preview and, at a higher scale, the exported frames.
-- **Export:** frames are rendered one by one to an off-screen canvas and encoded with WebCodecs through [Mediabunny](https://github.com/Vanilagy/mediabunny), with the soundtrack mixed offline by Web Audio. Browsers without the needed codecs play the project into a `MediaRecorder` instead. On Android, frames go to the hardware encoder through OpenGL with exact timestamps, so exports are not tied to real time.
-- **State:** plain JavaScript objects, persisted to `localStorage`, with a 40-step undo history.
+</details>
 
-## 🛠️ Development
+<details>
+<summary><b>Building the Android apps</b></summary>
 
-Requires **Node.js 20.19+**.
+<br>
 
-```bash
-git clone https://github.com/office212/novacut.git
-cd novacut
-npm install
-npm run build                    # styles, fonts, icons, offline file list
-npm run serve                    # http://localhost:8080/app/
-npx playwright install chromium  # first time only
-npm test                         # end-to-end tests, desktop + mobile
-```
-
-Android builds need JDK 21 and the Android SDK (`ANDROID_HOME`):
+You need JDK 21 and the Android SDK (`ANDROID_HOME`):
 
 ```bash
 npm run android:native           # → android-native/app/build/outputs/apk/release/
@@ -210,52 +360,41 @@ npm run android:web              # → android-web/app/build/outputs/apk/release
 
 Without signing secrets, release APKs are signed with your local debug key. CI uses the `NOVACUT_KEYSTORE_BASE64`, `NOVACUT_KEYSTORE_PASSWORD`, `NOVACUT_KEY_ALIAS` and `NOVACUT_KEY_PASSWORD` repository secrets when they are set.
 
-Releases are automated: when a new `version` in `package.json` lands on `main`, the [Release workflow](.github/workflows/release.yml) runs the tests, builds both APKs and the web ZIP, tags the commit and publishes a GitHub release with the CHANGELOG notes and SHA-256 checksums. On every pull request, CI also launches both APKs on an Android emulator.
+</details>
 
-## 🗺️ Roadmap
+<details>
+<summary><b>How a release is made</b></summary>
+
+<br>
+
+When a new `version` in `package.json` lands on `main`, the [Release workflow](.github/workflows/release.yml) runs the tests, builds both APKs and the web ZIP, tags the commit and publishes a GitHub release with the [changelog](CHANGELOG.md) notes and SHA-256 checksums. On every pull request, CI also launches both APKs on an Android emulator.
+
+</details>
+
+### Lend a hand
+
+Bug reports, translations, fixes and ideas are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md) or [open an issue](https://github.com/office212/novacut/issues/new/choose). There is a [Code of Conduct](CODE_OF_CONDUCT.md), and security problems go [in private](SECURITY.md).
+
+**Still open on the roadmap:** voice-over recording on the web, and a Google Play listing.
+
+<details>
+<summary>Done so far</summary>
+
+<br>
 
 - [x] Android app (NovaCut Pro, native) and the web editor as an APK
 - [x] Project backup and import, media included (web)
 - [x] Web: import videos and music, chroma key, MP4 export where the browser supports it
-- [ ] Web: voice-over recording
 - [x] Web: exports faster than real time
-- [ ] Google Play listing
 
-Ideas and pull requests are welcome. Check the [issues](https://github.com/office212/novacut/issues).
+</details>
 
-## 🤝 Contributing
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started and the [Code of Conduct](CODE_OF_CONDUCT.md) before taking part. Report security issues privately as described in [SECURITY.md](SECURITY.md).
-
-## 📄 License
-
-[MIT](LICENSE) © 2026 CC DESIGN. Bundled fonts are licensed under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro for Android uses the [Rubik](android-native/FONT-LICENSE-Rubik.txt) typeface (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC); the web editor uses [Lucide](app/icons/LUCIDE-LICENSE.txt) too, and [Mediabunny](app/vendor/MEDIABUNNY-LICENSE.txt) (MPL 2.0) to export video.
+**License:** [MIT](LICENSE) © 2026 CC DESIGN. The bundled fonts are under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro uses the [Rubik](android-native/FONT-LICENSE-Rubik.txt) typeface (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC). The web editor uses [Lucide](app/icons/LUCIDE-LICENSE.txt) too, and [Mediabunny](app/vendor/MEDIABUNNY-LICENSE.txt) (MPL 2.0) to export video.
 
 ---
 
-<div dir="rtl">
+<p align="center"><b>Cut a Reel in a browser tab. Upload nothing.</b></p>
 
-## 🇮🇱 בעברית
+<table align="center"><tr><td align="center">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://office212.github.io/novacut/app/"><b>Open the editor →</b></a>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<br><sub>A sample project is already on the timeline</sub></td></tr></table>
 
-**NovaCut Pro** הוא עורך וידאו מקצועי לאנדרואיד ולדפדפן: בלי העלאות, בלי חשבון ובלי מעקב. הקוד פתוח ברישיון MIT.
-
-**להורדה לאנדרואיד:** בעמוד [הגרסה האחרונה](https://github.com/office212/novacut/releases/latest) יש שני קובצי APK:
-- `NovaCut-Pro-….apk`: האפליקציה המקורית לאנדרואיד, עם ייבוא סרטונים מהטלפון, הקלטת קריינות וייצוא MP4 מהיר.
-- `NovaCut-Web-….apk`: גרסת הדפדפן כאפליקציה לאנדרואיד.
-
-- **ציר זמן רב־ערוצי:** וידאו, טקסט, צורות ואודיו, עם חיתוך, פיצול, הצמדה מגנטית וסימוני קצב.
-- **פילטרים קולנועיים** והשוואת לפני/אחרי חיה.
-- **עריכה ישירה על המסך:** גוררים טקסט ומדבקות, עם קווי הצמדה למרכז ורשת שלישים.
-- **ייצוא וידאו אמיתי** ב־720p, ‏1080p או 4K, כולל פסקול, וגם צילום פריים ל־PNG וגיבוי פרויקט יחד עם קובצי המדיה שלו.
-- **פרטיות מלאה:** הכל נשמר על המכשיר שלך, בלי בקשות לשרתים חיצוניים.
-- **אפליקציה להתקנה (PWA)** שעובדת גם בלי אינטרנט.
-- **5 שפות** כולל עברית מלאה מימין לשמאל, ערכת נושא כהה ובהירה.
-
-**בלי להתקין כלום:** פותחים את [office212.github.io/novacut/app](https://office212.github.io/novacut/app/) בדפדפן.
-
-</div>
-
-<div align="center">
-<br />
-<sub>Made with ♥ by <b>CC DESIGN</b> · If NovaCut helps you, give it a ⭐</sub>
-</div>
+<p align="center"><sub>Made by CC DESIGN · <a href="https://office212.github.io/novacut/">Website</a> · <a href="https://github.com/office212/novacut/releases">Releases</a> · <a href="https://github.com/office212/novacut/issues/new/choose">Report a bug</a></sub></p>
