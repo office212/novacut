@@ -157,7 +157,7 @@ function openRenameProjectModal(p) {
 function createNewProjectWithRatio(w, h) {
   const p = {
     id: uid(),
-    name: (state.lang === 'he' ? 'פרויקט חדש ' : 'New Project ') + (state.projects.length + 1),
+    name: `${t('newProjectName')} ${state.projects.length + 1}`,
     createdAt: Date.now(),
     outW: w,
     outH: h,

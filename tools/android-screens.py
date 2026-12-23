@@ -219,6 +219,8 @@ if tap("\u05E1\u05E8\u05D8\u05D5\u05DF \u05D4\u05D3\u05D2\u05DE\u05D4", wait=5):
     back()
     shot("25-home-gallery-he", 3)
 log = adb("logcat", "-d")
+for line in re.findall(r"NovaCutExporter: (Rendered .*|OpenGL .*)", log):
+    print("RESULT export:", line, flush=True)
 with open(os.path.join(OUT, "logcat.txt"), "w") as f:
     f.write(log)
 if re.search(r"FATAL EXCEPTION[^\n]*\n[^\n]*Process: " + re.escape(PKG), log):

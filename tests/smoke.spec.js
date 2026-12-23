@@ -34,6 +34,22 @@ test('landing page links to the app and loads without errors', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+for (const [locale, lang] of [['he-IL', 'he'], ['de-DE', 'de'], ['ja-JP', 'en']]) {
+  test(`a first visit from ${locale} opens in "${lang}", fits the screen and loads nothing from other sites`, async ({ browser, isMobile }) => {
+    const context = await browser.newContext({ locale, isMobile, viewport: { width: isMobile ? 390 : 1280, height: 844 } });
+    const page = await context.newPage();
+    const external = [];
+    page.on('request', (r) => { if (!/^(http:\/\/(localhost|127\.0\.0\.1)|data:|blob:)/.test(r.url())) external.push(r.url()); });
+    for (const url of ['http://localhost:4173/', 'http://localhost:4173/app/']) {
+      await page.goto(url);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      expect(await page.evaluate(() => window.innerWidth)).toBe(isMobile ? 390 : 1280);
+    }
+    expect(external).toEqual([]);
+    await context.close();
+  });
+}
+
 test('editor loads with no errors and no third-party requests', async ({ page }) => {
   const errors = watchErrors(page);
   const external = [];

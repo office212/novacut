@@ -42,7 +42,7 @@ function uid() {
 function createDefaultProjects() {
   const p1 = {
     id: 'proj_reel_demo',
-    name: 'קמפיין השקה — Reels 9:16',
+    name: t('demoReel'),
     createdAt: Date.now() - 3600000,
     outW: 1080,
     outH: 1920,
@@ -80,7 +80,7 @@ function createDefaultProjects() {
         font: 'sans', animIn: 'pop', animOut: 'fade'
       },
       {
-        id: 't2', text: 'סטודיו עריכה ברמת על ✨', startMs: 3800, durationMs: 3600,
+        id: 't2', text: t('demoText'), startMs: 3800, durationMs: 3600,
         posX: 0.5, posY: 0.78, sizeSp: 32, color: '#FFD60A', bgColor: '#0F172A',
         font: 'sans', animIn: 'slide-up', animOut: 'fade'
       }
@@ -106,7 +106,7 @@ function createDefaultProjects() {
 
   const p2 = {
     id: 'proj_yt_demo',
-    name: 'מצגת מוצר — YouTube 16:9',
+    name: t('demoVideo'),
     createdAt: Date.now() - 86400000,
     outW: 1920,
     outH: 1080,
@@ -152,7 +152,9 @@ function createDefaultProjects() {
 function loadState() {
   try {
     const savedLang = localStorage.getItem('novacut_lang');
-    if (savedLang && I18N[savedLang]) state.lang = savedLang;
+    // First visit: the browser's language, when it is one of ours.
+    const wanted = [savedLang, ...(navigator.languages || [])].map(l => String(l || '').toLowerCase().split('-')[0].replace('iw', 'he'));
+    state.lang = wanted.find(l => I18N[l]) || 'en';
     const savedTheme = localStorage.getItem('novacut_theme');
     if (savedTheme === 'light' || savedTheme === 'dark') state.theme = savedTheme;
     const savedProjs = localStorage.getItem('novacut_projects_v96');

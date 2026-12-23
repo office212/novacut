@@ -9,7 +9,7 @@
 ### A studio-grade video editor for Android and the web.
 **No uploads. No account. No tracking. Free and open source.**
 
-[![Open the app](https://img.shields.io/badge/▶_Open_the_app-office212.github.io-6366F1?style=for-the-badge)](https://office212.github.io/novacut/app/)
+[![Open the app](https://img.shields.io/badge/▶_Open_the_app-office212.github.io-FF7A1A?style=for-the-badge)](https://office212.github.io/novacut/app/)
 [![Download APK](https://img.shields.io/github/v/release/office212/novacut?style=for-the-badge&label=Android%20APK&logo=android&logoColor=white&color=F97316)](https://github.com/office212/novacut/releases/latest)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/office212/novacut/ci.yml?branch=main&label=CI&logo=github)](https://github.com/office212/novacut/actions/workflows/ci.yml)
@@ -48,7 +48,7 @@
   <tr>
     <td valign="top">
       <h3>🎬 Real video export</h3>
-      Renders a clean frame-by-frame recording at <b>720p, 1080p or 4K</b> with the soundtrack, as WebM. Plus PNG snapshots and JSON project backups.
+      Records your project at <b>720p, 1080p or 4K</b> with the soundtrack, as MP4 where the browser supports it and WebM elsewhere. Plus PNG snapshots and project backups that include your media.
     </td>
     <td valign="top">
       <h3>🔒 Private by design</h3>
@@ -70,7 +70,7 @@
     </td>
     <td valign="top">
       <h3>⚡ Zero install</h3>
-      One HTML file plus static assets. No framework, no server, no build step needed to run it.
+      Plain HTML, CSS and JavaScript. No framework, no server, no build step needed to run it.
     </td>
   </tr>
 </table>
@@ -129,10 +129,11 @@
 | --- | :---: | :---: |
 | Code | Native Java, `android-native/` | HTML/JS, `app/` (+ `android-web/` wrapper) |
 | Magic Edit: a finished video from your clips in one tap | ✅ | — |
-| Import videos from your phone | ✅ | Photos for now |
-| Import your own music | ✅ | Built-in soundtrack |
+| Import your own photos and videos | ✅ | ✅ |
+| Import your own music | ✅ | ✅ |
+| Green screen (chroma key) | ✅ | ✅ |
 | Voice-over recording & text-to-speech | ✅ | — |
-| Export | MP4 via the hardware encoder | WebM, 720p / 1080p / 4K |
+| Export | MP4 via the hardware encoder, as fast as the phone allows | MP4 or WebM (depends on the browser), recorded in real time |
 | Works offline | ✅ (no internet permission at all) | ✅ |
 | Languages | HE · EN · ES · FR · DE | HE · EN · ES · FR · DE |
 
@@ -156,14 +157,14 @@ NovaCut Pro ships a web app manifest and a service worker. After the first visit
 | :---: | :---: | :---: | :---: | :---: |
 | RTL | LTR | LTR | LTR | LTR |
 
-Want to add a language? Copy one of the dictionaries in `app/index.html` (`I18N` and `I18N_EXTRA`) and open a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Want to add a language? Add it to the dictionaries in `app/js/i18n.js` and `app/js/i18n-ui.js` and open a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 🔒 Privacy
 
 - Your media and projects never leave your device. There is **no backend**.
-- Projects, settings and uploaded images (downscaled) are stored in your browser's local storage.
+- Projects and settings are stored in your browser's local storage, and imported photos, videos and music in its on-device database (IndexedDB).
 - No analytics, no cookies, no CDN calls: fonts and CSS are bundled with the app.
-- Clearing the site data in your browser deletes everything.
+- Clearing the site data in your browser deletes everything, so keep a backup of projects that matter: **Export → Project backup** saves the project and its media in one `.novacut` file.
 
 Full policy: [office212.github.io/novacut/#privacy](https://office212.github.io/novacut/#privacy).
 
@@ -173,16 +174,17 @@ Full policy: [office212.github.io/novacut/#privacy](https://office212.github.io/
 android-native/           ← NovaCut Pro for Android (Java, no third-party libraries)
 android-web/              ← Capacitor wrapper that packages app/ as the NovaCut Web APK
 app/
-├── index.html            ← the whole editor: UI, state, renderer, timeline, export (vanilla JS)
-├── assets/app.css        ← precompiled Tailwind CSS (generated)
+├── index.html            ← the page
+├── css/                  ← editor.css, and tailwind.css (generated)
+├── js/                   ← the editor in vanilla JS: media, state, audio, renderer, timeline, export…
 ├── fonts/                ← Inter, Heebo, JetBrains Mono (variable woff2, OFL-1.1)
 ├── icons/                ← PWA and favicon icons
 ├── manifest.webmanifest  ← install metadata
-└── sw.js                 ← offline cache
+└── sw.js                 ← offline cache (file list and version are generated)
 ```
 
 - **Rendering:** a single `<canvas>` renderer draws clips, transitions, picture-in-picture, shapes and animated text. The same renderer draws the live preview and, at a higher scale, the exported frames.
-- **Export:** frames are rendered in real time to an off-screen canvas and recorded with `MediaRecorder`; the Web Audio soundtrack is mixed into the same stream.
+- **Export:** frames are rendered in real time to an off-screen canvas and recorded with `MediaRecorder`; the Web Audio soundtrack is mixed into the same stream. On Android, frames go to the hardware encoder through OpenGL with exact timestamps, so exports are not tied to real time.
 - **State:** plain JavaScript objects, persisted to `localStorage`, with a 40-step undo history.
 
 ## 🛠️ Development
@@ -193,7 +195,7 @@ Requires **Node.js 20+**.
 git clone https://github.com/office212/novacut.git
 cd novacut
 npm install
-npm run build                    # compile Tailwind + copy fonts
+npm run build                    # styles, fonts, icons, offline file list
 npm run serve                    # http://localhost:8080/app/
 npx playwright install chromium  # first time only
 npm test                         # end-to-end tests, desktop + mobile
@@ -213,11 +215,10 @@ Releases are automated: when a new `version` in `package.json` lands on `main`, 
 ## 🗺️ Roadmap
 
 - [x] Android app (NovaCut Pro, native) and the web editor as an APK
-- [x] Project import from `.novacut.json` backups (web)
-- [ ] Web: import real video files (currently photos and built-in animated scenes)
-- [ ] Web: import your own music and voice-over (currently a built-in synthesized soundtrack)
-- [ ] Web: chroma key (green screen); the toggle exists but has no effect yet
-- [ ] Web: MP4 export where the browser supports it
+- [x] Project backup and import, media included (web)
+- [x] Web: import videos and music, chroma key, MP4 export where the browser supports it
+- [ ] Web: voice-over recording
+- [ ] Web: exports faster than real time
 - [ ] Google Play listing
 
 Ideas and pull requests are welcome. Check the [issues](https://github.com/office212/novacut/issues).
@@ -228,7 +229,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started and the [Code of Conduct]
 
 ## 📄 License
 
-[MIT](LICENSE) © 2026 CC DESIGN. Bundled fonts are licensed under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro for Android uses the [Rubik](android-native/FONT-LICENSE-Rubik.txt) typeface (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC).
+[MIT](LICENSE) © 2026 CC DESIGN. Bundled fonts are licensed under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro for Android uses the [Rubik](android-native/FONT-LICENSE-Rubik.txt) typeface (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC); the web editor uses [Lucide](app/icons/LUCIDE-LICENSE.txt) too.
 
 ---
 
@@ -245,7 +246,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started and the [Code of Conduct]
 - **ציר זמן רב־ערוצי:** וידאו, טקסט, צורות ואודיו, עם חיתוך, פיצול, הצמדה מגנטית וסימוני קצב.
 - **פילטרים קולנועיים** והשוואת לפני/אחרי חיה.
 - **עריכה ישירה על המסך:** גוררים טקסט ומדבקות, עם קווי הצמדה למרכז ורשת שלישים.
-- **ייצוא וידאו אמיתי** ב־720p, ‏1080p או 4K, כולל פסקול, וגם צילום פריים ל־PNG וגיבוי פרויקט ל־JSON.
+- **ייצוא וידאו אמיתי** ב־720p, ‏1080p או 4K, כולל פסקול, וגם צילום פריים ל־PNG וגיבוי פרויקט יחד עם קובצי המדיה שלו.
 - **פרטיות מלאה:** הכל נשמר על המכשיר שלך, בלי בקשות לשרתים חיצוניים.
 - **אפליקציה להתקנה (PWA)** שעובדת גם בלי אינטרנט.
 - **5 שפות** כולל עברית מלאה מימין לשמאל, ערכת נושא כהה ובהירה.
