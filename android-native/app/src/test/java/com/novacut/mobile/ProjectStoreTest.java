@@ -15,6 +15,7 @@ import com.novacut.mobile.models.Clip;
 import com.novacut.mobile.models.Project;
 import com.novacut.mobile.ui.ThemeHelper;
 
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -28,6 +29,12 @@ import java.util.Arrays;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 36)
 public class ProjectStoreTest {
+
+    /** The app cleans up in the background when it starts; these tests make files that look old. */
+    @Before
+    public void waitForTheCleanupAtStart() throws Exception {
+        for (Thread t : Thread.getAllStackTraces().keySet()) if (t.getName().equals("cleanup")) t.join();
+    }
 
     @Test
     public void removedSoundIsDeletedOnlyWhenNoProjectUsesIt() throws Exception {
