@@ -136,6 +136,7 @@ if tap("Video title"):
     back()  # hide the keyboard
 shot("03-magic")
 tap("Choose photos and videos", wait=4)
+wait_for("a-video", 60)  # a slow device lists the files late
 shot("04-picker")
 if tap("a-video", hold=900) and tap("b-photo") and tap("c-photo"):
     tap("Select", wait=2)

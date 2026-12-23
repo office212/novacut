@@ -293,6 +293,12 @@ public class ThemeHelper {
         }
     }
 
+    /** Like setPaddingRelative, which on Android 16 kept the left-to-right sides in Hebrew. */
+    public static void setPaddingStartEnd(View v, int start, int top, int end, int bottom) {
+        boolean rtl = LocaleHelper.isRtl(v.getContext());
+        v.setPadding(rtl ? end : start, top, rtl ? start : end, bottom);
+    }
+
     /**
      * From Android 15 the app is drawn behind the status and navigation bars, the camera cutout and
      * the keyboard. This keeps a view's content clear of them; on older versions there is nothing to add.

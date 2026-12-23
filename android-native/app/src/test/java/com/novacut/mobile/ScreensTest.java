@@ -1,5 +1,6 @@
 package com.novacut.mobile;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
@@ -162,6 +163,28 @@ public class ScreensTest {
         tour("en", true, new String[]{"Demo reel", "Magic", "Format", "More", "Export", "Text"});
         Activity s = Robolectric.buildActivity(SettingsActivity.class).setup().get();
         shot(s, "en-dark-settings");
+    }
+
+    /** How far a view is from the screen's right edge, or from its left edge, in dp. */
+    private static float gap(Activity a, String text, boolean fromRight) {
+        View v = find(a.getWindow().getDecorView(), text);
+        int[] at = new int[2];
+        v.getLocationInWindow(at);
+        int px = fromRight ? a.getWindow().getDecorView().getWidth() - at[0] - v.getWidth() : at[0];
+        return px / a.getResources().getDisplayMetrics().density;
+    }
+
+    @Test
+    public void hebrewHeadersKeepTheirMargins() throws Exception {
+        prefs("he", true);
+        MainActivity home = Robolectric.buildActivity(MainActivity.class).setup().get();
+        settle();
+        assertEquals("home title", 16, gap(home, "NovaCut", true), 1);
+        tap(home, "\u05E1\u05E8\u05D8\u05D5\u05DF \u05D4\u05D3\u05D2\u05DE\u05D4");
+        Intent i = Shadows.shadowOf(home).getNextStartedActivity();
+        EditorActivity ed = Robolectric.buildActivity(EditorActivity.class, i).setup().get();
+        settle();
+        assertEquals("export button", 12, gap(ed, "\u05D9\u05D9\u05E6\u05D5\u05D0", false), 1);
     }
 
     @Test

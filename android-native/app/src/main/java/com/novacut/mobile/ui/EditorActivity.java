@@ -244,7 +244,7 @@ public class EditorActivity extends Activity {
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setBackgroundColor(ThemeHelper.bg(this));
         int pad = dp(12);
-        topBar.setPaddingRelative(dp(4), dp(4), pad, dp(4));
+        ThemeHelper.setPaddingStartEnd(topBar, dp(4), dp(4), pad, dp(4));
         topBar.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
