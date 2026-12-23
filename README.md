@@ -147,7 +147,7 @@ NovaCut Pro is a separate app, written for Android. Give its *Magic Edit* a few 
 | **Green screen** | Yes | Yes |
 | **Video file** | WebM, or MP4 where the browser can make it | MP4 |
 | **Offline** | After the first visit | Always |
-| **Languages** | Hebrew, English, Spanish, French, German | The same five |
+| **Speaks** | Hebrew, English, Spanish, French, German | The same five |
 
 <details>
 <summary>Installing the APK, and checking that it is the original</summary>
