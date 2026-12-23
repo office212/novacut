@@ -139,14 +139,14 @@ NovaCut Pro is a separate app, written for Android. Give its *Magic Edit* a few 
 
 | | NovaCut Web | NovaCut Pro |
 | --- | --- | --- |
-| **Runs in** | A browser, on a computer or a phone | Android 8 or later |
+| **Runs in** | A browser | Android 8 or later |
 | **Magic Edit** | No | Yes |
 | **Voice-over and text-to-speech** | No | Yes |
 | **Sound-only and SRT subtitle export** | No | Yes |
 | **Your own photos, videos and music** | Yes | Yes |
 | **Green screen** | Yes | Yes |
-| **Video file** | WebM, or MP4 where the browser can make it | MP4, from the phone's hardware encoder |
-| **Without a connection** | After the first visit | Always |
+| **Video file** | WebM, or MP4 where the browser can make it | MP4 |
+| **Offline** | After the first visit | Always |
 | **Languages** | Hebrew, English, Spanish, French, German | The same five |
 
 <details>
