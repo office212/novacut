@@ -163,6 +163,18 @@ function peaksOf(mediaKey) {
   return (audioPeaks[mediaKey] = peaks);
 }
 
+// Built-in music: one note per beat.
+const SYNTH_BEAT_MS = 480;
+const SYNTH_NOTE_SEC = 0.32;
+const synthWave = (a) => a.type === 'sfx' ? 'triangle' : 'sine';
+const synthVolume = (a) => 0.04 * (a.volume || 1);
+function synthNote(a, beat) {
+  const notes = a.mood === 'dramatic' ? [110, 146.8, 164.8, 130.8]
+              : a.mood === 'calm' ? [261.6, 329.6, 392.0, 523.2]
+              : [330, 392, 493.8, 587.3];
+  return notes[beat % notes.length];
+}
+
 function playSynthTone(freq, durSec, type = 'sine', gainVal = 0.08) {
   try {
     ensureAudioCtx();
@@ -248,18 +260,14 @@ function triggerPlaybackAudioTick(p, timeMs) {
     }
   });
 
-  const beatIndex = Math.floor(timeMs / 480);
+  const beatIndex = Math.floor(timeMs / SYNTH_BEAT_MS);
   if (beatIndex === lastBeepBeat) return;
   lastBeepBeat = beatIndex;
   p.audioTracks.forEach(a => {
     if (a.muted || a.type === 'file') return;
     const end = a.startMs + (a.durationMs || 5000);
     if (timeMs >= a.startMs && timeMs <= end) {
-      const notes = a.mood === 'dramatic' ? [110, 146.8, 164.8, 130.8]
-                  : a.mood === 'calm' ? [261.6, 329.6, 392.0, 523.2]
-                  : [330, 392, 493.8, 587.3];
-      const f = notes[beatIndex % notes.length];
-      playSynthTone(f, 0.32, a.type === 'sfx' ? 'triangle' : 'sine', 0.04 * (a.volume || 1));
+      playSynthTone(synthNote(a, beatIndex), SYNTH_NOTE_SEC, synthWave(a), synthVolume(a));
     }
   });
 }
