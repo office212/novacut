@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit;
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = 34, qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = 36, qualifiers = "w411dp-h891dp-xxhdpi")
 public class ScreensTest {
     private final File out = new File("build/screens");
 

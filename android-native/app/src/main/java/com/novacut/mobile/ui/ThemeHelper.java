@@ -3,10 +3,12 @@ package com.novacut.mobile.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 
 /**
@@ -260,6 +262,8 @@ public class ThemeHelper {
         if (act == null) return;
         Window w = act.getWindow();
         if (w == null) return;
+        View content = w.getDecorView().findViewById(android.R.id.content);
+        if (content != null) keepClearOfSystemBars(content);
         boolean light = isLight(act);
         int barColor = bg(act);
         w.setStatusBarColor(barColor);
@@ -287,5 +291,19 @@ public class ThemeHelper {
             }
             decor.setSystemUiVisibility(flags);
         }
+    }
+
+    /**
+     * From Android 15 the app is drawn behind the status and navigation bars, the camera cutout and
+     * the keyboard. This keeps a view's content clear of them; on older versions there is nothing to add.
+     */
+    public static void keepClearOfSystemBars(View v) {
+        if (Build.VERSION.SDK_INT < 30) return;
+        final int left = v.getPaddingLeft(), top = v.getPaddingTop(), right = v.getPaddingRight(), bottom = v.getPaddingBottom();
+        v.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            view.setPadding(left + i.left, top + i.top, right + i.right, bottom + i.bottom);
+            return WindowInsets.CONSUMED;
+        });
     }
 }

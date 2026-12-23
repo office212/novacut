@@ -686,6 +686,7 @@ public class MainActivity extends Activity {
                 });
 
         dlg.setContentView(root);
+        ThemeHelper.keepClearOfSystemBars(root);
         Window w = dlg.getWindow();
         if (w != null) {
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

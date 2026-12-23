@@ -18,12 +18,12 @@ def hasReleaseKey = keystorePath && file(keystorePath).exists()
 
 android {
     namespace 'com.novacut.mobile'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.novacut.mobile"
         minSdk 26
-        targetSdk 34
+        targetSdk 36
         versionCode vMajor * 10000 + vMinor * 100 + vPatch
         versionName pkg.version
     }
@@ -54,6 +54,12 @@ android {
     testOptions {
         unitTests {
             includeAndroidResources = true
+            // Gradle downloads (and CI caches) Android for the tests; Robolectric's own downloader has no cache or retry.
+            all {
+                dependsOn 'robolectricAndroid'
+                systemProperty 'robolectric.offline', 'true'
+                systemProperty 'robolectric.dependency.dir', layout.buildDirectory.dir('robolectric').get().asFile.path
+            }
         }
     }
 
@@ -62,7 +68,18 @@ android {
     }
 }
 
+configurations {
+    robolectricAndroid
+}
+
+tasks.register('robolectricAndroid', Copy) {
+    from configurations.robolectricAndroid
+    into layout.buildDirectory.dir('robolectric')
+}
+
 dependencies {
+    // The Android version in the tests' @Config, as named by the Robolectric version below.
+    robolectricAndroid('org.robolectric:android-all-instrumented:16-robolectric-13921718-i7') { transitive = false }
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.robolectric:robolectric:4.15.1'
+    testImplementation 'org.robolectric:robolectric:4.16'
 }

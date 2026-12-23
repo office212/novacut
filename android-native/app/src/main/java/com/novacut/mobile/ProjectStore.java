@@ -105,4 +105,21 @@ public class ProjectStore {
         File f = new File(projectsDir, id + ".json");
         try { f.delete(); } catch (Exception ignored) {}
     }
+
+    /** Deletes imported files that no saved project mentions any more. */
+    public void deleteUnusedFiles(java.util.Collection<String> paths) {
+        if (paths.isEmpty()) return;
+        java.util.Set<String> used = new java.util.HashSet<>();
+        List<Project> projects = listAll();
+        for (Project p : projects) {
+            for (com.novacut.mobile.models.Clip c : p.clips) used.add(c.src);
+            for (com.novacut.mobile.models.AudioClip a : p.audioTracks) used.add(a.src);
+        }
+        String[] saved = projectsDir.list((dir, name) -> name.endsWith(".json"));
+        if (saved == null || saved.length != projects.size()) return; // one can't be read, so we can't know
+        String ours = projectsDir.getParentFile().getAbsolutePath() + File.separator;
+        for (String path : paths) {
+            if (path != null && path.startsWith(ours) && !used.contains(path)) new File(path).delete();
+        }
+    }
 }

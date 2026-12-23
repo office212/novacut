@@ -3,16 +3,10 @@ package com.novacut.mobile.ui;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
-import android.content.ContentValues;
 import android.content.Intent;
-import android.graphics.Typeface;
-import android.media.MediaMetadataRetriever;
-import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Environment;
-import android.provider.MediaStore;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -28,11 +22,9 @@ import android.widget.SeekBar;
 import android.content.res.ColorStateList;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.widget.CheckBox;
 
 import com.novacut.mobile.ProjectStore;
 import com.novacut.mobile.R;
-import com.novacut.mobile.export.VideoExporter;
 import com.novacut.mobile.models.AudioClip;
 import com.novacut.mobile.models.Clip;
 import com.novacut.mobile.models.Project;
@@ -65,9 +57,19 @@ public class EditorActivity extends Activity {
 
 
     private static final int REQ_PICK_MEDIA = 1001;
-    private static final int REQ_PICK_LOGO = 1004;
+
+    final InlinePanels panels = new InlinePanels(this);
+    final ClipEditor clipEditor = new ClipEditor(this);
+    final TextEditor textEditor = new TextEditor(this);
+    final AudioEditor audioEditor = new AudioEditor(this);
+    final BrandTools brand = new BrandTools(this);
+    final ExportFlow exports = new ExportFlow(this);
+    final ClipThumbs thumbs = new ClipThumbs(this);
+    final MediaFiles files = new MediaFiles(this);
+
+    static final int REQ_PICK_LOGO = 1004;
     private static final int REQ_PICK_BA_IMAGE = 1007;
-    private static final int REQ_WRITE_STORAGE = 1002;
+    static final int REQ_WRITE_STORAGE = 1002;
     private static final int REQ_PICK_AUDIO = 1003;
     private static final int REQ_MAGIC_PICK = 1010;
     /** Style chosen in the Magic Edit sheet, waiting for the media picker result. */
@@ -75,16 +77,16 @@ public class EditorActivity extends Activity {
     /** Optional title typed in the Magic Edit sheet. */
     private String pendingMagicTitle = "";
 
-    private ProjectStore store;
-    private Project project;
+    ProjectStore store;
+    Project project;
     private TextView audioHeader;
-    private PreviewView preview;
+    PreviewView preview;
     private TimelineRenderer renderer;
-    private TimelineView timeline;
+    TimelineView timeline;
     private TextView playOverlay;
     private TextView recordBtn;
     private TextView infoLabel;
-    private LinearLayout dock;
+    LinearLayout dock;
     private LinearLayout emptyState;
     private String selectedClipId;
     private String lastTapClipId;
@@ -111,7 +113,7 @@ public class EditorActivity extends Activity {
         if (src == null || src.isEmpty()) return 0;
         Long v = srcDurCache.get(src);
         if (v == null) {
-            v = probeVideoDuration(src);
+            v = files.probeVideoDuration(src);
             srcDurCache.put(src, v);
         }
         return v;
@@ -123,7 +125,7 @@ public class EditorActivity extends Activity {
             voiceRecorder =
             new com.novacut.mobile.audio.VoiceRecorder();
     /** Guards against concurrent exports (double-tap). */
-    private boolean exporting = false;
+    boolean exporting = false;
     /** Undo/redo stacks hold project JSON snapshots. */
     private final java.util.ArrayDeque<String> undoStack =
             new java.util.ArrayDeque<>();
@@ -189,8 +191,10 @@ public class EditorActivity extends Activity {
     }
 
     /** True while a tool panel (with its own "Back" row) is open in the dock. */
-    private boolean inlinePanelOpen = false;
+    boolean inlinePanelOpen = false;
     private TextView titleLabel;
+    /** Sounds removed in this session; their files are deleted on closing if no project uses them. */
+    private final java.util.Set<String> removedAudio = new java.util.HashSet<>();
 
     @Override
     public void onBackPressed() {
@@ -209,15 +213,16 @@ public class EditorActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        thumbExecutor.execute(() -> {
-            if (frameReader != null) {
+        thumbs.thumbExecutor.execute(() -> {
+            if (thumbs.frameReader != null) {
                 try {
-                    frameReader.release();
+                    thumbs.frameReader.release();
                 } catch (Exception ignored) {
                 }
             }
         });
-        thumbExecutor.shutdown();
+        thumbs.thumbExecutor.shutdown();
+        if (isFinishing()) store.deleteUnusedFiles(removedAudio);
         super.onDestroy();
     }
 
@@ -287,7 +292,7 @@ public class EditorActivity extends Activity {
         exportTop.setPadding(dp(16), dp(8), dp(16), dp(8));
         exportTop.setMinimumHeight(dp(36));
         exportTop.setBackground(Ui.ripple(this, ThemeHelper.primaryGradient(dp(10)), 10));
-        exportTop.setOnClickListener(v -> startExport());
+        exportTop.setOnClickListener(v -> exports.startExport());
         topBar.addView(exportTop);
 
         root.addView(topBar);
@@ -384,9 +389,9 @@ public class EditorActivity extends Activity {
                     return true;
                 } else {
                     if (dragText[0] != null) {
-                        openTextEditor(dragText[0]);
+                        textEditor.openTextEditor(dragText[0]);
                     } else if (dragShape[0] != null) {
-                        openShapeEditor(dragShape[0]);
+                        panels.openShapeEditor(dragShape[0]);
                     } else {
                         togglePlay();
                     }
@@ -528,13 +533,13 @@ public class EditorActivity extends Activity {
 
             @Override
             public void onAddText() {
-                openTextEditor(null);
+                textEditor.openTextEditor(null);
             }
 
             @Override
             public void onTransitionTap(Clip clip) {
                 selectClip(clip.id);
-                showInlineTransition(clip);
+                panels.showInlineTransition(clip);
             }
 
             @Override
@@ -553,7 +558,7 @@ public class EditorActivity extends Activity {
                         && now - lastTapTime < 400) {
                     // Double-tap: straight to the editor.
                     lastTapClipId = null;
-                    openClipEditor(c);
+                    clipEditor.openClipEditor(c);
                 } else {
                     selectClip(c.id);
                 }
@@ -569,7 +574,7 @@ public class EditorActivity extends Activity {
                 if (a.id.equals(lastTapAudioId)
                         && now - lastTapAudioTime < 400) {
                     lastTapAudioId = null;
-                    openAudioEditor(a);
+                    audioEditor.openAudioEditor(a);
                 } else {
                     selectAudio(a.id);
                 }
@@ -584,7 +589,7 @@ public class EditorActivity extends Activity {
                 if (t.id.equals(lastTapTextId)
                         && now - lastTapTextTime < 400) {
                     lastTapTextId = null;
-                    openTextEditor(t);
+                    textEditor.openTextEditor(t);
                 } else {
                     selectText(t.id);
                 }
@@ -597,7 +602,7 @@ public class EditorActivity extends Activity {
                 long now = android.os.SystemClock.uptimeMillis();
                 if (s.id.equals(lastTapShapeId) && now - lastTapShapeTime < 400) {
                     lastTapShapeId = null;
-                    openShapeEditor(s);
+                    panels.openShapeEditor(s);
                 } else {
                     selectShape(s.id);
                 }
@@ -777,7 +782,7 @@ public class EditorActivity extends Activity {
         });
         timeline.setTimeSource(preview);
         timeline.setProject(project);
-        timeline.setThumbProvider(this::frameFor);
+        timeline.setThumbProvider(thumbs::frameFor);
         // ---- Tools: one edge-to-edge bar; panels open in the same place ----
         LinearLayout dockWrap = new LinearLayout(this);
         dockWrap.setBackgroundColor(ThemeHelper.surface(this));
@@ -853,7 +858,7 @@ public class EditorActivity extends Activity {
         return null;
     }
 
-    private void selectAudio(String id) {
+    void selectAudio(String id) {
         selectedAudioId = id;
         if (id != null) {
             selectedClipId = null;
@@ -882,7 +887,7 @@ public class EditorActivity extends Activity {
         return null;
     }
 
-    private void selectText(String id) {
+    void selectText(String id) {
         selectedTextId = id;
         if (id != null) {
             selectedClipId = null;
@@ -908,7 +913,7 @@ public class EditorActivity extends Activity {
         return null;
     }
 
-    private void selectShape(String id) {
+    void selectShape(String id) {
         selectedShapeId = id;
         if (id != null) {
             selectedClipId = null;
@@ -926,20 +931,20 @@ public class EditorActivity extends Activity {
         if (id != null) vibrateTick();
     }
 
-    private String audioTitle(
+    String audioTitle(
             com.novacut.mobile.models.AudioClip a) {
         if (a.name != null && !a.name.isEmpty()) {
             return a.name;
         }
         if ("music".equals(a.type)) return "Music";
-        if ("voice".equals(a.type)) return "Voiceover";
-        if ("tts".equals(a.type)) return "Voice";
+        if ("voice".equals(a.type)) return tr("Voiceover");
+        if ("tts".equals(a.type)) return tr("Voice");
         if ("sfx".equals(a.type)) return I18n.t(this, "Sound Effects (SFX)", "\u05D0\u05E4\u05E7\u05D8\u05D9\u05DD \u05E7\u05D5\u05DC\u05D9\u05D9\u05DD", "Efectos de Sonido", "Effets Sonores", "Soundeffekte");
         return "Audio";
     }
 
     /** Subtle haptic tick on selection. */
-    private void vibrateTick() {
+    void vibrateTick() {
         try {
             android.os.Vibrator v =
                     (android.os.Vibrator) getSystemService(
@@ -957,843 +962,24 @@ public class EditorActivity extends Activity {
         }
     }
 
-    /** Rebuilds the bottom dock for the current selection. */
-    /** Inline audio toolbar. */
-    private void showInlineAudioToolbar(
-            com.novacut.mobile.models.AudioClip a) {
-        if (dock == null) return;
-        LinearLayout row = toolRow();
-        row.addView(makeTool(R.drawable.ic_volume,
-                I18n.t(this, "Volume", "\u05E2\u05D5\u05E6\u05DE\u05D4", "Volumen", "Volume", "Lautst\u00E4rke"), 0xFF8B5CF6,
-                () -> showInlineAudioVolume(a)));
-        row.addView(makeTool(R.drawable.ic_split,
-                "Split", text1Color(),
-                this::splitAudioSelected));
-        row.addView(makeTool(
-                R.drawable.ic_duplicate, "Copy",
-                text1Color(),
-                this::duplicateAudioSelected));
-        row.addView(makeTool(R.drawable.ic_sfx,
-                I18n.t(this, "Trim Silence", "\u05D7\u05EA\u05D5\u05DA \u05E9\u05E7\u05D8", "Cortar silencio", "Couper silence", "Stille k\u00FCrzen"), text1Color(),
-                () -> trimSilence(a)));
-        row.addView(makeTool(R.drawable.ic_mute,
-                a.muted ? getString(R.string.action_unmute) : getString(R.string.action_mute),
-                text1Color(), () -> {
-                    pushUndo();
-                    a.muted = !a.muted;
-                    store.save(project);
-                    refreshAll();
-                }));
-        row.addView(makeTool(R.drawable.ic_delete,
-                "Delete", 0xFFEF4444, () -> {
-                    pushUndo();
-                    project.audioTracks.remove(a);
-                    store.save(project);
-                    selectAudio(null);
-                    refreshAll();
-                }));
-    }
-
-    /** Inline audio volume. */
-    private void showInlineAudioVolume(
-            com.novacut.mobile.models.AudioClip a) {
-        if (dock == null) return;
-        dock.removeAllViews();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col, panelParams());
-        panelHeader(col, I18n.t(this, "Volume", "\u05E2\u05D5\u05E6\u05DE\u05D4", "Volumen", "Volume", "Lautst\u00E4rke"), () -> showInlineAudioToolbar(a));
-        col.addView(makeHint("0-150%"));
-        SeekBar vSb = makeSlider(150,
-                (int) (a.volume * 100));
-        col.addView(vSb);
-        TextView vVal = new TextView(this);
-        vVal.setText(
-                Math.round(a.volume * 100) + "%");
-        vVal.setTextColor(BRAND);
-        col.addView(vVal);
-        vSb.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(
-                            SeekBar sb, int p,
-                            boolean f) {
-                        if (!f) return;
-                        a.volume = p / 100f;
-                        vVal.setText(p + "%");
-                    }
-                    public void onStartTrackingTouch(
-                            SeekBar sb) {
-                        pushUndo();
-                    }
-                    public void onStopTrackingTouch(
-                            SeekBar sb) {
-                        store.save(project);
-                    }
-                });
-    }
-
-    /** Inline text toolbar. */
-    private void showInlineTextToolbar(TextLayer t) {
-        if (dock == null) return;
-        LinearLayout row = toolRow();
-        row.addView(makeTool(R.drawable.ic_edit,
-                getString(R.string.action_edit), BRAND,
-                () -> openTextEditor(t)));
-        row.addView(makeTool(R.drawable.ic_text,
-                getString(R.string.tool_style), 0xFF8B5CF6,
-                () -> showInlineTextStyle(t)));
-        row.addView(makeTool(R.drawable.ic_fit,
-                I18n.t(this, "Center", "\u05DE\u05E8\u05DB\u05D6", "Centrar", "Centrer", "Zentrieren"), 0xFF06B6D4,
-                () -> {
-                    pushUndo();
-                    t.posX = 0.5f;
-                    t.posY = 0.5f;
-                    store.save(project);
-                    if (preview != null) preview.invalidate();
-                    toast(I18n.t(this, "Centered on screen", "\u05DE\u05D5\u05E8\u05DB\u05D6 \u05D1\u05DE\u05E1\u05DA"));
-                }));
-        row.addView(makeTool(R.drawable.ic_duplicate,
-                getString(R.string.tool_copy), 0xFF10B981,
-                () -> {
-                    pushUndo();
-                    TextLayer copy = new TextLayer();
-                    copy.text = t.text;
-                    copy.startMs = t.startMs + 400;
-                    copy.durationMs = t.durationMs;
-                    copy.posX = t.posX;
-                    copy.posY = Math.min(0.9f, t.posY + 0.08f);
-                    copy.sizeSp = t.sizeSp;
-                    copy.color = t.color;
-                    copy.bgColor = t.bgColor;
-                    copy.font = t.font;
-                    copy.animIn = t.animIn;
-                    copy.animOut = t.animOut;
-                    project.textLayers.add(copy);
-                    store.save(project);
-                    refreshAll();
-                    selectText(copy.id);
-                    toast(I18n.t(this, "Duplicated", "\u05E9\u05D5\u05DB\u05E4\u05DC"));
-                }));
-        row.addView(makeTool(R.drawable.ic_delete,
-                getString(R.string.action_delete), 0xFFEF4444, () -> {
-                    pushUndo();
-                    project.textLayers.remove(t);
-                    store.save(project);
-                    selectText(null);
-                    refreshAll();
-                }));
-    }
-
-    /** Inline text style (colors, presets). */
-    private void showInlineTextStyle(TextLayer t) {
-        if (dock == null) return;
-        dock.removeAllViews();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col, panelParams());
-        panelHeader(col, getString(R.string.tool_style), () -> showInlineTextToolbar(t));
-        Runnable live = () -> {
-            if (preview != null)
-                preview.invalidate();
-        };
-        // Color presets
-        final int[] colors = {0xFFFFFFFF,
-                0xFFFFD60A, 0xFFF97316, 0xFFEF4444,
-                0xFF22C55E, 0xFF3B82F6, 0xFF000000};
-        final String[] cnames = {"White",
-                "Yellow", "Orange", "Red", "Green",
-                "Blue", "Black"};
-        HorizontalScrollView hsv =
-                new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        hsv.addView(row);
-        col.addView(hsv);
-        for (int i = 0; i < colors.length; i++) {
-            final int ci = i;
-            TextView chip = makeChip(cnames[i],
-                    t.color == colors[i]);
-            LinearLayout.LayoutParams lp =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT);
-            if (i > 0) lp.setMarginStart(dp(8));
-            chip.setLayoutParams(lp);
-            chip.setOnClickListener(v -> {
-                pushUndo();
-                t.color = colors[ci];
-                store.save(project);
-                for (int j = 0;
-                     j < row.getChildCount(); j++) {
-                    styleChip((TextView) row
-                            .getChildAt(j), j == ci);
-                }
-                live.run();
-            });
-            row.addView(chip);
-        }
-    }
-
-    /**
-     * Inline clip toolbar: icons under the timeline.
-     * Tapping an icon shows its controls inline.
-     */
-    private void showInlineClipToolbar(Clip c) {
-        if (dock == null) return;
-        LinearLayout row = toolRow();
-        row.addView(makeTool(R.drawable.ic_split, "Split", 0, this::splitSelected));
-        row.addView(makeTool(R.drawable.ic_trim, getString(R.string.tool_trim), 0, () -> showInlineTrim(c)));
-        row.addView(makeTool(R.drawable.ic_speed, getString(R.string.tool_speed), 0, () -> showInlineSpeed(c)));
-        row.addView(makeTool(R.drawable.ic_filter, getString(R.string.tool_filter), 0, () -> showInlineFilter(c)));
-        row.addView(makeTool(R.drawable.ic_adjust, getString(R.string.tool_adjust), 0, () -> showInlineAdjust(c)));
-        row.addView(makeTool(R.drawable.ic_style, getString(R.string.tool_style), 0, () -> showInlineStyle(c)));
-        row.addView(makeTool(R.drawable.ic_transition, getString(R.string.tool_transition), 0, () -> showInlineTransition(c)));
-        row.addView(makeTool(R.drawable.ic_effects, getString(R.string.tool_effects), 0, () -> showInlineEffects(c)));
-        row.addView(makeTool(R.drawable.ic_transform, I18n.t(this, "Transform", "\u05E9\u05D9\u05E0\u05D5\u05D9 \u05E6\u05D5\u05E8\u05D4", "Transformar", "Transformer", "Transform"), 0, () -> showInlineTransform(c)));
-        row.addView(makeTool(R.drawable.ic_duplicate, getString(R.string.tool_copy), 0, this::duplicateSelected));
-        row.addView(makeTool(R.drawable.ic_delete, getString(R.string.tool_delete), 0, this::deleteSelected));
-    }
-
-    /** Helper to add a tool to a row. */
-    /** Header of a tool panel: its name, and a check mark that closes it. */
-    private void panelHeader(LinearLayout parent, String title, Runnable close) {
-        inlinePanelOpen = true;
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        t.setTypeface(ThemeHelper.medium());
-        t.setTextColor(text1Color());
-        head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        head.addView(Ui.plainIcon(this, R.drawable.ic_check, tr("Done"), v -> close.run()),
-                new LinearLayout.LayoutParams(dp(44), dp(40)));
-        parent.addView(head);
-    }
-
-
-
-    /** Inline trim controls. */
-    private void showInlineTrim(Clip c) {
-        if (dock == null) return;
-        dock.removeAllViews();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col, panelParams());
-        panelHeader(col, getString(R.string.tool_trim), () -> showInlineClipToolbar(c));
-        Runnable live = () -> {
-            if (preview != null)
-                preview.invalidate();
-            if (timeline != null)
-                timeline.invalidate();
-        };
-        boolean isVideo = "video".equals(c.type);
-        long srcDur = isVideo
-                ? probeVideoDuration(c.src) : 0;
-        long maxDur = (isVideo && srcDur > 1000)
-                ? srcDur : 600000;
-        // Length slider
-        col.addView(makeHint("Length"));
-        SeekBar lenSb = makeSlider(
-                (int) ((maxDur - 500) / 100),
-                (int) ((c.durationMs - 500) / 100));
-        col.addView(lenSb);
-        TextView lenVal = new TextView(this);
-        lenVal.setText(fmtTime(c.durationMs));
-        lenVal.setTextColor(BRAND);
-        col.addView(lenVal);
-        lenSb.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(
-                            SeekBar sb, int p,
-                            boolean fromUser) {
-                        if (!fromUser) return;
-                        long d = 500 + p * 100L;
-                        long cap = maxDur - c.srcStartMs;
-                        if (d > cap) d = Math.max(500, cap);
-                        c.durationMs = d;
-                        relayoutClips();
-                        lenVal.setText(fmtTime(d));
-                        updateInfoLine();
-                        live.run();
-                    }
-                    public void onStartTrackingTouch(
-                            SeekBar sb) {
-                        pushUndo();
-                    }
-                    public void onStopTrackingTouch(
-                            SeekBar sb) {
-                        store.save(project);
-                    }
-                });
-        TextView splitBtn = makeChip("\u2702\uFE0F " + getString(R.string.split_at_playhead), true);
-        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sblp.topMargin = dp(8);
-        splitBtn.setLayoutParams(sblp);
-        splitBtn.setOnClickListener(v -> splitSelected());
-        col.addView(splitBtn);
-    }
-
-    /** Inline style controls (one-tap looks). */
-    /** A look preset: name, filter, then brightness, contrast, saturation and warmth in percent. */
-    private static void applyLook(Clip c, String[] look) {
-        c.filter = look[1];
-        c.brightness = Integer.parseInt(look[2]) / 100f;
-        c.contrast = Integer.parseInt(look[3]) / 100f;
-        c.saturation = Integer.parseInt(look[4]) / 100f;
-        c.warmth = Integer.parseInt(look[5]) / 100f;
-    }
-
-    private void showInlineStyle(Clip c) {
-        if (dock == null) return;
-        dock.removeAllViews();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col, panelParams());
-        panelHeader(col, getString(R.string.tool_style), () -> showInlineClipToolbar(c));
-        col.addView(makeHint(I18n.t(this, "One tap — full cinematic look", "\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05D7\u05EA \u2014 \u05DE\u05E8\u05D0\u05D4 \u05DE\u05DC\u05D0", "Un toque — estilo completo", "Un geste — style complet", "Ein Tippen — kompletter Look")));
-        Runnable live = () -> {
-            if (preview != null)
-                preview.invalidate();
-        };
-        final String[][] styles = {
-                {"Natural", "none", "0", "100",
-                        "100", "0"},
-                {"Cinematic", "warm", "-10", "110",
-                        "90", "20"},
-                {"Vibrant", "vivid", "5", "120",
-                        "140", "0"},
-                {"Moody", "cool", "-15", "90",
-                        "70", "0"},
-                {"B&W Film", "bw", "0", "110",
-                        "0", "0"},
-        };
-        Clip[] looks = new Clip[styles.length];
-        String[] names = new String[styles.length];
-        int sel = -1;
-        for (int i = 0; i < styles.length; i++) {
-            looks[i] = c.copy();
-            names[i] = styles[i][0];
-            applyLook(looks[i], styles[i]);
-            if (styles[i][1].equals(c.filter) && Math.abs(looks[i].contrast - c.contrast) < 0.01f
-                    && Math.abs(looks[i].saturation - c.saturation) < 0.01f) sel = i;
-        }
-        addLookTiles(col, c, looks, names, sel, i -> {
-            pushUndo();
-            applyLook(c, styles[i]);
-            store.save(project);
-            live.run();
-            showInlineStyle(c);
-        });
-
-        // Split screen can't work with clips that play one after another, so it is only
-        // shown for older projects that already use it (to let people turn it off).
-        if (c.splitMode == null || "none".equals(c.splitMode)) return;
-        TextView splitTitle = new TextView(this);
-        splitTitle.setText(getString(R.string.split_screen));
-        splitTitle.setTextColor(text2Color());
-        splitTitle.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 13);
-        splitTitle.setPadding(0, dp(16), 0, dp(8));
-        col.addView(splitTitle);
-        LinearLayout splitRow = new LinearLayout(this);
-        splitRow.setOrientation(
-                LinearLayout.HORIZONTAL);
-        col.addView(splitRow);
-        final String[] splitVals = {"none",
-                "left", "right", "top", "bottom"};
-        final String[] splitNames = {"None",
-                "Left", "Right", "Top", "Bottom"};
-        for (int i = 0; i < splitVals.length; i++) {
-            final int fi = i;
-            TextView chip2 = makeChip(splitNames[i],
-                    splitVals[i].equals(c.splitMode));
-            LinearLayout.LayoutParams lp2 =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT);
-            if (i > 0) lp2.setMarginStart(dp(8));
-            chip2.setLayoutParams(lp2);
-            chip2.setOnClickListener(v -> {
-                pushUndo();
-                c.splitMode = splitVals[fi];
-                // Split clips shouldn't be PIP
-                if (!"none".equals(c.splitMode)) {
-                    c.pip = false;
-                }
-                store.save(project);
-                for (int j = 0;
-                     j < splitRow.getChildCount();
-                     j++) {
-                    styleChip((TextView) splitRow
-                            .getChildAt(j), j == fi);
-                }
-                live.run();
-            });
-            splitRow.addView(chip2);
-        }
-    }
-
-    /** Sub-panel filter chips. */
-    private void showInlineFilter(Clip c) {
-        if (dock == null) return;
-        dock.removeAllViews();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(2), dp(16), dp(10));
-        dock.addView(col, panelParams());
-        panelHeader(col, getString(R.string.tool_filter), () -> showInlineClipToolbar(c));
-        final String[] filters = {"none", "warm", "cool", "vivid", "film8mm", "vhs", "bw", "sepia", "vignette"};
-        final String[] names = {"None", "Warm", "Cool", "Vivid", "8mm", "VHS", "B&W", "Sepia", "Vignette"};
-        Clip[] looks = new Clip[filters.length];
-        int sel = 0;
-        for (int i = 0; i < filters.length; i++) {
-            looks[i] = c.copy();
-            looks[i].filter = filters[i];
-            if (filters[i].equals(c.filter)) sel = i;
-        }
-        addLookTiles(col, c, looks, names, sel, i -> {
-            pushUndo();
-            c.filter = filters[i];
-            store.save(project);
-            if (preview != null) preview.invalidate();
-            showInlineFilter(c);
-        });
-        if (project.clips.size() > 1) {
-            TextView all = makeChip(I18n.t(this, "Apply to all clips", "\u05D4\u05D7\u05DC \u05E2\u05DC \u05DB\u05DC \u05D4\u05E7\u05DC\u05D9\u05E4\u05D9\u05DD", "Aplicar a todos", "Appliquer \u00E0 tous", "Auf alle anwenden"), false);
-            all.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(8);
-            all.setOnClickListener(v -> {
-                pushUndo();
-                for (Clip k : project.clips) if (k != null) k.filter = c.filter;
-                store.save(project);
-                if (preview != null) preview.invalidate();
-                toast(I18n.t(this, "Filter applied to all clips", "\u05D4\u05E4\u05D9\u05DC\u05D8\u05E8 \u05D4\u05D5\u05D7\u05DC \u05E2\u05DC \u05DB\u05DC \u05D4\u05E7\u05DC\u05D9\u05E4\u05D9\u05DD", "Filtro aplicado a todos", "Filtre appliqu\u00E9 \u00E0 tous", "Filter auf alle angewendet"));
-            });
-            col.addView(all, lp);
-        }
-    }
-
-    /** Inline Transform & Crop controls (Rotate, Flip H/V, Scale, Position, Volume). */
-    private void showInlineTransform(Clip c) {
-        if (dock == null) return;
-        dock.removeAllViews();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col, panelParams());
-        panelHeader(col, I18n.t(this, "Transform & Audio", "\u05E1\u05D9\u05D1\u05D5\u05D1, \u05D6\u05D5\u05DD \u05D5\u05E9\u05DE\u05E2", "Transformar y Audio", "Transformer & Audio", "Transformieren & Audio"), () -> showInlineClipToolbar(c));
-        Runnable live = () -> {
-            if (preview != null) {
-                preview.markAudioDirty();
-                preview.invalidate();
-            }
-        };
-        LinearLayout actionRow = new LinearLayout(this);
-        actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setPadding(0, dp(8), 0, dp(8));
-        col.addView(actionRow);
-        TextView rotBtn = makeChip("\u21BB 90\u00B0", false);
-        rotBtn.setOnClickListener(v -> {
-            pushUndo();
-            c.rotation = (c.rotation + 90f) % 360f;
-            store.save(project);
-            live.run();
-        });
-        actionRow.addView(rotBtn);
-        TextView flipHBtn = makeChip("\u2194 " + I18n.t(this, "Flip H", "\u05D4\u05E4\u05D5\u05DA \u05D0\u05D5\u05E4\u05E7\u05D9", "Voltear H", "Miroir H", "Spiegeln H"), c.flipH);
-        LinearLayout.LayoutParams fhlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        fhlp.setMarginStart(dp(8));
-        flipHBtn.setLayoutParams(fhlp);
-        flipHBtn.setOnClickListener(v -> {
-            pushUndo();
-            c.flipH = !c.flipH;
-            styleChip(flipHBtn, c.flipH);
-            store.save(project);
-            live.run();
-        });
-        actionRow.addView(flipHBtn);
-        TextView flipVBtn = makeChip("\u2195 " + I18n.t(this, "Flip V", "\u05D4\u05E4\u05D5\u05DA \u05D0\u05E0\u05DB\u05D9", "Voltear V", "Miroir V", "Spiegeln V"), c.flipV);
-        LinearLayout.LayoutParams fvlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        fvlp.setMarginStart(dp(8));
-        flipVBtn.setLayoutParams(fvlp);
-        flipVBtn.setOnClickListener(v -> {
-            pushUndo();
-            c.flipV = !c.flipV;
-            styleChip(flipVBtn, c.flipV);
-            store.save(project);
-            live.run();
-        });
-        actionRow.addView(flipVBtn);
-        col.addView(labeledSlider(I18n.t(this, "Zoom %", "\u05D6\u05D5\u05DD %", "Zoom %", "Zoom %", "Zoom %"),
-                50, 300, Math.round(c.scale * 100), v -> {
-                    c.scale = v / 100f;
-                    store.save(project);
-                    live.run();
-                }));
-        if ("video".equals(c.type)) {
-            col.addView(labeledSlider(I18n.t(this, "Clip Volume %", "\u05E2\u05D5\u05E6\u05DE\u05EA \u05E7\u05DC\u05D9\u05E4 %", "Volumen %", "Volume %", "Lautst\u00E4rke %"),
-                    0, 150, c.muted ? 0 : Math.round(c.volume * 100), v -> {
-                        c.volume = v / 100f;
-                        c.muted = (v == 0);
-                        store.save(project);
-                        live.run();
-                    }));
-        }
-    }
-
-    /** Inline adjust sliders (fixed -100..+100 brightness/warmth & 0..200 contrast/saturation + Reset). */
-    private void showInlineAdjust(Clip c) {
-        if (dock == null) return;
-        dock.removeAllViews();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col, panelParams());
-        panelHeader(col, getString(R.string.tool_adjust), () -> showInlineClipToolbar(c));
-        TextView resetBtn = makeChip(I18n.t(this, "Reset", "\u05D0\u05D9\u05E4\u05D5\u05E1", "Restablecer", "R\u00E9initialiser", "Zur\u00FCcksetzen"), false);
-        resetBtn.setOnClickListener(v -> {
-            pushUndo();
-            c.brightness = 0f;
-            c.contrast = 1f;
-            c.saturation = 1f;
-            c.warmth = 0f;
-            c.opacity = 1f;
-            store.save(project);
-            if (preview != null) preview.invalidate();
-            showInlineAdjust(c);
-        });
-        LinearLayout head = (LinearLayout) col.getChildAt(0);
-        head.addView(resetBtn, 1);
-        Runnable live = () -> {
-            if (preview != null) preview.invalidate();
-        };
-        col.addView(labeledSlider(I18n.t(this, "Brightness", "\u05D1\u05D4\u05D9\u05E8\u05D5\u05EA", "Brillo", "Luminosit\u00E9", "Helligkeit"),
-                -100, 100, Math.round(c.brightness * 100), v -> {
-                    c.brightness = v / 100f;
-                    store.save(project);
-                    live.run();
-                }));
-        col.addView(labeledSlider(I18n.t(this, "Contrast", "\u05E0\u05D9\u05D2\u05D5\u05D3\u05D9\u05D5\u05EA", "Contraste", "Contraste", "Kontrast"),
-                0, 200, Math.round(c.contrast * 100), v -> {
-                    c.contrast = v / 100f;
-                    store.save(project);
-                    live.run();
-                }));
-        col.addView(labeledSlider(I18n.t(this, "Saturation", "\u05E8\u05D5\u05D5\u05D9\u05D4", "Saturaci\u00F3n", "Saturation", "S\u00E4ttigung"),
-                0, 200, Math.round(c.saturation * 100), v -> {
-                    c.saturation = v / 100f;
-                    store.save(project);
-                    live.run();
-                }));
-        col.addView(labeledSlider(I18n.t(this, "Warmth", "\u05D7\u05DE\u05D9\u05DE\u05D5\u05EA", "Calidez", "Chaleur", "W\u00E4rme"),
-                -100, 100, Math.round(c.warmth * 100), v -> {
-                    c.warmth = v / 100f;
-                    store.save(project);
-                    live.run();
-                }));
-        col.addView(labeledSlider(I18n.t(this, "Opacity", "\u05D0\u05D8\u05D9\u05DE\u05D5\u05EA", "Opacidad", "Opacit\u00E9", "Deckkraft"),
-                0, 100, Math.round(c.opacity * 100), v -> {
-                    c.opacity = v / 100f;
-                    store.save(project);
-                    live.run();
-                }));
-    }
-
-    /** Inline transition picker. */
-    private void showInlineTransition(Clip c) {
-        if (dock == null) return;
-        dock.removeAllViews();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col, panelParams());
-        panelHeader(col, getString(R.string.tool_transition), () -> showInlineClipToolbar(c));
-        col.addView(makeHint(I18n.t(this, "How this clip transitions in", "\u05D0\u05D9\u05DA \u05D4\u05E7\u05DC\u05D9\u05E4 \u05E0\u05DB\u05E0\u05E1", "C\u00F3mo inicia este clip", "Transition d'entr\u00E9e", "\u00DCbergang am Clip-Anfang")));
-        Runnable live = () -> {
-            if (preview != null)
-                preview.invalidate();
-        };
-        final String[] vals = {"none", "fade",
-                "slide", "zoom", "wipe", "glitch"};
-        final String[] names = {"None", "Fade",
-                "Slide", "Zoom", "Wipe", "Glitch"};
-        HorizontalScrollView hsv =
-                new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        hsv.addView(row);
-        col.addView(hsv);
-        for (int i = 0; i < vals.length; i++) {
-            final int fi = i;
-            TextView chip = makeChip(names[i],
-                    vals[i].equals(c.transitionIn));
-            LinearLayout.LayoutParams lp =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT);
-            if (i > 0) lp.setMarginStart(dp(8));
-            chip.setLayoutParams(lp);
-            chip.setOnClickListener(v -> {
-                pushUndo();
-                c.transitionIn = vals[fi];
-                store.save(project);
-                for (int j = 0;
-                     j < row.getChildCount(); j++) {
-                    styleChip((TextView) row
-                            .getChildAt(j), j == fi);
-                }
-                live.run();
-            });
-            row.addView(chip);
-        }
-    }
-
-    /** Inline speed controls. */
-    private void showInlineSpeed(Clip c) {
-        if (dock == null) return;
-        dock.removeAllViews();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col, panelParams());
-        panelHeader(col, getString(R.string.tool_speed), () -> showInlineClipToolbar(c));
-        Runnable live = () -> {
-            if (preview != null)
-                preview.invalidate();
-            if (timeline != null)
-                timeline.invalidate();
-        };
-        final float[] speeds =
-                {0.25f, 0.5f, 1f, 1.5f, 2f, 4f};
-        HorizontalScrollView hsv =
-                new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        hsv.addView(row);
-        col.addView(hsv);
-        for (float sp : speeds) {
-            TextView chip = makeChip(
-                    (sp == (int) sp
-                            ? String.valueOf((int) sp)
-                            : String.valueOf(sp)) + "x",
-                    Math.abs(c.speed - sp) < 0.01f);
-            LinearLayout.LayoutParams lp =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT);
-            lp.setMarginStart(dp(8));
-            chip.setLayoutParams(lp);
-            final float fsp = sp;
-            chip.setOnClickListener(v -> {
-                pushUndo();
-                if ("video".equals(c.type)) {
-                    c.durationMs = Math.max(300, Math.round(c.durationMs * c.speed / fsp));
-                }
-                c.speed = fsp;
-                relayoutClips();
-                if (timeline != null) timeline.invalidate();
-                store.save(project);
-                for (int j = 0;
-                     j < row.getChildCount(); j++) {
-                    styleChip((TextView) row
-                            .getChildAt(j),
-                            Math.abs(
-                                    ((TextView) row
-                                            .getChildAt(j))
-                                            .getText()
-                                            .toString()
-                                            .replace(
-                                                    "x",
-                                                    "")
-                                            .equals(String
-                                                    .valueOf(
-                                                            fsp))
-                                            ? 0 : 1)
-                                    < 0.01f);
-                }
-                live.run();
-                showInlineSpeed(c); // refresh
-            });
-            row.addView(chip);
-        }
-    }
-
-    /** Inline effects (reverse, freeze, PIP, etc.). */
-    private void showInlineEffects(Clip c) {
-        if (dock == null) return;
-        dock.removeAllViews();
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(8), dp(16), dp(8));
-        dock.addView(col, panelParams());
-        panelHeader(col, getString(R.string.tool_effects), () -> showInlineClipToolbar(c));
-        Runnable live = () -> {
-            if (preview != null)
-                preview.invalidate();
-        };
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        col.addView(row);
-        boolean isVideo = "video".equals(c.type);
-        String[] names = isVideo
-                ? new String[]{"Reverse", "Freeze",
-                        "PIP", "Green screen"}
-                : new String[]{"PIP", "Green screen"};
-        for (String nm : names) {
-            boolean on = "Reverse".equals(nm)
-                    ? c.reversed
-                    : "Freeze".equals(nm)
-                            ? c.freezeFrame
-                            : "Green screen".equals(nm)
-                                    ? c.chromaKey
-                                    : c.pip;
-            TextView chip = makeChip(nm, on);
-            LinearLayout.LayoutParams lp =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT);
-            lp.setMarginStart(dp(8));
-            chip.setLayoutParams(lp);
-            chip.setOnClickListener(v -> {
-                pushUndo();
-                if ("Reverse".equals(nm))
-                    c.reversed = !c.reversed;
-                else if ("Freeze".equals(nm))
-                    c.freezeFrame = !c.freezeFrame;
-                else if ("Green screen".equals(nm))
-                    c.chromaKey = !c.chromaKey;
-                else
-                    c.pip = !c.pip;
-                store.save(project);
-                live.run();
-                showInlineEffects(c); // refresh
-            });
-            row.addView(chip);
-        }
-    }
-
-    private void showInlineShapeToolbar(com.novacut.mobile.models.ShapeLayer s) {
-        if (dock == null) return;
-        LinearLayout row = toolRow();
-        row.addView(makeTool(R.drawable.ic_edit,
-                getString(R.string.action_edit), 0xFF8B5CF6,
-                () -> openShapeEditor(s)));
-        row.addView(makeTool(R.drawable.ic_star,
-                I18n.t(this, s.filled ? "Outline" : "Fill", s.filled ? "\u05DE\u05E1\u05D2\u05E8\u05EA" : "\u05DE\u05D9\u05DC\u05D5\u05D9"),
-                text1Color(), () -> {
-                    pushUndo();
-                    s.filled = !s.filled;
-                    store.save(project);
-                    refreshAll();
-                }));
-        row.addView(makeTool(R.drawable.ic_delete,
-                getString(R.string.action_delete), 0xFFEF4444, () -> {
-                    pushUndo();
-                    project.shapes.remove(s);
-                    store.save(project);
-                    selectShape(null);
-                    refreshAll();
-                }));
-    }
-
-    private void openShapeEditor(com.novacut.mobile.models.ShapeLayer s) {
-        if (s == null) return;
-        pushUndo();
-        Sheet sh = openBottomSheet(I18n.t(this, "Edit Shape", "\u05E2\u05E8\u05D9\u05DB\u05EA \u05E6\u05D5\u05E8\u05D4", "Editar Forma", "Modifier la Forme", "Form bearbeiten"));
-        LinearLayout body = sh.body;
-        Runnable live = () -> {
-            if (timeline != null) timeline.setProject(project);
-            if (preview != null) preview.invalidate();
-        };
-
-        body.addView(makeSectionLabel(I18n.t(this, "Size & Rotation", "\u05D2\u05D5\u05D3\u05DC \u05D5\u05E1\u05D9\u05D1\u05D5\u05D1", "Tama\u00F1o y Rotaci\u00F3n", "Taille et Rotation", "Gr\u00F6\u00DFe & Drehung")));
-        body.addView(labeledSlider(I18n.t(this, "Size %", "\u05D2\u05D5\u05D3\u05DC %", "Tama\u00F1o %", "Taille %", "Gr\u00F6\u00DFe %"),
-                5, 80, Math.round(s.size * 100), v -> {
-                    s.size = v / 100f;
-                    live.run();
-                }));
-        body.addView(labeledSlider(I18n.t(this, "Rotation \u00B0", "\u05E1\u05D9\u05D1\u05D5\u05D1 \u00B0", "Rotaci\u00F3n \u00B0", "Rotation \u00B0", "Drehung \u00B0"),
-                0, 360, Math.round(s.rotation), v -> {
-                    s.rotation = v;
-                    live.run();
-                }));
-        body.addView(labeledSlider(I18n.t(this, "Duration (ds)", "\u05DE\u05E9\u05DA", "Duraci\u00F3n", "Dur\u00E9e", "Dauer"),
-                5, 100, (int) (s.durationMs / 100), v -> {
-                    s.durationMs = v * 100L;
-                    live.run();
-                }));
-
-        body.addView(makeSectionLabel(I18n.t(this, "Color", "\u05E6\u05D1\u05E2", "Color", "Couleur", "Farbe")));
-        LinearLayout colorRow = new LinearLayout(this);
-        colorRow.setOrientation(LinearLayout.HORIZONTAL);
-        body.addView(colorRow);
-        final int[] colorVals = {BRAND, 0xFFFF6B35, 0xFFEF4444, 0xFF22C55E, 0xFFFFD60A, 0xFFFFFFFF};
-        final java.util.ArrayList<TextView> dots = new java.util.ArrayList<>();
-        for (int cv : colorVals) {
-            final int fCv = cv;
-            TextView dot = new TextView(this);
-            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(42), dp(42));
-            if (colorRow.getChildCount() > 0) dlp.setMarginStart(dp(10));
-            dot.setLayoutParams(dlp);
-            styleColorDot(dot, cv, s.color == cv);
-            dot.setOnClickListener(v -> {
-                s.color = fCv;
-                for (int i = 0; i < dots.size(); i++) {
-                    styleColorDot(dots.get(i), colorVals[i], colorVals[i] == fCv);
-                }
-                live.run();
-            });
-            dots.add(dot);
-            colorRow.addView(dot);
-        }
-
-        sh.dialog.setOnDismissListener(d -> {
-            store.save(project);
-            refreshAll();
-        });
-        sh.dialog.show();
-    }
-
     private void refreshDock() {
         inlinePanelOpen = false;
         if (dock == null) return;
         dock.removeAllViews();
         com.novacut.mobile.models.ShapeLayer ssel = selectedShape();
         if (ssel != null) {
-            showInlineShapeToolbar(ssel);
+            panels.showInlineShapeToolbar(ssel);
             return;
         }
         TextLayer tsel = selectedText();
         if (tsel != null) {
-            showInlineTextToolbar(tsel);
+            panels.showInlineTextToolbar(tsel);
             return;
         }
         com.novacut.mobile.models.AudioClip asel =
                 selectedAudio();
         if (asel != null) {
-            showInlineAudioToolbar(asel);
+            panels.showInlineAudioToolbar(asel);
             return;
         }
         Clip sel = selectedClip();
@@ -1812,7 +998,7 @@ public class EditorActivity extends Activity {
                     () -> openAudioManager()));
             dock.addView(makeTool(R.drawable.ic_text,
                     getString(R.string.dock_text), 0xFF06B6D4,
-                    () -> openTextEditor(null)));
+                    () -> textEditor.openTextEditor(null)));
             dock.addView(makeTool(R.drawable.ic_shapes,
                     I18n.t(this, "Shapes", "\u05E6\u05D5\u05E8\u05D5\u05EA", "Formas", "Formes", "Formen"), 0xFF8B5CF6,
                     () -> openShapePicker()));
@@ -1821,7 +1007,7 @@ public class EditorActivity extends Activity {
                     () -> openStickerPicker()));
             dock.addView(makeTool(R.drawable.ic_brand,
                     getString(R.string.menu_brand_it), 0xFFEC4899,
-                    () -> applyBrandKit()));
+                    () -> brand.applyBrandKit()));
             dock.addView(makeTool(R.drawable.ic_ratio,
                     I18n.t(this, "Format", "\u05E4\u05D5\u05E8\u05DE\u05D8", "Formato", "Format", "Format"), 0xFF38BDF8,
                     () -> openRatioDialog()));
@@ -1829,7 +1015,7 @@ public class EditorActivity extends Activity {
                     getString(R.string.dock_more), text2Color(),
                     () -> openMoreSheet()));
         } else {
-            showInlineClipToolbar(sel);
+            panels.showInlineClipToolbar(sel);
         }
     }
 
@@ -1871,7 +1057,7 @@ public class EditorActivity extends Activity {
                 });
     }
 
-    private String currentRatioLabel() {
+    String currentRatioLabel() {
         if (project == null) return "9:16";
         if (project.outW == 1920 && project.outH == 1080) return "16:9";
         if (project.outW == 1080 && project.outH == 1080) return "1:1";
@@ -1880,7 +1066,7 @@ public class EditorActivity extends Activity {
     }
 
     /** One icon+label tool button for the dock with a soft tinted squircle badge. */
-    private LinearLayout makeTool(int iconRes, String label, int ignoredColor, Runnable onTap) {
+    LinearLayout makeTool(int iconRes, String label, int ignoredColor, Runnable onTap) {
         LinearLayout b = new LinearLayout(this);
         b.setOrientation(LinearLayout.VERTICAL);
         b.setGravity(Gravity.CENTER);
@@ -1905,7 +1091,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Starts a tool row for the selected item: a way back, then its tools side by side. */
-    private LinearLayout toolRow() {
+    LinearLayout toolRow() {
         inlinePanelOpen = false;
         dock.removeAllViews();
         android.widget.ImageView up = Ui.plainIcon(this, R.drawable.ic_back, getString(R.string.action_back), v -> clearSelection());
@@ -1943,7 +1129,7 @@ public class EditorActivity extends Activity {
         return t;
     }
 
-    private void splitSelected() {
+    void splitSelected() {
         Clip c = selectedClip();
         if (c == null) return;
         long at = preview != null ? preview.getTimeMs() : 0;
@@ -1955,7 +1141,7 @@ public class EditorActivity extends Activity {
         selectClip(null);
     }
 
-    private void duplicateSelected() {
+    void duplicateSelected() {
         Clip c = selectedClip();
         if (c == null) return;
         pushUndo();
@@ -1973,7 +1159,7 @@ public class EditorActivity extends Activity {
      * Trims silence from start/end of selected audio.
      * Analyzes the decoded PCM for quiet regions.
      */
-    private void trimSilence(
+    void trimSilence(
             com.novacut.mobile.models.AudioClip ac) {
         if (ac == null || ac.src == null) return;
         toast("Analyzing audio...");
@@ -2049,7 +1235,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Split the selected audio clip at the playhead. */
-    private void splitAudioSelected() {
+    void splitAudioSelected() {
         com.novacut.mobile.models.AudioClip a =
                 selectedAudio();
         if (a == null) return;
@@ -2090,7 +1276,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Duplicate the selected audio clip right after it. */
-    private void duplicateAudioSelected() {
+    void duplicateAudioSelected() {
         com.novacut.mobile.models.AudioClip a =
                 selectedAudio();
         if (a == null) return;
@@ -2119,7 +1305,7 @@ public class EditorActivity extends Activity {
         toast(I18n.t(this, "Duplicated", "\u05E9\u05D5\u05DB\u05E4\u05DC", "Duplicado", "Dupliqu\u00E9", "Dupliziert"));
     }
 
-    private void deleteSelected() {
+    void deleteSelected() {
         Clip c = selectedClip();
         if (c == null) return;
         pushUndo();
@@ -2130,7 +1316,7 @@ public class EditorActivity extends Activity {
         refreshAll();
     }
 
-    private void updateInfoLine() {
+    void updateInfoLine() {
         updateTransportTime();
         if (infoLabel == null) return;
         StringBuilder sb = new StringBuilder();
@@ -2153,7 +1339,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Full UI refresh: timeline, info, dock, preview frame. */
-    private void refreshAll() {
+    void refreshAll() {
         if (timeline != null) {
             timeline.setProject(project);
             if (selectedClipId != null
@@ -2282,7 +1468,7 @@ public class EditorActivity extends Activity {
                 if (audioSheet != null) {
                     audioSheet.dismiss();
                 }
-                openAudioEditor(fa);
+                audioEditor.openAudioEditor(fa);
             });
             list.addView(row);
         }
@@ -2298,7 +1484,7 @@ public class EditorActivity extends Activity {
                 .show();
     }
 
-    private void refreshAudioSheet() {
+    void refreshAudioSheet() {
         if (audioSheet != null && audioSheet.isShowing()) {
             audioSheet.dismiss();
             openAudioManager();
@@ -2318,7 +1504,7 @@ public class EditorActivity extends Activity {
         root.addView(tools);
         tools.addView(makeSheetIconTool(
                 R.drawable.ic_text, I18n.t(this, "Add Text", "\u05D4\u05D5\u05E1\u05E3 \u05D8\u05E7\u05E1\u05D8", "A\u00F1adir Texto", "Ajouter Texte", "Text hinzuf\u00FCgen"), BRAND,
-                () -> openTextEditor(null)));
+                () -> textEditor.openTextEditor(null)));
         tools.addView(makeSheetIconTool(
                 R.drawable.ic_tts, I18n.t(this, "Captions", "\u05DB\u05EA\u05D5\u05D1\u05D9\u05D5\u05EA", "Subt\u00EDtulos", "Sous-titres", "Untertitel"),
                 text1Color(), () -> openCaptionAdder()));
@@ -2406,7 +1592,7 @@ public class EditorActivity extends Activity {
                 .show();
     }
 
-    private void refreshTextSheet() {
+    void refreshTextSheet() {
         if (textSheet != null && textSheet.isShowing()) {
             textSheet.dismiss();
             openTextManager();
@@ -2430,12 +1616,12 @@ public class EditorActivity extends Activity {
                         ? I18n.t(this, "Loop playback on", "\u05E0\u05D9\u05D2\u05D5\u05DF \u05D1\u05DC\u05D5\u05DC\u05D0\u05D4 \u05E4\u05E2\u05D9\u05DC", "Bucle activado", "Boucle activ\u00E9e", "Schleife an")
                         : I18n.t(this, "Loop playback off", "\u05E0\u05D9\u05D2\u05D5\u05DF \u05D1\u05DC\u05D5\u05DC\u05D0\u05D4 \u05DB\u05D1\u05D5\u05D9", "Bucle desactivado", "Boucle d\u00E9sactiv\u00E9e", "Schleife aus"))},
                 {R.drawable.ic_flag, I18n.t(this, "Marker", "\u05E1\u05D9\u05DE\u05E0\u05D9\u05D4", "Marcador", "Marqueur", "Marker"), (Runnable) () -> addMarker()},
-                {R.drawable.ic_brand, getString(R.string.menu_brand_it), (Runnable) () -> applyBrandKit()},
-                {R.drawable.ic_edit, getString(R.string.menu_my_branding), (Runnable) () -> openBrandingEditor(false)},
-                {R.drawable.ic_split, getString(R.string.menu_before_after), (Runnable) () -> applyBeforeAfter()},
+                {R.drawable.ic_brand, getString(R.string.menu_brand_it), (Runnable) () -> brand.applyBrandKit()},
+                {R.drawable.ic_edit, getString(R.string.menu_my_branding), (Runnable) () -> brand.openBrandingEditor(false)},
+                {R.drawable.ic_split, getString(R.string.menu_before_after), (Runnable) () -> brand.applyBeforeAfter()},
                 {R.drawable.ic_text, I18n.t(this, "Text layers", "\u05E9\u05DB\u05D1\u05D5\u05EA \u05D8\u05E7\u05E1\u05D8", "Capas de texto", "Calques texte", "Textebenen"), (Runnable) () -> openTextManager()},
                 {R.drawable.ic_backup, getString(R.string.menu_backup), (Runnable) () -> openBackupDialog()},
-                {R.drawable.ic_history, I18n.t(this, "History", "\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4", "Historial", "Historique", "Verlauf"), (Runnable) () -> showExportHistory()},
+                {R.drawable.ic_history, I18n.t(this, "History", "\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D4", "Historial", "Historique", "Verlauf"), (Runnable) () -> exports.showExportHistory()},
                 {R.drawable.ic_language, getString(R.string.menu_language), (Runnable) () -> openLanguagePicker()},
         };
         int cols = 4;
@@ -2488,8 +1674,8 @@ public class EditorActivity extends Activity {
         exporting = true;
 
         StudioProgress pd = new StudioProgress(this);
-        pd.setTitle("Self-Test");
-        pd.setMessage("Building synthetic project...");
+        pd.setTitle(tr("Self-Test"));
+        pd.setMessage(tr("Building synthetic project..."));
         pd.setProgressStyle(StudioProgress.STYLE_HORIZONTAL);
         pd.setMax(100);
         pd.setCancelable(false);
@@ -2525,17 +1711,17 @@ public class EditorActivity extends Activity {
                 AlertDialog.Builder b = new AlertDialog.Builder(
                         EditorActivity.this);
                 b.setTitle(fr != null && fr.passed()
-                        ? "Self-Test PASSED"
-                        : "Self-Test FAILED");
+                        ? tr("Self-Test PASSED")
+                        : tr("Self-Test FAILED"));
                 b.setMessage(fr != null ? fr.text()
-                        : "Error: " + fe);
+                        : tr("Error: " + fe));
                 b.setPositiveButton("OK", null);
                 b.show();
             });
         }).start();
     }
 
-    private void refreshClips() {
+    void refreshClips() {
         refreshAll();
     }
 
@@ -2565,7 +1751,7 @@ public class EditorActivity extends Activity {
             snippet = snippet.substring(0, 28) + "...";
         }
         snippet = snippet.replace("\n", " ");
-        label.setText("[Text] " + snippet);
+        label.setText("[" + tr("Text") + "] " + snippet);
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         label.setTextColor(text1Color());
         label.setSingleLine(true);
@@ -2573,7 +1759,7 @@ public class EditorActivity extends Activity {
 
         TextView meta = new TextView(this);
         meta.setText(formatDuration(t.durationMs)
-                + "  |  starts at " + formatDuration(t.startMs)
+                + "  |  " + tr("starts at") + " " + formatDuration(t.startMs)
                 + ("none".equals(t.animIn) ? ""
                         : "  |  " + t.animIn));
         meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -2592,7 +1778,7 @@ public class EditorActivity extends Activity {
         ebg.setColor(chipBgColor());
         ebg.setCornerRadius(dp(8));
         editBtn.setBackground(ebg);
-        editBtn.setOnClickListener(v -> openTextEditor(t));
+        editBtn.setOnClickListener(v -> textEditor.openTextEditor(t));
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2619,7 +1805,7 @@ public class EditorActivity extends Activity {
 
     /** Text editor dialog; pass null to create a new layer. */
     /** Small holder for a bottom-sheet dialog. */
-    private static class Sheet {
+    static class Sheet {
         android.app.Dialog dialog;
         LinearLayout body;
     }
@@ -2684,14 +1870,14 @@ public class EditorActivity extends Activity {
     }
 
     /** Bottom sheet with a list of tappable choices (icon + name + desc). */
-    private void openChoiceSheet(String title, int iconRes,
+    void openChoiceSheet(String title, int iconRes,
                                  String[] names, String[] descs,
                                  java.util.function.IntConsumer onPick) {
         openChoiceSheet(title, iconRes, null, names, descs, onPick);
     }
 
     /** Choice sheet where each row can have its own icon. */
-    private void openChoiceSheet(String title, int iconRes, int[] icons,
+    void openChoiceSheet(String title, int iconRes, int[] icons,
                                  String[] names, String[] descs,
                                  java.util.function.IntConsumer onPick) {
         Sheet sh = openBottomSheet(tr(title));
@@ -2756,7 +1942,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Reusable modern bottom sheet (handle + title + Done + scroll body). */
-    private Sheet openBottomSheet(String titleText) {
+    Sheet openBottomSheet(String titleText) {
         Sheet sh = new Sheet();
         sh.dialog = new android.app.Dialog(this);
         sh.dialog.requestWindowFeature(
@@ -2825,6 +2011,7 @@ public class EditorActivity extends Activity {
 
         root.setLayoutDirection(LocaleHelper.isRtl(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         sh.dialog.setContentView(root);
+        ThemeHelper.keepClearOfSystemBars(root);
         android.view.Window w = sh.dialog.getWindow();
         if (w != null) {
             // As tall as its content (up to most of the screen), so short sheets have no empty space.
@@ -2937,7 +2124,7 @@ public class EditorActivity extends Activity {
         project.textLayers.add(bar);
         // Name
         TextLayer name = new TextLayer();
-        name.text = "Your Name";
+        name.text = tr("Your Name");
         name.startMs = at + 200;
         name.durationMs = 3800;
         name.posX = 0.28f;
@@ -2949,7 +2136,7 @@ public class EditorActivity extends Activity {
         project.textLayers.add(name);
         // Title
         TextLayer title = new TextLayer();
-        title.text = "Title / Role";
+        title.text = tr("Title / Role");
         title.startMs = at + 400;
         title.durationMs = 3600;
         title.posX = 0.28f;
@@ -2964,841 +2151,7 @@ public class EditorActivity extends Activity {
         toast("Lower third added - tap to edit text");
     }
 
-    private void openTextEditor(TextLayer t) {
-        boolean isNew = (t == null);
-        if (isNew) {
-            t = new TextLayer();
-            t.startMs = preview != null
-                    ? preview.getTimeMs() : 0;
-            t.durationMs = 2500;
-            t.sizeSp = 32;
-            t.color = 0xFFFFFFFF;
-            t.posX = 0.5f;
-            t.posY = 0.85f;
-            t.animIn = "fade";
-            t.animOut = "none";
-        }
-        final TextLayer ft = t;
-        final boolean fIsNew = isNew;
-        pushUndo();
-        if (isNew) project.textLayers.add(ft);
-
-        Sheet sh = openBottomSheet(
-                isNew ? I18n.t(this, "Add Text", "\u05D4\u05D5\u05E1\u05E4\u05EA \u05D8\u05E7\u05E1\u05D8", "A\u00F1adir Texto", "Ajouter Texte", "Text hinzuf\u00FCgen") : I18n.t(this, "Edit Text", "\u05E2\u05E8\u05D9\u05DB\u05EA \u05D8\u05E7\u05E1\u05D8", "Editar Texto", "Modifier Texte", "Text bearbeiten"));
-        LinearLayout body = sh.body;
-
-        Runnable live = () -> {
-            if (preview != null) preview.invalidate();
-        };
-
-        EditText textInput = new EditText(this);
-        textInput.setHint(I18n.t(this, "Type something...", "\u05D4\u05E7\u05DC\u05D3 \u05D8\u05E7\u05E1\u05D8...", "Escribe algo...", "\u00C9crivez quelque chose...", "Text eingeben..."));
-        textInput.setText(ft.text);
-        textInput.setTextColor(text1Color());
-        textInput.setHintTextColor(text2Color());
-        textInput.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 18);
-        textInput.setMinLines(2);
-        GradientDrawable inBg = new GradientDrawable();
-        inBg.setColor(chipBgColor());
-        inBg.setCornerRadius(dp(12));
-        textInput.setBackground(inBg);
-        textInput.setPadding(dp(14), dp(12), dp(14),
-                dp(12));
-        textInput.addTextChangedListener(
-                new android.text.TextWatcher() {
-                    public void beforeTextChanged(
-                            CharSequence s, int a, int b,
-                            int c) {
-                    }
-
-                    public void onTextChanged(
-                            CharSequence s, int a, int b,
-                            int c) {
-                        ft.text = s.toString();
-                        live.run();
-                    }
-
-                    public void afterTextChanged(
-                            android.text.Editable e) {
-                    }
-                });
-        body.addView(textInput);
-
-        // Duration slider.
-        body.addView(makeSectionLabel("Duration"));
-        LinearLayout durRow = new LinearLayout(this);
-        durRow.setOrientation(LinearLayout.HORIZONTAL);
-        durRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView durLab = new TextView(this);
-        durLab.setText(getString(R.string.on_screen));
-        durLab.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        durLab.setTextColor(text1Color());
-        durLab.setLayoutParams(new LinearLayout
-                .LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f));
-        durRow.addView(durLab);
-        final TextView durVal = new TextView(this);
-        durVal.setText(fmtTime(ft.durationMs));
-        durVal.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        durVal.setTypeface(ThemeHelper.medium());
-        durVal.setTextColor(BRAND);
-        durRow.addView(durVal);
-        body.addView(durRow);
-        SeekBar durSb = makeSlider(95,
-                (int) ((ft.durationMs - 500) / 100));
-        body.addView(durSb);
-        durSb.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(SeekBar sb,
-                                                  int p,
-                                                  boolean fromUser) {
-                        if (!fromUser) return;
-                        ft.durationMs = 500 + p * 100L;
-                        durVal.setText(
-                                fmtTime(ft.durationMs));
-                        live.run();
-                    }
-
-                    public void onStartTrackingTouch(
-                            SeekBar sb) {
-                    }
-
-                    public void onStopTrackingTouch(
-                            SeekBar sb) {
-                    }
-                });
-
-        // Size slider.
-        body.addView(makeSectionLabel("Size"));
-        final TextView sizeVal = new TextView(this);
-        LinearLayout sizeRow = new LinearLayout(this);
-        sizeRow.setOrientation(LinearLayout.HORIZONTAL);
-        sizeRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView sizeLab = new TextView(this);
-        sizeLab.setText(getString(R.string.text_size));
-        sizeLab.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        sizeLab.setTextColor(text1Color());
-        sizeLab.setLayoutParams(new LinearLayout
-                .LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f));
-        sizeRow.addView(sizeLab);
-        sizeVal.setText(((int) ft.sizeSp) + "sp");
-        sizeVal.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        sizeVal.setTypeface(ThemeHelper.medium());
-        sizeVal.setTextColor(BRAND);
-        sizeRow.addView(sizeVal);
-        body.addView(sizeRow);
-        SeekBar sizeSb = makeSlider(84,
-                ((int) ft.sizeSp) - 12);
-        body.addView(sizeSb);
-        sizeSb.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(SeekBar sb,
-                                                  int p,
-                                                  boolean fromUser) {
-                        if (!fromUser) return;
-                        ft.sizeSp = 12 + p;
-                        sizeVal.setText(
-                                ((int) ft.sizeSp) + "sp");
-                        live.run();
-                    }
-
-                    public void onStartTrackingTouch(
-                            SeekBar sb) {
-                    }
-
-                    public void onStopTrackingTouch(
-                            SeekBar sb) {
-                    }
-                });
-
-        // Color swatches.
-        body.addView(makeSectionLabel("Color"));
-        LinearLayout colorRow = new LinearLayout(this);
-        colorRow.setOrientation(LinearLayout.HORIZONTAL);
-        colorRow.setGravity(Gravity.CENTER_VERTICAL);
-        body.addView(colorRow);
-        final int[] colorVals = {0xFFFFFFFF, 0xFF000000,
-                0xFFFFD60A, 0xFFFF4F9A, 0xFF7C5CFF, 0xFF22C55E, 0xFF7DD3FC};
-        final java.util.ArrayList<TextView> dots =
-                new java.util.ArrayList<>();
-        for (int cv : colorVals) {
-            final int fCv = cv;
-            TextView dot = new TextView(this);
-            int ds = dp(46);
-            LinearLayout.LayoutParams dlp =
-                    new LinearLayout.LayoutParams(ds,
-                            ds);
-            if (colorRow.getChildCount() > 0) {
-                dlp.setMarginStart(dp(12));
-            }
-            dot.setLayoutParams(dlp);
-            styleColorDot(dot, cv,
-                    ft.color == cv);
-            dot.setOnClickListener(v -> {
-                ft.color = fCv;
-                for (int i = 0; i < dots.size();
-                     i++) {
-                    styleColorDot(dots.get(i),
-                            colorVals[i],
-                            colorVals[i] == fCv);
-                }
-                live.run();
-            });
-            dots.add(dot);
-            colorRow.addView(dot);
-        }
-
-        // Style presets: color + background in one tap.
-        body.addView(makeSectionLabel(I18n.t(this, "Style", "\u05E1\u05D2\u05E0\u05D5\u05DF", "Estilo", "Style", "Stil")));
-        HorizontalScrollView styleScroll = new HorizontalScrollView(this);
-        styleScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout styleRow = new LinearLayout(this);
-        styleScroll.addView(styleRow);
-        body.addView(styleScroll);
-        final String[] styleNames = {
-                I18n.t(this, "Classic", "\u05E7\u05DC\u05D0\u05E1\u05D9", "Cl\u00E1sico", "Classique", "Klassisch"),
-                I18n.t(this, "Box", "\u05EA\u05D9\u05D1\u05D4", "Caja", "Bo\u00EEte", "Box"),
-                I18n.t(this, "Neon", "\u05E0\u05D9\u05D0\u05D5\u05DF", "Ne\u00F3n", "N\u00E9on", "Neon"),
-                I18n.t(this, "Highlight", "\u05D4\u05D3\u05D2\u05E9\u05D4", "Resaltado", "Surlign\u00E9", "Marker")};
-        final int[][] styleVals = { // text color, background
-                {0xFFFFFFFF, 0}, {0xFFFFFFFF, 0xCC000000}, {0xFFFFFFFF, 0xE6FF4F9A}, {0xFF111111, 0xFFFFD60A}};
-        for (int i = 0; i < styleNames.length; i++) {
-            final int si = i;
-            TextView chip = makeChip(styleNames[i], ft.color == styleVals[i][0] && ft.bgColor == styleVals[i][1]);
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) slp.setMarginStart(dp(8));
-            chip.setLayoutParams(slp);
-            chip.setOnClickListener(v -> {
-                ft.color = styleVals[si][0];
-                ft.bgColor = styleVals[si][1];
-                for (int j = 0; j < styleRow.getChildCount(); j++) {
-                    styleChip((TextView) styleRow.getChildAt(j), j == si);
-                }
-                for (int j = 0; j < dots.size(); j++) {
-                    styleColorDot(dots.get(j), colorVals[j], colorVals[j] == ft.color);
-                }
-                live.run();
-            });
-            styleRow.addView(chip);
-        }
-
-        // Font.
-        body.addView(makeSectionLabel(I18n.t(this, "Font", "\u05D2\u05D5\u05E4\u05DF", "Fuente", "Police", "Schrift")));
-        LinearLayout fontRow = new LinearLayout(this);
-        body.addView(fontRow);
-        final String[] fontVals = {"sans", "display", "serif", "mono"};
-        final String[] fontNames = {
-                I18n.t(this, "Modern", "\u05DE\u05D5\u05D3\u05E8\u05E0\u05D9", "Moderna", "Moderne", "Modern"),
-                I18n.t(this, "Bold", "\u05E2\u05D1\u05D4", "Gruesa", "Gras", "Fett"),
-                I18n.t(this, "Serif", "\u05E1\u05E8\u05D9\u05E3", "Serif", "Serif", "Serif"),
-                I18n.t(this, "Mono", "\u05DE\u05D5\u05E0\u05D5", "Mono", "Mono", "Mono")};
-        final android.graphics.Typeface[] fontFaces = {
-                android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD),
-                ThemeHelper.display(),
-                android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD),
-                android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)};
-        for (int i = 0; i < fontVals.length; i++) {
-            final int fi = i;
-            String cur = ft.font == null ? "sans" : ft.font;
-            TextView chip = makeChip(fontNames[i], cur.equals(fontVals[i]));
-            chip.setTypeface(fontFaces[i]);
-            LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) flp.setMarginStart(dp(6));
-            chip.setLayoutParams(flp);
-            chip.setGravity(Gravity.CENTER);
-            chip.setOnClickListener(v -> {
-                ft.font = fontVals[fi];
-                for (int j = 0; j < fontRow.getChildCount(); j++) {
-                    TextView c = (TextView) fontRow.getChildAt(j);
-                    styleChip(c, j == fi);
-                    c.setTypeface(fontFaces[j]);
-                }
-                live.run();
-            });
-            fontRow.addView(chip);
-        }
-
-        // Position.
-        body.addView(makeSectionLabel("Position"));
-        LinearLayout posRow = new LinearLayout(this);
-        posRow.setOrientation(LinearLayout.HORIZONTAL);
-        body.addView(posRow);
-        String[] posNames = {"Top", "Center", "Bottom"};
-        float[] posVals = {0.15f, 0.5f, 0.85f};
-        for (int i = 0; i < posNames.length; i++) {
-            final int pi = i;
-            TextView chip = makeChip(posNames[i],
-                    Math.abs(ft.posY - posVals[i])
-                            < 0.01f);
-            LinearLayout.LayoutParams plp =
-                    new LinearLayout.LayoutParams(0,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            1f);
-            if (posRow.getChildCount() > 0) {
-                plp.setMarginStart(dp(8));
-            }
-            chip.setLayoutParams(plp);
-            chip.setOnClickListener(v -> {
-                ft.posY = posVals[pi];
-                for (int j = 0;
-                     j < posRow.getChildCount(); j++) {
-                    styleChip((TextView) posRow
-                                    .getChildAt(j),
-                            j == pi);
-                }
-                live.run();
-            });
-            posRow.addView(chip);
-        }
-
-        // Animate in.
-        body.addView(makeSectionLabel("Animate in"));
-        final String[] animNames = {"None", "Fade",
-                "Slide up", "Slide down", "Zoom",
-                "Typewriter"};
-        final String[] animVals = {"none", "fade",
-                "slide-up", "slide-down", "zoom",
-                "typewriter"};
-        HorizontalScrollView asv =
-                new HorizontalScrollView(this);
-        asv.setHorizontalScrollBarEnabled(false);
-        LinearLayout arow = new LinearLayout(this);
-        arow.setOrientation(LinearLayout.HORIZONTAL);
-        asv.addView(arow);
-        body.addView(asv);
-        for (int i = 0; i < animNames.length; i++) {
-            final int ai = i;
-            TextView chip = makeChip(animNames[i],
-                    animVals[i].equals(ft.animIn));
-            LinearLayout.LayoutParams alp =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT);
-            if (arow.getChildCount() > 0) {
-                alp.setMarginStart(dp(8));
-            }
-            chip.setLayoutParams(alp);
-            chip.setOnClickListener(v -> {
-                ft.animIn = animVals[ai];
-                for (int j = 0;
-                     j < arow.getChildCount(); j++) {
-                    styleChip((TextView) arow
-                                    .getChildAt(j),
-                            j == ai);
-                }
-                live.run();
-            });
-            arow.addView(chip);
-        }
-
-        // Animate out.
-        body.addView(makeSectionLabel("Animate out"));
-        LinearLayout orow = new LinearLayout(this);
-        orow.setOrientation(LinearLayout.HORIZONTAL);
-        body.addView(orow);
-        final String[] outNames = {"None", "Fade"};
-        final String[] outVals = {"none", "fade"};
-        for (int i = 0; i < outNames.length; i++) {
-            final int oi = i;
-            TextView chip = makeChip(outNames[i],
-                    outVals[i].equals(ft.animOut));
-            LinearLayout.LayoutParams olp =
-                    new LinearLayout.LayoutParams(0,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            1f);
-            if (orow.getChildCount() > 0) {
-                olp.setMarginStart(dp(8));
-            }
-            chip.setLayoutParams(olp);
-            chip.setOnClickListener(v -> {
-                ft.animOut = outVals[oi];
-                for (int j = 0;
-                     j < orow.getChildCount(); j++) {
-                    styleChip((TextView) orow
-                                    .getChildAt(j),
-                            j == oi);
-                }
-                live.run();
-            });
-            orow.addView(chip);
-        }
-
-        if (!fIsNew) {
-            TextView delBtn = new TextView(this);
-            delBtn.setText(I18n.t(this, "Delete Text", "\u05DE\u05D7\u05E7 \u05D8\u05E7\u05E1\u05D8", "Eliminar Texto", "Supprimer Texte", "Text l\u00F6schen"));
-            delBtn.setTextSize(
-                    TypedValue.COMPLEX_UNIT_SP, 14);
-            delBtn.setTypeface(ThemeHelper.medium());
-            delBtn.setTextColor(0xFFEF4444);
-            delBtn.setGravity(Gravity.CENTER);
-            delBtn.setPadding(dp(12), dp(14), dp(12),
-                    dp(14));
-            GradientDrawable delBg =
-                    new GradientDrawable();
-            delBg.setColor(ThemeHelper.dangerBg(this));
-            delBg.setCornerRadius(dp(12));
-            delBtn.setBackground(delBg);
-            LinearLayout.LayoutParams dlp =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams
-                                    .MATCH_PARENT,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT);
-            dlp.topMargin = dp(18);
-            delBtn.setLayoutParams(dlp);
-            delBtn.setOnClickListener(v -> {
-                project.textLayers.remove(ft);
-                sh.dialog.dismiss();
-            });
-            body.addView(delBtn);
-        }
-
-        sh.dialog.setOnDismissListener(d -> {
-            if (fIsNew && (ft.text == null
-                    || ft.text.trim().isEmpty())) {
-                project.textLayers.remove(ft);
-            }
-            store.save(project);
-            refreshAll();
-            refreshTextSheet();
-        });
-        if (preview != null) {
-            preview.seekTo(ft.startMs);
-            syncPlayOverlay();
-        }
-        sh.dialog.show();
-    }
-
-    /** Visual audio editor: bottom sheet, sliders, live timeline. */
-    private void openAudioEditor(
-            final com.novacut.mobile.models.AudioClip ac) {
-        pushUndo();
-        final long natural =
-                probeVideoDuration(ac.src);
-        final boolean hasNatural = natural > 1000;
-        final long videoDur = project.videoDurationMs();
-
-        Sheet sh = openBottomSheet(audioTitle(ac));
-        LinearLayout body = sh.body;
-
-        Runnable live = () -> {
-            if (timeline != null) {
-                timeline.setProject(project);
-            }
-            updateInfoLine();
-            if (preview != null) {
-                preview.markAudioDirty();
-                preview.invalidate();
-            }
-        };
-
-        // Volume.
-        body.addView(makeSectionLabel(I18n.t(this, "Volume", "\u05E2\u05D5\u05E6\u05DE\u05D4", "Volumen", "Volume", "Lautst\u00E4rke")));
-        LinearLayout volRow = new LinearLayout(this);
-        volRow.setOrientation(LinearLayout.HORIZONTAL);
-        volRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView volLab = new TextView(this);
-        volLab.setText(getString(R.string.level));
-        volLab.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        volLab.setTextColor(text1Color());
-        volLab.setLayoutParams(new LinearLayout
-                .LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f));
-        volRow.addView(volLab);
-        final TextView volVal = new TextView(this);
-        volVal.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        volVal.setTypeface(ThemeHelper.medium());
-        volVal.setTextColor(BRAND);
-        volRow.addView(volVal);
-        body.addView(volRow);
-        final SeekBar volSb = makeSlider(150,
-                (int) (ac.volume * 100));
-        body.addView(volSb);
-        Runnable syncVol = () -> volVal.setText(
-                ((int) (ac.volume * 100)) + "%");
-        syncVol.run();
-        volSb.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(SeekBar sb,
-                                                  int p,
-                                                  boolean fromUser) {
-                        if (!fromUser) return;
-                        ac.volume = p / 100f;
-                        syncVol.run();
-                        live.run();
-                    }
-
-                    public void onStartTrackingTouch(
-                            SeekBar sb) {
-                    }
-
-                    public void onStopTrackingTouch(
-                            SeekBar sb) {
-                    }
-                });
-
-        // Start in timeline.
-        body.addView(makeSectionLabel("Timing"));
-        LinearLayout stRow = new LinearLayout(this);
-        stRow.setOrientation(LinearLayout.HORIZONTAL);
-        stRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView stLab = new TextView(this);
-        stLab.setText(getString(R.string.starts_at));
-        stLab.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        stLab.setTextColor(text1Color());
-        stLab.setLayoutParams(new LinearLayout
-                .LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f));
-        stRow.addView(stLab);
-        final TextView stVal = new TextView(this);
-        stVal.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        stVal.setTypeface(ThemeHelper.medium());
-        stVal.setTextColor(BRAND);
-        stRow.addView(stVal);
-        body.addView(stRow);
-        final long startMax =
-                Math.max(30000, videoDur > 0 ? videoDur
-                        : 30000);
-        final SeekBar stSb = makeSlider(
-                (int) (startMax / 100),
-                (int) (ac.startMs / 100));
-        body.addView(stSb);
-        Runnable syncSt = () -> stVal.setText(
-                fmtTime(ac.startMs));
-        syncSt.run();
-        stSb.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(SeekBar sb,
-                                                  int p,
-                                                  boolean fromUser) {
-                        if (!fromUser) return;
-                        ac.startMs = p * 100L;
-                        syncSt.run();
-                        live.run();
-                    }
-
-                    public void onStartTrackingTouch(
-                            SeekBar sb) {
-                    }
-
-                    public void onStopTrackingTouch(
-                            SeekBar sb) {
-                    }
-                });
-
-        // Length.
-        LinearLayout lenRow = new LinearLayout(this);
-        lenRow.setOrientation(LinearLayout.HORIZONTAL);
-        lenRow.setGravity(Gravity.CENTER_VERTICAL);
-        lenRow.setPadding(0, dp(8), 0, 0);
-        TextView lenLab = new TextView(this);
-        lenLab.setText(getString(R.string.length));
-        lenLab.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        lenLab.setTextColor(text1Color());
-        lenLab.setLayoutParams(new LinearLayout
-                .LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f));
-        lenRow.addView(lenLab);
-        final TextView lenVal = new TextView(this);
-        lenVal.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        lenVal.setTypeface(ThemeHelper.medium());
-        lenVal.setTextColor(BRAND);
-        lenRow.addView(lenVal);
-        body.addView(lenRow);
-        final long lenMax = hasNatural ? natural
-                : 180000;
-        final SeekBar lenSb = makeSlider(
-                (int) ((lenMax - 500) / 100),
-                (int) ((Math.max(500,
-                        ac.durationMs > 0 ? ac.durationMs
-                                : lenMax)
-                        - 500) / 100));
-        body.addView(lenSb);
-        Runnable syncLen = () -> lenVal.setText(
-                ac.durationMs > 0
-                        ? fmtTime(ac.durationMs)
-                        : "Full");
-        syncLen.run();
-        lenSb.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(SeekBar sb,
-                                                  int p,
-                                                  boolean fromUser) {
-                        if (!fromUser) return;
-                        ac.durationMs = 500 + p * 100L;
-                        syncLen.run();
-                        live.run();
-                    }
-
-                    public void onStartTrackingTouch(
-                            SeekBar sb) {
-                    }
-
-                    public void onStopTrackingTouch(
-                            SeekBar sb) {
-                    }
-                });
-        TextView fullChip = makeChip(I18n.t(this, "Full length", "\u05D0\u05D5\u05E8\u05DA \u05DE\u05DC\u05D0", "Duraci\u00F3n completa", "Dur\u00E9e totale", "Volle L\u00E4nge"),
-                ac.durationMs <= 0);
-        LinearLayout.LayoutParams fclp =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams
-                                .WRAP_CONTENT,
-                        ViewGroup.LayoutParams
-                                .WRAP_CONTENT);
-        fclp.topMargin = dp(8);
-        fullChip.setLayoutParams(fclp);
-        fullChip.setOnClickListener(v -> {
-            ac.durationMs = 0;
-            styleChip(fullChip, true);
-            lenSb.setProgress(lenSb.getMax());
-            syncLen.run();
-            live.run();
-        });
-        body.addView(fullChip);
-
-        // Source offset.
-        if (hasNatural) {
-            LinearLayout offRow = new LinearLayout(this);
-            offRow.setOrientation(LinearLayout.HORIZONTAL);
-            offRow.setGravity(Gravity.CENTER_VERTICAL);
-            offRow.setPadding(0, dp(8), 0, 0);
-            TextView offLab = new TextView(this);
-            offLab.setText(getString(R.string.start_in_file));
-            offLab.setTextSize(
-                    TypedValue.COMPLEX_UNIT_SP, 14);
-            offLab.setTextColor(text1Color());
-            offLab.setLayoutParams(new LinearLayout
-                    .LayoutParams(0,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            1f));
-            offRow.addView(offLab);
-            final TextView offVal = new TextView(this);
-            offVal.setTextSize(
-                    TypedValue.COMPLEX_UNIT_SP, 14);
-            offVal.setTypeface(ThemeHelper.medium());
-            offVal.setTextColor(BRAND);
-            offRow.addView(offVal);
-            body.addView(offRow);
-            final SeekBar offSb = makeSlider(
-                    (int) (natural / 100),
-                    (int) (ac.srcOffsetMs / 100));
-            body.addView(offSb);
-            Runnable syncOff = () -> offVal.setText(
-                    fmtTime(ac.srcOffsetMs));
-            syncOff.run();
-            offSb.setOnSeekBarChangeListener(
-                    new SeekBar.OnSeekBarChangeListener() {
-                        public void onProgressChanged(
-                                SeekBar sb, int p,
-                                boolean fromUser) {
-                            if (!fromUser) return;
-                            ac.srcOffsetMs = p * 100L;
-                            syncOff.run();
-                            live.run();
-                        }
-
-                        public void onStartTrackingTouch(
-                                SeekBar sb) {
-                        }
-
-                        public void onStopTrackingTouch(
-                                SeekBar sb) {
-                        }
-                    });
-        }
-
-        // Fades.
-        body.addView(makeSectionLabel("Fades"));
-        final TextView fiVal = new TextView(this);
-        final TextView foVal = new TextView(this);
-        LinearLayout fiRow = new LinearLayout(this);
-        fiRow.setOrientation(LinearLayout.HORIZONTAL);
-        fiRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView fiLab = new TextView(this);
-        fiLab.setText(getString(R.string.fade_in));
-        fiLab.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        fiLab.setTextColor(text1Color());
-        fiLab.setLayoutParams(new LinearLayout
-                .LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f));
-        fiRow.addView(fiLab);
-        fiVal.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        fiVal.setTypeface(ThemeHelper.medium());
-        fiVal.setTextColor(BRAND);
-        fiRow.addView(fiVal);
-        body.addView(fiRow);
-        final SeekBar fiSb = makeSlider(30,
-                (int) (ac.fadeInMs / 100));
-        body.addView(fiSb);
-        Runnable syncFi = () -> fiVal.setText(
-                ac.fadeInMs > 0
-                        ? fmtTime(ac.fadeInMs) : "Off");
-        syncFi.run();
-        final Runnable syncFo = () -> foVal.setText(
-                ac.fadeOutMs > 0
-                        ? fmtTime(ac.fadeOutMs) : "Off");
-        SeekBar.OnSeekBarChangeListener fadeListener =
-                new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(SeekBar sb,
-                                                  int p,
-                                                  boolean fromUser) {
-                        if (!fromUser) return;
-                        if (sb == fiSb) {
-                            ac.fadeInMs = p * 100L;
-                            syncFi.run();
-                        } else {
-                            ac.fadeOutMs = p * 100L;
-                            syncFo.run();
-                        }
-                        live.run();
-                    }
-
-                    public void onStartTrackingTouch(
-                            SeekBar sb) {
-                    }
-
-                    public void onStopTrackingTouch(
-                            SeekBar sb) {
-                    }
-                };
-        fiSb.setOnSeekBarChangeListener(fadeListener);
-        LinearLayout foRow = new LinearLayout(this);
-        foRow.setOrientation(LinearLayout.HORIZONTAL);
-        foRow.setGravity(Gravity.CENTER_VERTICAL);
-        foRow.setPadding(0, dp(8), 0, 0);
-        TextView foLab = new TextView(this);
-        foLab.setText(getString(R.string.fade_out));
-        foLab.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        foLab.setTextColor(text1Color());
-        foLab.setLayoutParams(new LinearLayout
-                .LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f));
-        foRow.addView(foLab);
-        foVal.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        foVal.setTypeface(ThemeHelper.medium());
-        foVal.setTextColor(BRAND);
-        foRow.addView(foVal);
-        body.addView(foRow);
-        final SeekBar foSb = makeSlider(30,
-                (int) (ac.fadeOutMs / 100));
-        body.addView(foSb);
-        syncFo.run();
-        foSb.setOnSeekBarChangeListener(fadeListener);
-
-        // Split + duplicate row.
-        LinearLayout sdRow = new LinearLayout(this);
-        sdRow.setOrientation(LinearLayout.HORIZONTAL);
-        sdRow.setPadding(0, dp(18), 0, 0);
-        body.addView(sdRow);
-        TextView splitBtn = makeChip("Split", false);
-        splitBtn.setLayoutParams(new LinearLayout
-                .LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f));
-        splitBtn.setOnClickListener(v -> {
-            sh.dialog.dismiss();
-            selectAudio(ac.id);
-            splitAudioSelected();
-        });
-        sdRow.addView(splitBtn);
-        TextView dupBtn = makeChip("Duplicate", false);
-        LinearLayout.LayoutParams duplp =
-                new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f);
-        duplp.setMarginStart(dp(10));
-        dupBtn.setLayoutParams(duplp);
-        dupBtn.setOnClickListener(v -> {
-            sh.dialog.dismiss();
-            selectAudio(ac.id);
-            duplicateAudioSelected();
-        });
-        sdRow.addView(dupBtn);
-
-        // Mute toggle + delete.
-        LinearLayout actRow = new LinearLayout(this);
-        actRow.setOrientation(LinearLayout.HORIZONTAL);
-        actRow.setPadding(0, dp(10), 0, 0);
-        body.addView(actRow);
-        final TextView muteChip = makeChip(
-                ac.muted ? getString(R.string.action_unmute) : getString(R.string.action_mute), ac.muted);
-        muteChip.setLayoutParams(new LinearLayout
-                .LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f));
-        muteChip.setOnClickListener(v -> {
-            ac.muted = !ac.muted;
-            muteChip.setText(
-                    ac.muted ? getString(R.string.action_unmute) : getString(R.string.action_mute));
-            styleChip(muteChip, ac.muted);
-            live.run();
-        });
-        actRow.addView(muteChip);
-        TextView delBtn = new TextView(this);
-        delBtn.setText(getString(R.string.action_delete));
-        delBtn.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 14);
-        delBtn.setTypeface(ThemeHelper.medium());
-        delBtn.setTextColor(0xFFEF4444);
-        delBtn.setGravity(Gravity.CENTER);
-        delBtn.setPadding(dp(12), dp(10), dp(12),
-                dp(10));
-        GradientDrawable delBg = new GradientDrawable();
-        delBg.setColor(ThemeHelper.dangerBg(this));
-        delBg.setCornerRadius(dp(20));
-        delBtn.setBackground(delBg);
-        LinearLayout.LayoutParams dlp =
-                new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f);
-        dlp.setMarginStart(dp(10));
-        delBtn.setLayoutParams(dlp);
-        delBtn.setOnClickListener(v -> {
-            project.audioTracks.remove(ac);
-            selectAudio(null);
-            sh.dialog.dismiss();
-        });
-        actRow.addView(delBtn);
-
-        sh.dialog.setOnDismissListener(d -> {
-            store.save(project);
-            refreshAll();
-            refreshAudioSheet();
-        });
-        sh.dialog.show();
-    }
-
-    private void styleColorDot(TextView dot, int color,
+    void styleColorDot(TextView dot, int color,
                                boolean selected) {
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
@@ -3859,7 +2212,7 @@ public class EditorActivity extends Activity {
      */
     private void openCaptionAdder() {
         openTextInputSheet(tr("Quick captions"),
-                "Caption line...", "Add caption", true,
+                tr("Caption line..."), tr("Add caption"), true,
                 line -> {
                     pushUndo();
                     TextLayer t = new TextLayer();
@@ -3970,9 +2323,9 @@ public class EditorActivity extends Activity {
         TextView meta = new TextView(this);
         long natural = a.durationMs > 0 ? a.durationMs : 0;
         meta.setText(formatDuration(natural)
-                + "  \u00B7  starts at "
+                + "  \u00B7  " + tr("starts at") + " "
                 + formatDuration(a.startMs)
-                + (a.muted ? "  \u00B7  muted" : ""));
+                + (a.muted ? "  \u00B7  " + tr("muted") : ""));
         meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         meta.setTextColor(text2Color());
         meta.setPadding(0, dp(3), 0, 0);
@@ -3987,14 +2340,8 @@ public class EditorActivity extends Activity {
         del.setOnClickListener(v -> {
             pushUndo();
             project.audioTracks.remove(a);
-            java.io.File f = new java.io.File(a.src);
-            try {
-                if (f.getAbsolutePath().startsWith(
-                        getFilesDir().getAbsolutePath())) {
-                    f.delete();
-                }
-            } catch (Exception ignored) {
-            }
+            // The file stays until the editor closes: undo, or another part of the same sound, may need it.
+            removedAudio.add(a.src);
             store.save(project);
             refreshClips();
             refreshAudioSheet();
@@ -4014,228 +2361,10 @@ public class EditorActivity extends Activity {
         return d;
     }
 
-    /** Small frames for the timeline filmstrip and filter previews. */
-    private final android.util.LruCache<String, android.graphics.Bitmap> frames =
-            new android.util.LruCache<>(260);
-    /** Frames being made, or that could not be made (so each is tried once). */
-    private final java.util.Set<String> framesRequested =
-            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
-    private android.media.MediaMetadataRetriever frameReader;
-    private String frameReaderSrc;
-
-    private static String frameKey(Clip c, long srcMs) {
-        return c.src + "|" + ("image".equals(c.type) ? 0 : srcMs / 1000);
-    }
-
-    /** The clip's source frame near {@code srcMs}; null while it is being read. */
-    private android.graphics.Bitmap frameFor(Clip c, long srcMs) {
-        final String key = frameKey(c, srcMs);
-        android.graphics.Bitmap b = frames.get(key);
-        if (b != null) return b;
-        if (thumbExecutor.isShutdown() || !framesRequested.add(key)) return null;
-        final Clip copy = c.copy();
-        thumbExecutor.execute(() -> {
-            android.graphics.Bitmap made = readFrame(copy, srcMs / 1000 * 1000);
-            if (made == null) return;
-            frames.put(key, made);
-            // A frame pushed out of the cache may be read again later.
-            framesRequested.remove(key);
-            runOnUiThread(() -> {
-                if (timeline != null) timeline.invalidate();
-            });
-        });
-        return null;
-    }
-
-    /** Reads one square frame. Runs on the frame worker only. */
-    private android.graphics.Bitmap readFrame(Clip c, long srcMs) {
-        if (!"video".equals(c.type)) return makeThumb(c, srcMs);
-        try {
-            if (frameReader == null || !c.src.equals(frameReaderSrc)) {
-                if (frameReader != null) frameReader.release();
-                frameReader = new android.media.MediaMetadataRetriever();
-                frameReader.setDataSource(c.src);
-                frameReaderSrc = c.src;
-            }
-            android.graphics.Bitmap f = android.os.Build.VERSION.SDK_INT >= 27
-                    ? frameReader.getScaledFrameAtTime(srcMs * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 256, 256)
-                    : frameReader.getFrameAtTime(srcMs * 1000);
-            return centerCropSquare(f, 144);
-        } catch (Exception e) {
-            frameReader = null;
-            return null;
-        }
-    }
-
-    /** A row of tiles showing each look on the clip's own picture. */
-    private void addLookTiles(LinearLayout col, Clip c, Clip[] looks, String[] names, int selected,
-                              java.util.function.IntConsumer onPick) {
-        HorizontalScrollView hsv = new HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = new LinearLayout(this);
-        hsv.addView(row);
-        col.addView(hsv);
-        final ImageView[] pics = new ImageView[looks.length];
-        for (int i = 0; i < looks.length; i++) {
-            final int fi = i;
-            LinearLayout t = new LinearLayout(this);
-            t.setOrientation(LinearLayout.VERTICAL);
-            t.setGravity(Gravity.CENTER_HORIZONTAL);
-            android.widget.FrameLayout box = new android.widget.FrameLayout(this);
-            box.setBackground(ThemeHelper.rounded(ThemeHelper.cardAlt(this), dp(10), 0, 0));
-            box.setClipToOutline(true);
-            pics[i] = new ImageView(this);
-            pics[i].setScaleType(ImageView.ScaleType.CENTER_CROP);
-            box.addView(pics[i], new android.widget.FrameLayout.LayoutParams(-1, -1));
-            if (i == selected) {
-                View ring = new View(this);
-                ring.setBackground(ThemeHelper.rounded(0, dp(10), dp(2), BRAND));
-                box.addView(ring, new android.widget.FrameLayout.LayoutParams(-1, -1));
-            }
-            t.addView(box, new LinearLayout.LayoutParams(dp(66), dp(66)));
-            TextView n = new TextView(this);
-            n.setText(tr(names[i]));
-            n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            n.setTextColor(i == selected ? text1Color() : text2Color());
-            n.setSingleLine(true);
-            n.setGravity(Gravity.CENTER);
-            n.setPadding(0, dp(6), 0, dp(4));
-            t.addView(n);
-            t.setContentDescription(tr(names[i]));
-            t.setOnClickListener(v -> {
-                vibrateTick();
-                onPick.accept(fi);
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(66), ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (i > 0) lp.setMarginStart(dp(9));
-            row.addView(t, lp);
-        }
-        final Clip src = c.copy();
-        if (thumbExecutor.isShutdown()) return;
-        thumbExecutor.execute(() -> {
-            String key = frameKey(src, src.srcStartMs);
-            android.graphics.Bitmap base = frames.get(key);
-            if (base == null) base = readFrame(src, src.srcStartMs / 1000 * 1000);
-            if (base == null) return;
-            frames.put(key, base);
-            final android.graphics.Bitmap[] out = new android.graphics.Bitmap[looks.length];
-            for (int i = 0; i < looks.length; i++) out[i] = TimelineRenderer.lookPreview(base, looks[i]);
-            runOnUiThread(() -> {
-                for (int i = 0; i < pics.length; i++) pics[i].setImageBitmap(out[i]);
-            });
-        });
-        // Keep the chosen tile in view after the panel is rebuilt.
-        if (selected > 3) hsv.post(() -> hsv.scrollTo((int) ((selected - 2) * dp(75) * (LocaleHelper.isRtl(this) ? -1 : 1)), 0));
-    }
-
-    /** One background worker for thumbnails instead of a new thread per redraw. */
-    private final java.util.concurrent.ExecutorService thumbExecutor =
-            java.util.concurrent.Executors.newSingleThreadExecutor();
-
-    private android.graphics.Bitmap makeThumb(Clip c, long srcMs) {
-        try {
-            int S = 144;
-            if ("scene".equals(c.type)) {
-                Project one = new Project();
-                Clip only = c.copy();
-                only.filter = "none";
-                only.brightness = only.warmth = 0f;
-                only.contrast = only.saturation = 1f;
-                only.speed = 1.0;
-                only.durationMs = srcMs + 1000;
-                only.startMs = 0;
-                only.transitionIn = "none";
-                one.clips.add(only);
-                android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(
-                        S, S, android.graphics.Bitmap.Config.ARGB_8888);
-                new TimelineRenderer().drawFrame(new android.graphics.Canvas(b), one,
-                        srcMs, S, S);
-                return b;
-            }
-            if ("color".equals(c.type)) {
-                android.graphics.Bitmap b =
-                        android.graphics.Bitmap.createBitmap(
-                                S, S,
-                                android.graphics.Bitmap.Config
-                                        .ARGB_8888);
-                b.eraseColor(parseClipColor(c.src));
-                return b;
-            }
-            if ("image".equals(c.type)) {
-                android.graphics.BitmapFactory.Options o =
-                        new android.graphics.BitmapFactory
-                                .Options();
-                o.inJustDecodeBounds = true;
-                android.graphics.BitmapFactory
-                        .decodeFile(c.src, o);
-                if (o.outWidth <= 0) return null;
-                int sw = Math.max(1, o.outWidth / S);
-                int sh = Math.max(1, o.outHeight / S);
-                o.inSampleSize = Math.max(sw, sh);
-                o.inJustDecodeBounds = false;
-                android.graphics.Bitmap b =
-                        android.graphics.BitmapFactory
-                                .decodeFile(c.src, o);
-                b = com.novacut.mobile.render
-                        .TimelineRenderer
-                        .applyExifRotation(c.src, b);
-                return centerCropSquare(b, S);
-            }
-            if ("video".equals(c.type)) {
-                android.media.MediaMetadataRetriever mmr =
-                        new android.media
-                                .MediaMetadataRetriever();
-                try {
-                    mmr.setDataSource(c.src);
-                    android.graphics.Bitmap f =
-                            mmr.getFrameAtTime(0);
-                    android.graphics.Bitmap out =
-                            centerCropSquare(f, S);
-                    if (out != f && f != null) f.recycle();
-                    return out;
-                } finally {
-                    try {
-                        mmr.release();
-                    } catch (Exception ignored) {
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return null;
-    }
-
-    private int parseClipColor(String src) {
-        try {
-            return android.graphics.Color.parseColor(src);
-        } catch (Exception ignored) {
-            return 0xFF000000;
-        }
-    }
-
-    private android.graphics.Bitmap centerCropSquare(            android.graphics.Bitmap src, int s) {
-        if (src == null) return null;
-        int w = src.getWidth(), h = src.getHeight();
-        if (w <= 0 || h <= 0) return null;
-        float scale =
-                Math.max((float) s / w, (float) s / h);
-        int nw = Math.max(s, Math.round(w * scale));
-        int nh = Math.max(s, Math.round(h * scale));
-        android.graphics.Bitmap scaled =
-                android.graphics.Bitmap.createScaledBitmap(
-                        src, nw, nh, true);
-        int x = (nw - s) / 2, y = (nh - s) / 2;
-        android.graphics.Bitmap out =
-                android.graphics.Bitmap.createBitmap(
-                        scaled, x, y, s, s);
-        if (scaled != src) scaled.recycle();
-        return out;
-    }
-
 
 
     /** Re-pack clip start times after a deletion. */
-    private void relayoutClips() {
+    void relayoutClips() {
         long t = 0;
         for (Clip c : project.clips) {
             if (c.pip) continue; // overlays float, keep position
@@ -4247,7 +2376,7 @@ public class EditorActivity extends Activity {
     // ---------------- Undo / Redo ----------------
 
     /** Snapshot the project before a mutation. */
-    private void pushUndo() {
+    void pushUndo() {
         undoStack.push(project.toJsonString());
         while (undoStack.size() > 50) undoStack.removeLast();
         redoStack.clear();
@@ -4287,739 +2416,8 @@ public class EditorActivity extends Activity {
         toast(I18n.t(this, "Redone", "\u05D1\u05D5\u05E6\u05E2 \u05E9\u05D5\u05D1", "Rehecho", "R\u00E9tabli", "Wiederhergestellt"));
     }
 
-    // ---------------- Clip editing: trim & split ----------------
-
-    /** Edit dialog: trim duration/start offset, or split the clip. */
-    /** Visual clip editor: bottom sheet, sliders, chips, live preview. */
-    private void openClipEditor(Clip c) {
-        pushUndo();
-        final boolean isVideo = "video".equals(c.type);
-        final boolean isImage = "image".equals(c.type);
-        final long srcDur = isVideo ? probeVideoDuration(c.src) : 0;
-        final boolean hasSrc = isVideo && srcDur > 1000;
-        final long maxDur = hasSrc ? srcDur
-                : 600000; // 10 min for images/colors
-
-        final android.app.Dialog sheet =
-                new android.app.Dialog(this);
-        sheet.requestWindowFeature(
-                android.view.Window.FEATURE_NO_TITLE);
-
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable sheetBg = new GradientDrawable();
-        sheetBg.setColor(
-                com.novacut.mobile.ui.ThemeHelper.cardBg(this));
-        float cr = dp(24);
-        sheetBg.setCornerRadii(
-                new float[]{cr, cr, cr, cr, 0, 0, 0, 0});
-        root.setBackground(sheetBg);
-        int pad = dp(20);
-        root.setPadding(pad, dp(10), pad, dp(20));
-
-        TextView handle = new TextView(this);
-        GradientDrawable hbg = new GradientDrawable();
-        hbg.setColor(cardBorderColor());
-        hbg.setCornerRadius(dp(3));
-        handle.setBackground(hbg);
-        LinearLayout.LayoutParams hlp =
-                new LinearLayout.LayoutParams(dp(44), dp(5));
-        hlp.gravity = Gravity.CENTER_HORIZONTAL;
-        handle.setLayoutParams(hlp);
-        root.addView(handle);
-
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, dp(10), 0, dp(2));
-        root.addView(header);
-        TextView name = new TextView(this);
-        name.setText(clipDisplayName(c));
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        name.setTypeface(ThemeHelper.medium());
-        name.setTextColor(text1Color());
-        name.setSingleLine(true);
-        name.setEllipsize(
-                android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams nlp =
-                new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f);
-        name.setLayoutParams(nlp);
-        header.addView(name);
-        TextView done = new TextView(this);
-        done.setText(getString(R.string.action_done));
-        done.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        done.setTypeface(ThemeHelper.medium());
-        done.setTextColor(BRAND);
-        done.setPadding(dp(16), dp(8), dp(4), dp(8));
-        done.setOnClickListener(v -> sheet.dismiss());
-        header.addView(done);
-
-        ScrollView sv = new ScrollView(this);
-        sv.setVerticalScrollBarEnabled(false);
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        sv.addView(body);
-        root.addView(sv, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        Runnable live = () -> {
-            relayoutClips();
-            if (timeline != null) {
-                timeline.setProject(project);
-            }
-            updateInfoLine();
-            if (preview != null) preview.invalidate();
-        };
-
-        // ---------- Trim ----------
-        body.addView(makeSectionLabel("Trim"));
-        final TextView durVal = new TextView(this);
-        final SeekBar durSb;
-        {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView lab = new TextView(this);
-            lab.setText(getString(R.string.length));
-            lab.setTextSize(
-                    TypedValue.COMPLEX_UNIT_SP, 14);
-            lab.setTextColor(text1Color());
-            LinearLayout.LayoutParams llp =
-                    new LinearLayout.LayoutParams(0,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            1f);
-            lab.setLayoutParams(llp);
-            row.addView(lab);
-            durVal.setText(fmtTime(c.durationMs));
-            durVal.setTextSize(
-                    TypedValue.COMPLEX_UNIT_SP, 14);
-            durVal.setTypeface(ThemeHelper.medium());
-            durVal.setTextColor(BRAND);
-            row.addView(durVal);
-            body.addView(row);
-            durSb = makeSlider(
-                    (int) ((maxDur - 500) / 100),
-                    (int) ((c.durationMs - 500) / 100));
-            body.addView(durSb);
-            durSb.setOnSeekBarChangeListener(
-                    new SeekBar.OnSeekBarChangeListener() {
-                        public void onProgressChanged(
-                                SeekBar sb, int p,
-                                boolean fromUser) {
-                            if (!fromUser) return;
-                            long d = 500 + p * 100L;
-                            long cap = maxDur - c.srcStartMs;
-                            if (d > cap) d = Math.max(500,
-                                    cap);
-                            c.durationMs = d;
-                            durVal.setText(fmtTime(d));
-                            live.run();
-                        }
-
-                        public void onStartTrackingTouch(
-                                SeekBar sb) {
-                        }
-
-                        public void onStopTrackingTouch(
-                                SeekBar sb) {
-                        }
-                    });
-        }
-        if (hasSrc) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(8), 0, 0);
-            TextView lab = new TextView(this);
-            lab.setText(tr("Start in video"));
-            lab.setTextSize(
-                    TypedValue.COMPLEX_UNIT_SP, 14);
-            lab.setTextColor(text1Color());
-            LinearLayout.LayoutParams llp =
-                    new LinearLayout.LayoutParams(0,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            1f);
-            lab.setLayoutParams(llp);
-            row.addView(lab);
-            final TextView startVal = new TextView(this);
-            startVal.setText(fmtTime(c.srcStartMs));
-            startVal.setTextSize(
-                    TypedValue.COMPLEX_UNIT_SP, 14);
-            startVal.setTypeface(ThemeHelper.medium());
-            startVal.setTextColor(BRAND);
-            row.addView(startVal);
-            body.addView(row);
-            final SeekBar startSb = makeSlider(
-                    (int) ((srcDur - 500) / 100),
-                    (int) (c.srcStartMs / 100));
-            body.addView(startSb);
-            startSb.setOnSeekBarChangeListener(
-                    new SeekBar.OnSeekBarChangeListener() {
-                        public void onProgressChanged(
-                                SeekBar sb, int p,
-                                boolean fromUser) {
-                            if (!fromUser) return;
-                            c.srcStartMs = p * 100L;
-                            if (c.srcStartMs
-                                    + c.durationMs
-                                    > srcDur) {
-                                c.durationMs = Math.max(500,
-                                        srcDur
-                                                - c.srcStartMs);
-                                durSb.setProgress((int)
-                                        ((c.durationMs
-                                                - 500)
-                                                / 100));
-                                durVal.setText(fmtTime(
-                                        c.durationMs));
-                            }
-                            startVal.setText(
-                                    fmtTime(c.srcStartMs));
-                            live.run();
-                        }
-
-                        public void onStartTrackingTouch(
-                                SeekBar sb) {
-                        }
-
-                        public void onStopTrackingTouch(
-                                SeekBar sb) {
-                        }
-                    });
-        }
-
-                // ---------- More options (collapsible) ----------
-        final LinearLayout advBody = new LinearLayout(this);
-        advBody.setOrientation(LinearLayout.VERTICAL);
-        advBody.setVisibility(LinearLayout.GONE);
-        final TextView moreBtn = new TextView(this);
-        moreBtn.setText("\u25B6 " + I18n.t(this, "All Pro Controls", "\u05DB\u05DC \u05DB\u05DC\u05D9 \u05D4\u05E2\u05E8\u05D9\u05DB\u05D4 \u05D4\u05DE\u05EA\u05E7\u05D3\u05DE\u05D9\u05DD", "Todas las Opciones Pro", "Toutes les Options Pro", "Alle Pro-Optionen"));
-        moreBtn.setTextColor(BRAND);
-        moreBtn.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 16);
-        moreBtn.setTypeface(ThemeHelper.medium());
-        moreBtn.setPadding(0, dp(16), 0, dp(8));
-        moreBtn.setOnClickListener(v -> {
-            boolean show =
-                    advBody.getVisibility()
-                            == LinearLayout.GONE;
-            advBody.setVisibility(show
-                    ? LinearLayout.VISIBLE
-                    : LinearLayout.GONE);
-            moreBtn.setText(show
-                    ? "\u25BC " + I18n.t(this, "Hide Pro Controls", "\u05D4\u05E1\u05EA\u05E8 \u05DB\u05DC\u05D9\u05DD \u05DE\u05EA\u05E7\u05D3\u05DE\u05D9\u05DD", "Menos Opciones", "Moins d'Options", "Weniger Optionen")
-                    : "\u25B6 " + I18n.t(this, "All Pro Controls", "\u05DB\u05DC \u05DB\u05DC\u05D9 \u05D4\u05E2\u05E8\u05D9\u05DB\u05D4 \u05D4\u05DE\u05EA\u05E7\u05D3\u05DE\u05D9\u05DD", "Todas las Opciones Pro", "Toutes les Options Pro", "Alle Pro-Optionen"));
-        });
-        body.addView(moreBtn);
-        body.addView(advBody);
-
-// ---------- Speed ----------
-        advBody.addView(makeSectionLabel("Speed"));
-        LinearLayout spRow = new LinearLayout(this);
-        spRow.setOrientation(LinearLayout.HORIZONTAL);
-        spRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView spLab = new TextView(this);
-        spLab.setText(getString(R.string.playback_speed));
-        spLab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        spLab.setTextColor(text1Color());
-        LinearLayout.LayoutParams splp =
-                new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f);
-        spLab.setLayoutParams(splp);
-        spRow.addView(spLab);
-        final TextView spVal = new TextView(this);
-        spVal.setText(trimNum(c.speed) + "x");
-        spVal.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        spVal.setTypeface(ThemeHelper.medium());
-        spVal.setTextColor(BRAND);
-        spRow.addView(spVal);
-        advBody.addView(spRow);
-        final SeekBar spSb = makeSlider(375,
-                (int) (c.speed * 100) - 25);
-        advBody.addView(spSb);
-        spSb.setOnSeekBarChangeListener(
-                new SeekBar.OnSeekBarChangeListener() {
-                    public void onProgressChanged(SeekBar sb,
-                                                  int p,
-                                                  boolean fromUser) {
-                        if (!fromUser) return;
-                        c.speed = (p + 25) / 100.0;
-                        spVal.setText(
-                                trimNum(c.speed) + "x");
-                        live.run();
-                    }
-
-                    public void onStartTrackingTouch(
-                            SeekBar sb) {
-                    }
-
-                    public void onStopTrackingTouch(
-                            SeekBar sb) {
-                    }
-                });
-        LinearLayout spChips = new LinearLayout(this);
-        spChips.setOrientation(LinearLayout.HORIZONTAL);
-        spChips.setPadding(0, dp(6), 0, 0);
-        advBody.addView(spChips);
-        double[] presets = {0.5, 1.0, 1.5, 2.0, 4.0};
-        for (double ps : presets) {
-            final double fPs = ps;
-            TextView chip = makeChip(trimNum(ps) + "x",
-                    Math.abs(c.speed - ps) < 0.01);
-            LinearLayout.LayoutParams clp =
-                    new LinearLayout.LayoutParams(0,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            1f);
-            if (spChips.getChildCount() > 0) {
-                clp.setMarginStart(dp(8));
-            }
-            chip.setLayoutParams(clp);
-            chip.setOnClickListener(v -> {
-                c.speed = fPs;
-                spSb.setProgress((int) (fPs * 100) - 25);
-                spVal.setText(trimNum(fPs) + "x");
-                int selIdx = indexOfPreset(presets,
-                        fPs);
-                for (int i = 0;
-                     i < spChips.getChildCount(); i++) {
-                    styleChip((TextView) spChips
-                                    .getChildAt(i),
-                            i == selIdx);
-                }
-                live.run();
-            });
-            spChips.addView(chip);
-        }
-
-        // ---------- Effect toggles ----------
-        advBody.addView(makeSectionLabel("Effects"));
-        LinearLayout togRow = new LinearLayout(this);
-        togRow.setOrientation(LinearLayout.HORIZONTAL);
-        advBody.addView(togRow);
-        final TextView revChip =
-                makeChip("Reverse", c.reversed);
-        final TextView frzChip =
-                makeChip("Freeze", c.freezeFrame);
-        final TextView pipChip =
-                makeChip("PIP", c.pip);
-        final TextView grnChip =
-                makeChip("Green screen", c.chromaKey);
-        TextView[] togChips = isVideo
-                ? new TextView[]{revChip, frzChip,
-                pipChip, grnChip}
-                : new TextView[]{pipChip, grnChip};
-        for (TextView tc : togChips) {
-            LinearLayout.LayoutParams tlp =
-                    new LinearLayout.LayoutParams(0,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            1f);
-            if (togRow.getChildCount() > 0) {
-                tlp.setMarginStart(dp(8));
-            }
-            tc.setLayoutParams(tlp);
-            togRow.addView(tc);
-        }
-        final LinearLayout pipWrap = new LinearLayout(this);
-        pipWrap.setOrientation(LinearLayout.VERTICAL);
-        pipWrap.setPadding(0, dp(10), 0, 0);
-        pipWrap.setVisibility(
-                c.pip ? LinearLayout.VISIBLE
-                        : LinearLayout.GONE);
-        advBody.addView(pipWrap);
-        final java.util.ArrayList<TextView> cornerCells =
-                new java.util.ArrayList<>();
-        final int[][] cornerOrder = {{3, 2}, {1, 0}};
-        Runnable refreshCorners = () -> {
-            for (TextView cell : cornerCells) {
-                int corner = (int) cell.getTag();
-                styleChip(cell, c.pipCorner == corner);
-            }
-        };
-        for (int[] crow : cornerOrder) {
-            LinearLayout crowView = new LinearLayout(this);
-            crowView.setOrientation(
-                    LinearLayout.HORIZONTAL);
-            crowView.setGravity(Gravity.CENTER_HORIZONTAL);
-            for (int corner : crow) {
-                final int fCorner = corner;
-                TextView cell = makeChip("", false);
-                cell.setTag(corner);
-                LinearLayout.LayoutParams ccp =
-                        new LinearLayout.LayoutParams(
-                                dp(64), dp(44));
-                ccp.setMargins(dp(4), dp(4), dp(4),
-                        dp(4));
-                cell.setLayoutParams(ccp);
-                cell.setOnClickListener(v -> {
-                    c.pipCorner = fCorner;
-                    refreshCorners.run();
-                    live.run();
-                });
-                cornerCells.add(cell);
-                crowView.addView(cell);
-            }
-            pipWrap.addView(crowView);
-        }
-        refreshCorners.run();
-        revChip.setOnClickListener(v -> {
-            c.reversed = !c.reversed;
-            styleChip(revChip, c.reversed);
-            live.run();
-        });
-        frzChip.setOnClickListener(v -> {
-            c.freezeFrame = !c.freezeFrame;
-            styleChip(frzChip, c.freezeFrame);
-            live.run();
-        });
-        pipChip.setOnClickListener(v -> {
-            c.pip = !c.pip;
-            styleChip(pipChip, c.pip);
-            pipWrap.setVisibility(c.pip
-                    ? LinearLayout.VISIBLE
-                    : LinearLayout.GONE);
-            live.run();
-        });
-        grnChip.setOnClickListener(v -> {
-            c.chromaKey = !c.chromaKey;
-            styleChip(grnChip, c.chromaKey);
-            live.run();
-        });
-
-        // ---------- Filter ----------
-        if (isVideo || isImage) {
-            advBody.addView(makeSectionLabel("Filter"));
-            final String[] filterNames = {"None", "B&W",
-                    "Sepia", "Warm", "Cool", "Vivid",
-                    "Vignette"};
-            final String[] filterVals = {"none", "bw",
-                    "sepia", "warm", "cool", "vivid",
-                    "vignette"};
-            HorizontalScrollView fsv =
-                    new HorizontalScrollView(this);
-            fsv.setHorizontalScrollBarEnabled(false);
-            LinearLayout frow = new LinearLayout(this);
-            frow.setOrientation(LinearLayout.HORIZONTAL);
-            fsv.addView(frow);
-            advBody.addView(fsv);
-            for (int i = 0; i < filterNames.length; i++) {
-                final int fi = i;
-                TextView chip = makeChip(filterNames[i],
-                        filterVals[i].equals(c.filter));
-                LinearLayout.LayoutParams flp =
-                        new LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams
-                                        .WRAP_CONTENT,
-                                ViewGroup.LayoutParams
-                                        .WRAP_CONTENT);
-                if (frow.getChildCount() > 0) {
-                    flp.setMarginStart(dp(8));
-                }
-                chip.setLayoutParams(flp);
-                chip.setOnClickListener(v -> {
-                    c.filter = filterVals[fi];
-                    for (int j = 0;
-                         j < frow.getChildCount(); j++) {
-                        styleChip((TextView) frow
-                                        .getChildAt(j),
-                                j == fi);
-                    }
-                    live.run();
-                });
-                frow.addView(chip);
-            }
-            // ---------- One-tap styles ----------
-            advBody.addView(makeSectionLabel(
-                    "\u2728 Styles"));
-            advBody.addView(makeHint(
-                    I18n.t(this, "One tap — full cinematic look", "\u05DC\u05D7\u05D9\u05E6\u05D4 \u05D0\u05D7\u05EA \u2014 \u05DE\u05E8\u05D0\u05D4 \u05DE\u05DC\u05D0", "Un toque — estilo completo", "Un geste — style complet", "Ein Tippen — kompletter Look")));
-            final String[][] styles = {
-                    {"Natural", "none", "0", "100",
-                            "100", "0"},
-                    {"Cinematic", "warm", "-10", "110",
-                            "90", "20"},
-                    {"Vibrant", "vivid", "5", "120",
-                            "140", "0"},
-                    {"Moody", "cool", "-15", "90",
-                            "70", "0"},
-                    {"B&W Film", "bw", "0", "110",
-                            "0", "0"},
-            };
-            HorizontalScrollView ssv =
-                    new HorizontalScrollView(this);
-            ssv.setHorizontalScrollBarEnabled(false);
-            LinearLayout srow = new LinearLayout(this);
-            srow.setOrientation(LinearLayout.HORIZONTAL);
-            ssv.addView(srow);
-            advBody.addView(ssv);
-            for (int si = 0; si < styles.length; si++) {
-                final int sfi = si;
-                TextView chip = makeChip(styles[si][0],
-                        styles[si][1].equals(c.filter)
-                                && Math.round(
-                                        c.brightness * 100)
-                                == Integer.parseInt(
-                                        styles[si][2]));
-                LinearLayout.LayoutParams slp =
-                        new LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams
-                                        .WRAP_CONTENT,
-                                ViewGroup.LayoutParams
-                                        .WRAP_CONTENT);
-                if (si > 0) slp.setMarginStart(dp(8));
-                chip.setLayoutParams(slp);
-                chip.setOnClickListener(v -> {
-                    c.filter = styles[sfi][1];
-                    c.brightness = Integer.parseInt(
-                            styles[sfi][2]) / 100f;
-                    c.contrast = Integer.parseInt(
-                            styles[sfi][3]) / 100f;
-                    c.saturation = Integer.parseInt(
-                            styles[sfi][4]) / 100f;
-                    c.warmth = Integer.parseInt(
-                            styles[sfi][5]) / 100f;
-                    for (int j = 0;
-                         j < srow.getChildCount(); j++) {
-                        styleChip((TextView) srow
-                                .getChildAt(j), j == sfi);
-                    }
-                    live.run();
-                    toast("Style: "
-                            + styles[sfi][0]);
-                });
-                srow.addView(chip);
-            }
-            // ---------- Color adjust ----------
-            advBody.addView(makeSectionLabel("Adjust"));
-            advBody.addView(labeledSlider("Brightness",
-                    -100, 100,
-                    Math.round(c.brightness * 100),
-                    v -> {
-                        c.brightness = v / 100f;
-                        live.run();
-                    }));
-            advBody.addView(labeledSlider("Contrast",
-                    0, 200,
-                    Math.round(c.contrast * 100),
-                    v -> {
-                        c.contrast = v / 100f;
-                        live.run();
-                    }));
-            advBody.addView(labeledSlider("Saturation",
-                    0, 200,
-                    Math.round(c.saturation * 100),
-                    v -> {
-                        c.saturation = v / 100f;
-                        live.run();
-                    }));
-            advBody.addView(labeledSlider("Warmth",
-                    -100, 100,
-                    Math.round(c.warmth * 100),
-                    v -> {
-                        c.warmth = v / 100f;
-                        live.run();
-                    }));
-            advBody.addView(labeledSlider("Opacity",
-                    0, 100,
-                    Math.round(c.opacity * 100),
-                    v -> {
-                        c.opacity = v / 100f;
-                        live.run();
-                    }));
-        }
-
-        // ---------- Transition ----------
-        advBody.addView(makeSectionLabel("Transition in"));
-        final String[] trNames = {"None", "Fade", "Slide",
-                "Zoom", "Wipe", "Glitch"};
-        final String[] trVals = {"none", "fade", "slide",
-                "zoom", "wipe", "glitch"};
-        LinearLayout trRow = new LinearLayout(this);
-        trRow.setOrientation(LinearLayout.HORIZONTAL);
-        advBody.addView(trRow);
-        final LinearLayout msWrap = new LinearLayout(this);
-        msWrap.setOrientation(LinearLayout.VERTICAL);
-        msWrap.setPadding(0, dp(8), 0, 0);
-        msWrap.setVisibility("none".equals(c.transitionIn)
-                ? LinearLayout.GONE : LinearLayout.VISIBLE);
-        final TextView msVal = new TextView(this);
-        for (int i = 0; i < trNames.length; i++) {
-            final int ti = i;
-            TextView chip = makeChip(trNames[i],
-                    trVals[i].equals(c.transitionIn));
-            LinearLayout.LayoutParams tlp =
-                    new LinearLayout.LayoutParams(0,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            1f);
-            if (trRow.getChildCount() > 0) {
-                tlp.setMarginStart(dp(8));
-            }
-            chip.setLayoutParams(tlp);
-            chip.setOnClickListener(v -> {
-                c.transitionIn = trVals[ti];
-                for (int j = 0;
-                     j < trRow.getChildCount(); j++) {
-                    styleChip((TextView) trRow
-                                    .getChildAt(j),
-                            j == ti);
-                }
-                msWrap.setVisibility(ti == 0
-                        ? LinearLayout.GONE
-                        : LinearLayout.VISIBLE);
-                live.run();
-            });
-            trRow.addView(chip);
-        }
-        advBody.addView(msWrap);
-        {
-            LinearLayout msRow = new LinearLayout(this);
-            msRow.setOrientation(LinearLayout.HORIZONTAL);
-            msRow.setGravity(Gravity.CENTER_VERTICAL);
-            TextView lab = new TextView(this);
-            lab.setText(getString(R.string.length));
-            lab.setTextSize(
-                    TypedValue.COMPLEX_UNIT_SP, 14);
-            lab.setTextColor(text1Color());
-            LinearLayout.LayoutParams llp =
-                    new LinearLayout.LayoutParams(0,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            1f);
-            lab.setLayoutParams(llp);
-            msRow.addView(lab);
-            msVal.setText(c.transitionMs + "ms");
-            msVal.setTextSize(
-                    TypedValue.COMPLEX_UNIT_SP, 14);
-            msVal.setTypeface(ThemeHelper.medium());
-            msVal.setTextColor(BRAND);
-            msRow.addView(msVal);
-            msWrap.addView(msRow);
-            final SeekBar msSb = makeSlider(26,
-                    (int) ((c.transitionMs - 200)
-                            / 50));
-            msWrap.addView(msSb);
-            msSb.setOnSeekBarChangeListener(
-                    new SeekBar.OnSeekBarChangeListener() {
-                        public void onProgressChanged(
-                                SeekBar sb, int p,
-                                boolean fromUser) {
-                            if (!fromUser) return;
-                            c.transitionMs = 200 + p * 50;
-                            msVal.setText(
-                                    c.transitionMs + "ms");
-                            live.run();
-                        }
-
-                        public void onStartTrackingTouch(
-                                SeekBar sb) {
-                        }
-
-                        public void onStopTrackingTouch(
-                                SeekBar sb) {
-                        }
-                    });
-        }
-
-        // ---------- Bottom actions ----------
-        LinearLayout btnRow = new LinearLayout(this);
-        btnRow.setOrientation(LinearLayout.HORIZONTAL);
-        btnRow.setPadding(0, dp(18), 0, 0);
-        advBody.addView(btnRow);
-        TextView splitBtn = new TextView(this);
-        splitBtn.setText(getString(R.string.split_at_playhead));
-        splitBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP,
-                14);
-        splitBtn.setTypeface(ThemeHelper.medium());
-        splitBtn.setTextColor(text1Color());
-        splitBtn.setGravity(Gravity.CENTER);
-        splitBtn.setPadding(dp(12), dp(14), dp(12),
-                dp(14));
-        GradientDrawable splitBg = new GradientDrawable();
-        splitBg.setColor(chipBgColor());
-        splitBg.setCornerRadius(dp(12));
-        splitBtn.setBackground(splitBg);
-        LinearLayout.LayoutParams sbp =
-                new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f);
-        splitBtn.setLayoutParams(sbp);
-        splitBtn.setOnClickListener(v -> {
-            long at = (preview != null
-                    ? preview.getTimeMs() : 0)
-                    - c.startMs;
-            sheet.dismiss();
-            splitClip(c, at);
-        });
-        btnRow.addView(splitBtn);
-        TextView delBtn = new TextView(this);
-        delBtn.setText(getString(R.string.action_delete));
-        delBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP,
-                14);
-        delBtn.setTypeface(ThemeHelper.medium());
-        delBtn.setTextColor(0xFFEF4444);
-        delBtn.setGravity(Gravity.CENTER);
-        delBtn.setPadding(dp(12), dp(14), dp(12),
-                dp(14));
-        GradientDrawable delBg = new GradientDrawable();
-        delBg.setColor(ThemeHelper.dangerBg(this));
-        delBg.setCornerRadius(dp(12));
-        delBtn.setBackground(delBg);
-        LinearLayout.LayoutParams dbp =
-                new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f);
-        dbp.setMarginStart(dp(10));
-        delBtn.setLayoutParams(dbp);
-        delBtn.setOnClickListener(v -> {
-            project.clips.remove(c);
-            relayoutClips();
-            sheet.dismiss();
-        });
-        btnRow.addView(delBtn);
-
-        sheet.setContentView(root);
-        android.view.Window w = sheet.getWindow();
-        if (w != null) {
-            int h = (int) (getResources()
-                    .getDisplayMetrics().heightPixels
-                    * 0.88);
-            w.setLayout(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    h);
-            w.setGravity(Gravity.BOTTOM);
-            w.setBackgroundDrawable(
-                    new android.graphics.drawable
-                            .ColorDrawable(0x00000000));
-        }
-        sheet.setOnDismissListener(
-                d -> {
-                    store.save(project);
-                    refreshAll();
-                });
-        // Show the clip in the preview.
-        if (preview != null) {
-            preview.seekTo(c.startMs);
-            syncPlayOverlay();
-        }
-        sheet.show();
-    }
-
-    private int indexOfPreset(double[] presets, double v) {
-        for (int i = 0; i < presets.length; i++) {
-            if (Math.abs(presets[i] - v) < 0.01) return i;
-        }
-        return -1;
-    }
-
     /** Small gray hint text under a section. */
-    private TextView makeHint(String t) {
+    TextView makeHint(String t) {
         TextView tv = new TextView(this);
         tv.setText(tr(t));
         tv.setTextColor(text2Color());
@@ -5029,7 +2427,7 @@ public class EditorActivity extends Activity {
         return tv;
     }
 
-    private TextView makeSectionLabel(String s) {
+    TextView makeSectionLabel(String s) {
         TextView t = new TextView(this);
         t.setText(tr(s).toUpperCase(java.util.Locale.ROOT));
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -5040,7 +2438,7 @@ public class EditorActivity extends Activity {
         return t;
     }
 
-    private TextView makeChip(String label,
+    TextView makeChip(String label,
                               boolean selected) {
         TextView t = new TextView(this);
         t.setText(tr(label));
@@ -5053,7 +2451,7 @@ public class EditorActivity extends Activity {
         return t;
     }
 
-    private void styleChip(TextView t, boolean selected) {
+    void styleChip(TextView t, boolean selected) {
         t.setTextColor(ThemeHelper.chipText(this, selected));
         t.setBackground(Ui.ripple(this, selected ? ThemeHelper.selected(this) : chipBgColor(), 10));
     }
@@ -5061,7 +2459,7 @@ public class EditorActivity extends Activity {
     /**
      * Slider with a label and value display. min..max range.
      */
-    private LinearLayout labeledSlider(String label, int min, int max, int value,
+    LinearLayout labeledSlider(String label, int min, int max, int value,
                                        java.util.function.IntConsumer onChange) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -5100,7 +2498,7 @@ public class EditorActivity extends Activity {
         return row;
     }
 
-    private SeekBar makeSlider(int max, int progress) {
+    SeekBar makeSlider(int max, int progress) {
         SeekBar sb = new SeekBar(this);
         sb.setMax(Math.max(1, max));
         sb.setProgress(
@@ -5118,7 +2516,7 @@ public class EditorActivity extends Activity {
         return sb;
     }
 
-    private String fmtTime(long ms) {
+    String fmtTime(long ms) {
         double s = ms / 1000.0;
         if (s == Math.rint(s)) {
             return ((long) s) + "s";
@@ -5127,13 +2525,13 @@ public class EditorActivity extends Activity {
                 s);
     }
 
-    private String trimNum(double v) {
+    String trimNum(double v) {
         if (v == Math.rint(v)) return String.valueOf((long) v);
         return String.format(java.util.Locale.US, "%.1f", v);
     }
 
     /** Splits a clip into two at atMs (offset from clip start). */
-    private void splitClip(Clip c, long atMs) {
+    void splitClip(Clip c, long atMs) {
         if (atMs <= 200 || atMs >= c.durationMs - 200) {
             toast("Split point must be inside the clip");
             return;
@@ -5171,13 +2569,13 @@ public class EditorActivity extends Activity {
         return c != null ? c.copy() : new Clip();
     }
 
-    private String shortName(String src) {
+    String shortName(String src) {
         if (src == null || src.isEmpty()) return "(no file)";
         int slash = src.lastIndexOf('/');
         return slash >= 0 ? src.substring(slash + 1) : src;
     }
 
-    private String formatDuration(long ms) {
+    String formatDuration(long ms) {
         long s = ms / 1000;
         return (s / 60) + ":" + String.format("%02d", s % 60);
     }
@@ -5381,7 +2779,7 @@ public class EditorActivity extends Activity {
                                 .apply();
                         runOnUiThread(() -> {
                             toast("Logo uploaded");
-                            openBrandingEditor(false);
+                            brand.openBrandingEditor(false);
                         });
                     } catch (Exception e) {
                         runOnUiThread(() -> toast(
@@ -5538,7 +2936,7 @@ public class EditorActivity extends Activity {
 
         // Copy into private storage so renderer/exporter can use
         // a plain file path (no content-URI permission issues).
-        File dest = copyToPrivateStorage(uri, isVideo);
+        File dest = files.copyToPrivateStorage(uri, isVideo);
         if (dest == null) {
             return null;
         }
@@ -5546,9 +2944,9 @@ public class EditorActivity extends Activity {
         Clip c = new Clip();
         c.type = isVideo ? "video" : "image";
         c.src = dest.getAbsolutePath();
-        c.name = displayNameOf(uri);
+        c.name = files.displayNameOf(uri);
         if (isVideo) {
-            long dur = probeVideoDuration(dest.getAbsolutePath());
+            long dur = files.probeVideoDuration(dest.getAbsolutePath());
             c.durationMs = dur > 0 ? dur : 5000;
         } else {
             c.durationMs = 4000;
@@ -5633,7 +3031,7 @@ public class EditorActivity extends Activity {
         sh.dialog.show();
     }
 
-    private LinearLayout.LayoutParams tileParams(int index) {
+    LinearLayout.LayoutParams tileParams(int index) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         if (index > 0) lp.setMarginStart(dp(8));
         lp.bottomMargin = dp(8);
@@ -5641,7 +3039,7 @@ public class EditorActivity extends Activity {
     }
 
     /** A selectable card: illustration on top, title and a short description below. */
-    private View optionTile(View art, String title, String desc, boolean selected, Runnable onTap) {
+    View optionTile(View art, String title, String desc, boolean selected, Runnable onTap) {
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -5712,346 +3110,7 @@ public class EditorActivity extends Activity {
                 });
     }
 
-    /**
-     * Generic branded intro/outro using the user's BrandProfile
-     * (name, phone, website, logo). Anyone can set their own.
-     */
-    private void applyBrandKit() {
-        android.content.SharedPreferences bp =
-                getSharedPreferences("branding", MODE_PRIVATE);
-        String name = bp.getString("name", "").trim();
-        if (name.isEmpty()) {
-            openBrandingEditor(true);
-            return;
-        }
-        String phone = bp.getString("phone", "").trim();
-        String website = bp.getString("website", "").trim();
-        String logoPath = bp.getString("logo", "");
-
-        pushUndo();
-
-        // Logo overlay on intro (if set).
-        if (logoPath != null && !logoPath.isEmpty()) {
-            java.io.File lf = new java.io.File(logoPath);
-            if (lf.exists()) {
-                Clip logo = new Clip();
-                logo.type = "image";
-                logo.src = logoPath;
-                logo.name = "Logo";
-                logo.pip = true;
-                logo.startMs = 0;
-                logo.durationMs = 3000;
-                logo.scale = 0.35f;
-                logo.posY = -0.28f;
-                project.clips.add(logo);
-            }
-        }
-
-        TextLayer intro = new TextLayer();
-        intro.text = name;
-        intro.startMs = 0;
-        intro.durationMs = 3000;
-        intro.posX = 0.5f;
-        intro.posY = 0.48f;
-        intro.sizeSp = 34;
-        intro.color = 0xFFFFFFFF;
-        intro.animIn = "zoom";
-        project.textLayers.add(intro);
-
-        if (!phone.isEmpty()) {
-            TextLayer introSub = new TextLayer();
-            introSub.text = phone;
-            introSub.startMs = 300;
-            introSub.durationMs = 2700;
-            introSub.posX = 0.5f;
-            introSub.posY = 0.62f;
-            introSub.sizeSp = 22;
-            introSub.color = BRAND;
-            introSub.animIn = "fade";
-            project.textLayers.add(introSub);
-        }
-
-        Clip black = new Clip();
-        black.type = "color";
-        black.src = "#0A0A0A";
-        black.durationMs = 3000;
-        project.clips.add(black);
-        relayoutClips();
-        long os = black.startMs;
-
-        // Logo on outro card.
-        if (logoPath != null && !logoPath.isEmpty()) {
-            java.io.File lf = new java.io.File(logoPath);
-            if (lf.exists()) {
-                Clip oLogo = new Clip();
-                oLogo.type = "image";
-                oLogo.src = logoPath;
-                oLogo.name = "Logo";
-                oLogo.pip = true;
-                oLogo.startMs = os;
-                oLogo.durationMs = 3000;
-                oLogo.scale = 0.4f;
-                oLogo.posY = -0.22f;
-                project.clips.add(oLogo);
-            }
-        }
-
-        TextLayer oName = new TextLayer();
-        oName.text = name;
-        oName.startMs = os;
-        oName.durationMs = 3000;
-        oName.posX = 0.5f;
-        oName.posY = 0.42f;
-        oName.sizeSp = 32;
-        oName.color = 0xFFFFFFFF;
-        oName.animIn = "fade";
-        project.textLayers.add(oName);
-
-        if (!phone.isEmpty()) {
-            TextLayer oPhone = new TextLayer();
-            oPhone.text = phone;
-            oPhone.startMs = os + 200;
-            oPhone.durationMs = 2800;
-            oPhone.posX = 0.5f;
-            oPhone.posY = 0.56f;
-            oPhone.sizeSp = 28;
-            oPhone.color = BRAND;
-            oPhone.animIn = "slide-up";
-            project.textLayers.add(oPhone);
-        }
-
-        if (!website.isEmpty()) {
-            TextLayer oWeb = new TextLayer();
-            oWeb.text = website;
-            oWeb.startMs = os + 400;
-            oWeb.durationMs = 2600;
-            oWeb.posX = 0.5f;
-            oWeb.posY = 0.68f;
-            oWeb.sizeSp = 22;
-            oWeb.color = 0xFFFFFFFF;
-            oWeb.animIn = "fade";
-            project.textLayers.add(oWeb);
-        }
-
-        store.save(project);
-        refreshClips();
-        toast("Brand intro/outro added");
-    }
-
-    /**
-     * Branding profile editor: name, phone, website, logo.
-     * Stored in SharedPreferences so it applies to every
-     * project. If fromBrandIt and a name is set, applies.
-     */
-    /**
-     * Extensive branding editor: business details, logo
-     * (upload, position, size), brand colors, display
-     * toggles, watermark, intro settings.
-     */
-    private void openBrandingEditor(boolean fromBrandIt) {
-        Sheet sh = openBottomSheet(
-                getString(R.string.branding_title));
-        LinearLayout body = sh.body;
-        android.content.SharedPreferences bp =
-                getSharedPreferences("branding", MODE_PRIVATE);
-
-        // ---------- Business details ----------
-        body.addView(makeSectionLabel("Business details"));
-
-        android.widget.EditText nameIn = styledEdit();
-        nameIn.setHint(
-                getString(R.string.branding_name_hint));
-        nameIn.setText(bp.getString("name", ""));
-        body.addView(nameIn);
-
-        android.widget.EditText tagIn = styledEdit();
-        tagIn.setHint("Tagline (optional)");
-        tagIn.setText(bp.getString("tagline", ""));
-        body.addView(tagIn);
-
-        android.widget.EditText phoneIn = styledEdit();
-        phoneIn.setHint(
-                getString(R.string.branding_phone_hint));
-        phoneIn.setText(bp.getString("phone", ""));
-        body.addView(phoneIn);
-
-        android.widget.EditText webIn = styledEdit();
-        webIn.setHint(
-                getString(R.string.branding_website_hint));
-        webIn.setText(bp.getString("website", ""));
-        body.addView(webIn);
-
-        android.widget.EditText emailIn = styledEdit();
-        emailIn.setHint("Email (optional)");
-        emailIn.setText(bp.getString("email", ""));
-        body.addView(emailIn);
-
-        // ---------- Logo ----------
-        body.addView(makeSectionLabel("Logo"));
-        String logoPath = bp.getString("logo", "");
-        android.widget.TextView logoLabel =
-                new android.widget.TextView(this);
-        logoLabel.setTextColor(text2Color());
-        Runnable refreshLogoLabel = () -> {
-            String lp = bp.getString("logo", "");
-            logoLabel.setText(lp.isEmpty()
-                    ? "No logo selected"
-                    : "Logo: "
-                            + new java.io.File(lp)
-                                    .getName());
-        };
-        refreshLogoLabel.run();
-        body.addView(logoLabel);
-
-        android.widget.Button pickBtn =
-                new android.widget.Button(this);
-        pickBtn.setText(
-                getString(R.string.branding_upload_logo));
-        pickBtn.setOnClickListener(v -> {
-            Intent intent =
-                    new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.setType("image/*");
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            try {
-                startActivityForResult(
-                        Intent.createChooser(intent,
-                                "Select logo"),
-                        REQ_PICK_LOGO);
-            } catch (Exception e) {
-                toast("No gallery app found");
-            }
-        });
-        body.addView(pickBtn);
-
-        // Logo position: 4 corners
-        body.addView(makeSectionLabel("Logo position"));
-        final String[] posNames =
-                {"Bottom-right", "Bottom-left",
-                        "Top-right", "Top-left"};
-        int curPos = bp.getInt("logoPos", 0);
-        LinearLayout posRow = new LinearLayout(this);
-        posRow.setOrientation(LinearLayout.HORIZONTAL);
-        final int[] selPos = {curPos};
-        for (int i2 = 0; i2 < 4; i2++) {
-            final int fi = i2;
-            TextView chip = makeChip(posNames[i2],
-                    i2 == curPos);
-            LinearLayout.LayoutParams clp =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT,
-                            ViewGroup.LayoutParams
-                                    .WRAP_CONTENT);
-            if (i2 > 0) clp.setMarginStart(dp(8));
-            chip.setLayoutParams(clp);
-            chip.setOnClickListener(v -> {
-                selPos[0] = fi;
-                for (int j = 0;
-                     j < posRow.getChildCount(); j++) {
-                    styleChip((TextView) posRow
-                            .getChildAt(j), j == fi);
-                }
-            });
-            posRow.addView(chip);
-        }
-        body.addView(posRow);
-
-        // Logo size
-        final int[] logoSize =
-                {bp.getInt("logoSize", 15)};
-        body.addView(labeledSlider("Logo size %",
-                5, 40, logoSize[0],
-                v -> logoSize[0] = v));
-
-        // ---------- Brand colors ----------
-        body.addView(makeSectionLabel("Brand colors"));
-        final int[] brandColor =
-                {bp.getInt("colorPrimary", BRAND)};
-        final int[] accentColor =
-                {bp.getInt("colorAccent", 0xFFFFFFFF)};
-        int[] presets = {BRAND, 0xFF3B82F6,
-                0xFF22C55E, 0xFFEF4444, 0xFF8B5CF6,
-                0xFFFFFFFF, 0xFF000000};
-        TextView pcLab = new TextView(this);
-        pcLab.setText(tr("Primary"));
-        pcLab.setTextColor(text2Color());
-        body.addView(pcLab);
-        LinearLayout pcRow = new LinearLayout(this);
-        pcRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int pc : presets) {
-            View sw = colorSwatch(pc,
-                    pc == brandColor[0]);
-            sw.setOnClickListener(v -> {
-                brandColor[0] = pc;
-                refreshSwatches(pcRow, pc);
-            });
-            pcRow.addView(sw);
-        }
-        body.addView(pcRow);
-
-        // ---------- Display options ----------
-        body.addView(makeSectionLabel("Show in video"));
-        final boolean[] showPhone =
-                {bp.getBoolean("showPhone", true)};
-        final boolean[] showWeb =
-                {bp.getBoolean("showWeb", true)};
-        final boolean[] watermark =
-                {bp.getBoolean("watermark", false)};
-        body.addView(toggleRow("Phone number",
-                showPhone[0], v -> showPhone[0] = v));
-        body.addView(toggleRow("Website",
-                showWeb[0], v -> showWeb[0] = v));
-        body.addView(toggleRow(
-                "Logo watermark (whole video)",
-                watermark[0], v -> watermark[0] = v));
-
-        // Intro duration
-        final int[] introSec =
-                {bp.getInt("introSec", 3)};
-        body.addView(labeledSlider("Intro seconds",
-                1, 10, introSec[0],
-                v -> introSec[0] = v));
-
-        // ---------- Save ----------
-        android.widget.Button saveBtn =
-                new android.widget.Button(this);
-        saveBtn.setText(fromBrandIt
-                ? getString(R.string.branding_save_apply)
-                : getString(R.string.branding_save));
-        saveBtn.setOnClickListener(v -> {
-            String n = nameIn.getText().toString().trim();
-            if (n.isEmpty()) {
-                toast("Enter a business name");
-                return;
-            }
-            bp.edit()
-                    .putString("name", n)
-                    .putString("tagline", tagIn.getText()
-                            .toString().trim())
-                    .putString("phone", phoneIn.getText()
-                            .toString().trim())
-                    .putString("website", webIn.getText()
-                            .toString().trim())
-                    .putString("email", emailIn.getText()
-                            .toString().trim())
-                    .putInt("logoPos", selPos[0])
-                    .putInt("logoSize", logoSize[0])
-                    .putInt("colorPrimary", brandColor[0])
-                    .putInt("colorAccent", accentColor[0])
-                    .putBoolean("showPhone", showPhone[0])
-                    .putBoolean("showWeb", showWeb[0])
-                    .putBoolean("watermark", watermark[0])
-                    .putInt("introSec", introSec[0])
-                    .apply();
-            sh.dialog.dismiss();
-            toast("Branding saved");
-            if (fromBrandIt) applyBrandKit();
-        });
-        body.addView(saveBtn);
-        sh.dialog.show();
-    }
-
-    private android.widget.EditText styledEdit() {
+    android.widget.EditText styledEdit() {
         android.widget.EditText et =
                 new android.widget.EditText(this);
         et.setTextColor(text1Color());
@@ -6069,256 +3128,13 @@ public class EditorActivity extends Activity {
         return et;
     }
 
-    private View colorSwatch(int color,
-                             boolean selected) {
-        View v = new View(this);
-        int sz = dp(40);
-        LinearLayout.LayoutParams lp =
-                new LinearLayout.LayoutParams(sz, sz);
-        lp.setMargins(0, 0, dp(8), 0);
-        v.setLayoutParams(lp);
-        android.graphics.drawable.GradientDrawable d =
-                new android.graphics.drawable
-                        .GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(20));
-        if (selected) d.setStroke(dp(3), 0xFFFFFFFF);
-        v.setBackground(d);
-        return v;
-    }
-
-    private void refreshSwatches(LinearLayout row,
-                                 int selected) {
-        for (int i = 0; i < row.getChildCount(); i++) {
-            View v = row.getChildAt(i);
-            android.graphics.drawable.GradientDrawable
-                    d = (android.graphics.drawable
-                    .GradientDrawable)
-                    v.getBackground();
-            // Re-derive color from tag is complex;
-            // just redraw all unselected.
-            d.setStroke(0, 0);
-        }
-        // Mark selected
-        if (row.getChildCount() > 0) {
-            // Find by color is skipped for brevity;
-            // visual feedback via toast.
-        }
-    }
-
-    private LinearLayout toggleRow(String label,
-                                   boolean initial,
-                                   java.util.function
-                                           .Consumer<Boolean>
-                                           onChange) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(8), 0, dp(8));
-        TextView lab = new TextView(this);
-        lab.setText(label);
-        lab.setTextColor(text1Color());
-        lab.setLayoutParams(new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f));
-        row.addView(lab);
-        CheckBox cb = new CheckBox(this);
-        cb.setChecked(initial);
-        cb.setOnCheckedChangeListener(
-                (b, checked) -> onChange.accept(checked));
-        row.addView(cb);
-        return row;
-    }
-
-
-    /**
-     * Before/after template: takes the first two image clips,
-     * sets them to 3s each with a fade between and BEFORE /
-     * AFTER labels.
-     */
-    /**
-     * Interactive before/after slider. Pick before and after
-     * photos, drag the handle to compare. Can also add the
-     * pair to the timeline as clips.
-     */
-    private void applyBeforeAfter() {
-        java.util.List<Clip> imgs =
-                new java.util.ArrayList<>();
-        for (Clip c : project.clips) {
-            if (c != null && !c.pip
-                    && "image".equals(c.type)
-                    && c.src != null) {
-                imgs.add(c);
-            }
-        }
-        android.app.Dialog dlg =
-                new android.app.Dialog(this,
-                        android.R.style
-                                .Theme_Black_NoTitleBar_Fullscreen);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(
-                ThemeHelper.bg(this));
-
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = dp(12);
-        topBar.setPadding(pad, pad, pad, pad);
-
-        final String[] beforeSrc = {null};
-        final String[] afterSrc = {null};
-        Button beforeBtn = new Button(this);
-        beforeBtn.setTextColor(text1Color());
-        Button afterBtn = new Button(this);
-        afterBtn.setTextColor(text1Color());
-        if (!imgs.isEmpty()) {
-            beforeSrc[0] = imgs.get(0).src;
-            beforeBtn.setText(shortName(
-                    imgs.get(0).src));
-        } else {
-            beforeBtn.setText(tr("Before photo"));
-        }
-        if (imgs.size() > 1) {
-            afterSrc[0] = imgs.get(1).src;
-            afterBtn.setText(shortName(afterSrc[0]));
-        } else {
-            afterBtn.setText(tr("After photo"));
-        }
-
-        BeforeAfterSliderView slider =
-                new BeforeAfterSliderView(this, null);
-        LinearLayout.LayoutParams slp =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams
-                                .MATCH_PARENT,
-                        0, 1f);
-        slider.setLayoutParams(slp);
-
-        Runnable loadBmps = () -> new Thread(() -> {
-            android.graphics.Bitmap b = beforeSrc[0] != null
-                    ? decodeBitmap(beforeSrc[0]) : null;
-            android.graphics.Bitmap a = afterSrc[0] != null
-                    ? decodeBitmap(afterSrc[0]) : null;
-            runOnUiThread(() ->
-                    slider.setBitmaps(b, a));
-        }).start();
-
-        beforeBtn.setOnClickListener(v -> pickImageFor(
-                uri -> {
-                    String p2 = copyPickedImage(uri);
-                    if (p2 != null) {
-                        beforeSrc[0] = p2;
-                        runOnUiThread(() -> beforeBtn
-                                .setText(shortName(p2)));
-                        loadBmps.run();
-                    }
-                }));
-        afterBtn.setOnClickListener(v -> pickImageFor(
-                uri -> {
-                    String p2 = copyPickedImage(uri);
-                    if (p2 != null) {
-                        afterSrc[0] = p2;
-                        runOnUiThread(() -> afterBtn
-                                .setText(shortName(p2)));
-                        loadBmps.run();
-                    }
-                }));
-        topBar.addView(beforeBtn);
-        topBar.addView(afterBtn);
-        root.addView(topBar);
-        root.addView(slider);
-
-        LinearLayout botBar = new LinearLayout(this);
-        botBar.setOrientation(LinearLayout.HORIZONTAL);
-        botBar.setGravity(Gravity.CENTER);
-        botBar.setPadding(pad, pad, pad, pad * 2);
-
-        Button addBtn = new Button(this);
-        addBtn.setText(getString(R.string.add_to_timeline));
-        addBtn.setTextColor(0xFFFFFFFF);
-        addBtn.setOnClickListener(v -> {
-            if (beforeSrc[0] == null
-                    || afterSrc[0] == null) {
-                toast("Pick both photos first");
-                return;
-            }
-            dlg.dismiss();
-            addBeforeAfterClips(beforeSrc[0],
-                    afterSrc[0]);
-        });
-        botBar.addView(addBtn);
-
-        Button closeBtn = new Button(this);
-        closeBtn.setText(getString(R.string.action_close));
-        closeBtn.setTextColor(text1Color());
-        closeBtn.setOnClickListener(v -> dlg.dismiss());
-        botBar.addView(closeBtn);
-        root.addView(botBar);
-
-        dlg.setContentView(root);
-        dlg.show();
-        loadBmps.run();
-    }
-
-    /** Decodes a bitmap from a file path (downsampled). */
-    private android.graphics.Bitmap decodeBitmap(
-            String path) {
-        try {
-            android.graphics.BitmapFactory.Options o =
-                    new android.graphics.BitmapFactory
-                            .Options();
-            o.inJustDecodeBounds = true;
-            android.graphics.BitmapFactory.decodeFile(
-                    path, o);
-            int scale = 1;
-            while (o.outWidth / scale > 1080
-                    || o.outHeight / scale > 1080) {
-                scale *= 2;
-            }
-            o.inJustDecodeBounds = false;
-            o.inSampleSize = scale;
-            return android.graphics.BitmapFactory
-                    .decodeFile(path, o);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /** Copies a picked image into app storage. */
-    private String copyPickedImage(android.net.Uri uri) {
-        if (uri == null) return null;
-        try {
-            java.io.File dir = new java.io.File(
-                    getFilesDir(), "media");
-            dir.mkdirs();
-            java.io.File dst = new java.io.File(dir,
-                    "ba_" + System.currentTimeMillis()
-                            + ".jpg");
-            java.io.InputStream in = getContentResolver()
-                    .openInputStream(uri);
-            java.io.OutputStream out =
-                    new java.io.FileOutputStream(dst);
-            byte[] buf = new byte[65536];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                out.write(buf, 0, n);
-            }
-            in.close();
-            out.close();
-            return dst.getAbsolutePath();
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private interface ImagePickCb {
+    interface ImagePickCb {
         void onPick(android.net.Uri uri);
     }
 
     private ImagePickCb pendingImagePick;
 
-    private void pickImageFor(ImagePickCb cb) {
+    void pickImageFor(ImagePickCb cb) {
         pendingImagePick = cb;
         Intent intent =
                 new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -6332,56 +3148,6 @@ public class EditorActivity extends Activity {
         } catch (Exception e) {
             toast("No gallery app found");
         }
-    }
-
-    /**
-     * Adds the before/after pair to the timeline as clips
-     * with labels (the classic template behavior).
-     */
-    private void addBeforeAfterClips(String beforeSrc,
-                                     String afterSrc) {
-        pushUndo();
-        Clip before = new Clip();
-        before.type = "image";
-        before.src = beforeSrc;
-        before.name = "Before";
-        before.durationMs = 3000;
-        project.clips.add(before);
-        Clip after = new Clip();
-        after.type = "image";
-        after.src = afterSrc;
-        after.name = "After";
-        after.durationMs = 3000;
-        after.transitionIn = "fade";
-        after.transitionMs = 600;
-        project.clips.add(after);
-        relayoutClips();
-
-        TextLayer b = new TextLayer();
-        b.text = "BEFORE";
-        b.startMs = before.startMs;
-        b.durationMs = 3000;
-        b.posX = 0.5f;
-        b.posY = 0.12f;
-        b.sizeSp = 30;
-        b.color = 0xFFFFFFFF;
-        b.bgColor = 0xCC000000;
-        project.textLayers.add(b);
-
-        TextLayer a = new TextLayer();
-        a.text = "AFTER";
-        a.startMs = after.startMs;
-        a.durationMs = 3000;
-        a.posX = 0.5f;
-        a.posY = 0.12f;
-        a.sizeSp = 30;
-        a.color = BRAND;
-        a.bgColor = 0xCC000000;
-        project.textLayers.add(a);
-
-        store.save(project);
-        refreshClips();
-        toast("Before/after added to timeline");
     }
 
 
@@ -6518,13 +3284,13 @@ public class EditorActivity extends Activity {
     // ---------------- Audio tools: Record / SFX / TTS ----------------
 
     // ---- Semantic Theme-Aware Palette ----
-    private static final int BRAND = 0xFFFF7A1A;
+    static final int BRAND = 0xFFFF7A1A;
     private int cardBgColor() { return ThemeHelper.cardBg(this); }
-    private int cardBorderColor() { return ThemeHelper.border(this); }
-    private int text1Color() { return ThemeHelper.text(this); }
-    private int text2Color() { return ThemeHelper.text2(this); }
+    int cardBorderColor() { return ThemeHelper.border(this); }
+    int text1Color() { return ThemeHelper.text(this); }
+    int text2Color() { return ThemeHelper.text2(this); }
     private int surfaceColor() { return ThemeHelper.surface(this); }
-    private int chipBgColor() { return ThemeHelper.chipBg(this); }
+    int chipBgColor() { return ThemeHelper.chipBg(this); }
 
     private android.graphics.drawable.GradientDrawable cardBackground() {
         android.graphics.drawable.GradientDrawable d =
@@ -6536,7 +3302,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Friendly name for a clip row (falls back to filename). */
-    private String clipDisplayName(Clip c) {
+    String clipDisplayName(Clip c) {
         if (c.name != null && !c.name.isEmpty()) return c.name;
         if ("color".equals(c.type)) return "Color";
         return shortName(c.src);
@@ -6547,23 +3313,6 @@ public class EditorActivity extends Activity {
             com.novacut.mobile.models.AudioClip a) {
         if (a.name != null && !a.name.isEmpty()) return a.name;
         return shortName(a.src);
-    }
-
-    /** Original filename of a picked document. */
-    private String displayNameOf(android.net.Uri uri) {
-        try (android.database.Cursor cur = getContentResolver()
-                .query(uri,
-                        new String[]{
-                                android.provider.OpenableColumns
-                                        .DISPLAY_NAME},
-                        null, null, null)) {
-            if (cur != null && cur.moveToFirst()) {
-                String n = cur.getString(0);
-                if (n != null && !n.isEmpty()) return n;
-            }
-        } catch (Exception ignored) {
-        }
-        return "Media";
     }
 
 
@@ -6609,7 +3358,7 @@ public class EditorActivity extends Activity {
                 new com.novacut.mobile.models.AudioClip();
         a.type = "voice";
         a.src = f.getAbsolutePath();
-        a.name = "Voiceover";
+        a.name = tr("Voiceover");
         a.startMs = preview != null ? preview.getTimeMs()
                 : 0;
         a.volume = 1.0f;
@@ -6670,7 +3419,7 @@ public class EditorActivity extends Activity {
     /** Generates speech from text and adds it as an audio clip. */
     private void openTtsDialog() {
         openTextInputSheet(I18n.t(this, "Text to Speech (TTS)", "\u05D4\u05E7\u05E8\u05D0\u05EA \u05D8\u05E7\u05E1\u05D8 \u05DC\u05D3\u05D9\u05D1\u05D5\u05E8", "Texto a Voz", "Synth\u00E8se Vocale", "Text-zu-Sprache"),
-                "Type text to speak...", "Generate", false,
+                tr("Type text to speak..."), tr("Generate"), false,
                 text -> generateTts(text));
     }
 
@@ -6786,7 +3535,7 @@ public class EditorActivity extends Activity {
                 new com.novacut.mobile.models.AudioClip();
         a.type = "tts";
         a.src = out.getAbsolutePath();
-        a.name = "Voice";
+        a.name = tr("Voice");
         a.startMs = preview != null ? preview.getTimeMs()
                 : 0;
         a.volume = 1.0f;
@@ -6862,10 +3611,10 @@ public class EditorActivity extends Activity {
 
     /** Copies one audio URI into app storage and returns a track for it (null on failure). */
     private AudioClip buildAudioFromUri(Uri uri) {
-        File dest = copyToPrivateStorage(uri, false);
+        File dest = files.copyToPrivateStorage(uri, false);
         if (dest == null) return null;
 
-        long naturalMs = probeVideoDuration(
+        long naturalMs = files.probeVideoDuration(
                 dest.getAbsolutePath());
         if (naturalMs <= 0) {
             try {
@@ -6877,93 +3626,10 @@ public class EditorActivity extends Activity {
         AudioClip a = new AudioClip();
         a.type = "music";
         a.src = dest.getAbsolutePath();
-        a.name = displayNameOf(uri);
+        a.name = files.displayNameOf(uri);
         a.durationMs = naturalMs;
         a.volume = 1.0f;
         return a;
-    }
-
-    /**
-     * Copy a content URI into filesDir/media/<uuid>.<ext>.
-     * Returns the destination file, or null on failure.
-     */
-    private File copyToPrivateStorage(Uri uri, boolean isVideo) {
-        File mediaDir = new File(getFilesDir(), "media");
-        if (!mediaDir.exists()) mediaDir.mkdirs();
-
-        String ext = guessExtension(uri, isVideo);
-        File dest = new File(mediaDir,
-                UUID.randomUUID().toString() + ext);
-
-        InputStream in = null;
-        OutputStream out = null;
-        try {
-            in = getContentResolver().openInputStream(uri);
-            if (in == null) return null;
-            out = new FileOutputStream(dest);
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                out.write(buf, 0, n);
-            }
-            out.flush();
-            return dest;
-        } catch (Exception e) {
-            try { dest.delete(); } catch (Exception ignored) {}
-            return null;
-        } finally {
-            try { if (in != null) in.close(); }
-            catch (Exception ignored) {}
-            try { if (out != null) out.close(); }
-            catch (Exception ignored) {}
-        }
-    }
-
-    private String guessExtension(Uri uri, boolean isVideo) {
-        String mime = getContentResolver().getType(uri);
-        if (mime != null) {
-            if (mime.equals("image/jpeg")) return ".jpg";
-            if (mime.equals("image/png")) return ".png";
-            if (mime.equals("image/webp")) return ".webp";
-            if (mime.equals("image/gif")) return ".gif";
-            if (mime.equals("video/mp4")) return ".mp4";
-            if (mime.equals("video/3gpp")) return ".3gp";
-            if (mime.equals("video/webm")) return ".webm";
-            if (mime.equals("audio/mpeg")) return ".mp3";
-            if (mime.equals("audio/mp4")) return ".m4a";
-            if (mime.equals("audio/x-wav")
-                    || mime.equals("audio/wav")) return ".wav";
-            if (mime.equals("audio/ogg")) return ".ogg";
-            if (mime.equals("audio/aac")) return ".aac";
-            if (mime.startsWith("audio/")) return ".m4a";
-        }
-        // Fallback: try the URI's last segment.
-        String last = uri.getLastPathSegment();
-        if (last != null) {
-            int dot = last.lastIndexOf('.');
-            if (dot >= 0 && dot < last.length() - 1) {
-                String e = last.substring(dot).toLowerCase();
-                if (e.length() <= 5) return e;
-            }
-        }
-        return isVideo ? ".mp4" : ".jpg";
-    }
-
-    private long probeVideoDuration(String path) {
-        MediaMetadataRetriever mmr = null;
-        try {
-            mmr = new MediaMetadataRetriever();
-            mmr.setDataSource(path);
-            String d = mmr.extractMetadata(
-                    MediaMetadataRetriever.METADATA_KEY_DURATION);
-            if (d != null) return Long.parseLong(d);
-        } catch (Exception ignored) {
-        } finally {
-            if (mmr != null) {
-                try { mmr.release(); } catch (Exception ignored) {}
-            }
-        }
-        return 0;
     }
 
     // ---------------- Preview ----------------
@@ -7071,7 +3737,7 @@ public class EditorActivity extends Activity {
 
 
     /** Shows the centered play button only when paused. */
-    private void syncPlayOverlay() {
+    void syncPlayOverlay() {
         if (preview != null && transportPlayBtn != null) {
             Ui.setIcon(transportPlayBtn, preview.isPlaying() ? R.drawable.ic_pause : R.drawable.ic_play, text1Color(), 26);
         }
@@ -7098,620 +3764,6 @@ public class EditorActivity extends Activity {
         }
     }
 
-    // ---------------- Export ----------------
-
-    private void startExport() {
-        if (exporting) {
-            toast("Export already running");
-            return;
-        }
-        if (project == null || project.clips.isEmpty()) {
-            toast("Add some clips first");
-            return;
-        }
-        // On Android 8-9 saving to the public Movies folder needs
-        // the storage permission; Android 10+ does not.
-        if (Build.VERSION.SDK_INT < 29
-                && checkSelfPermission(
-                        android.Manifest.permission
-                                .WRITE_EXTERNAL_STORAGE)
-                != android.content.pm.PackageManager
-                        .PERMISSION_GRANTED) {
-            requestPermissions(
-                    new String[]{
-                            android.Manifest.permission
-                                    .WRITE_EXTERNAL_STORAGE},
-                    REQ_WRITE_STORAGE);
-            toast("Storage permission needed to save the video");
-            return;
-        }
-        // Save latest state before exporting.
-        store.save(project);
-        if (preview != null) preview.pause();
-        syncPlayOverlay();
-        openExportSheet();
-    }
-
-    /** Everything about an export on one screen: format, quality and the export button. */
-    private void openExportSheet() {
-        Sheet sh = openBottomSheet(getString(R.string.export_title));
-        LinearLayout body = sh.body;
-        final int[] fmt = {0};
-        final int[] quality = {1};
-        final int[][] ratios = {{0, 0}, {1080, 1920}, {1920, 1080}, {1080, 1080}};
-        final String[] fmtNames = {
-                I18n.t(this, "Original", "\u05DE\u05E7\u05D5\u05E8\u05D9", "Original", "Original", "Original"),
-                "Reels", "YouTube",
-                I18n.t(this, "Square", "\u05E8\u05D9\u05D1\u05D5\u05E2", "Cuadrado", "Carr\u00E9", "Quadrat")};
-        final String[] fmtDescs = {currentRatioLabel(), "TikTok \u00B7 9:16", "16:9", "1:1"};
-        final String[] qNames = {"720p", "1080p", "4K"};
-        final String[] qDescs = {"Smaller file, fast", "Best for sharing", "Maximum quality, big file"};
-        final int[] edges = {720, 1080, 2160};
-        final int[] rates = {8_000_000, 16_000_000, 40_000_000};
-
-        LinearLayout fmtBox = new LinearLayout(this);
-        LinearLayout qBox = new LinearLayout(this);
-        TextView estimate = makeHint("");
-        estimate.setGravity(Gravity.CENTER);
-        final Runnable[] draw = new Runnable[1];
-        draw[0] = () -> {
-            fmtBox.removeAllViews();
-            for (int i = 0; i < ratios.length; i++) {
-                final int fi = i;
-                int rw = i == 0 ? project.outW : ratios[i][0], rh = i == 0 ? project.outH : ratios[i][1];
-                float k = dp(42) / (float) Math.max(rw, rh);
-                View shape = new View(this);
-                shape.setLayoutParams(new LinearLayout.LayoutParams(Math.round(rw * k), Math.round(rh * k)));
-                shape.setBackground(fmt[0] == i ? ThemeHelper.primaryGradient(dp(6))
-                        : ThemeHelper.rounded(0, dp(6), dp(2), text2Color()));
-                fmtBox.addView(optionTile(shape, fmtNames[i], fmtDescs[i], fmt[0] == i, () -> {
-                    fmt[0] = fi;
-                    draw[0].run();
-                }), tileParams(i));
-            }
-            qBox.removeAllViews();
-            for (int i = 0; i < qNames.length; i++) {
-                final int qi = i;
-                TextView chip = makeChip(qNames[i], quality[0] == i);
-                chip.setGravity(Gravity.CENTER);
-                chip.setOnClickListener(v -> {
-                    vibrateTick();
-                    quality[0] = qi;
-                    draw[0].run();
-                });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i > 0) lp.setMarginStart(dp(8));
-                qBox.addView(chip, lp);
-            }
-            long bytes = (rates[quality[0]] + 128_000L) / 8 * project.videoDurationMs() / 1000;
-            estimate.setText(tr(qDescs[quality[0]]) + "  \u00B7  "
-                    + I18n.t(this, "up to ", "\u05E2\u05D3 ", "hasta ", "jusqu'\u00E0 ", "bis zu ") + formatSize(bytes));
-        };
-        draw[0].run();
-        body.addView(makeSectionLabel(I18n.t(this, "Format", "\u05E4\u05D5\u05E8\u05DE\u05D8", "Formato", "Format", "Format")));
-        body.addView(fmtBox);
-        body.addView(makeSectionLabel(I18n.t(this, "Quality", "\u05D0\u05D9\u05DB\u05D5\u05EA", "Calidad", "Qualit\u00E9", "Qualit\u00E4t")));
-        body.addView(qBox);
-        estimate.setPadding(0, dp(12), 0, dp(14));
-        body.addView(estimate);
-
-        TextView go = new TextView(this);
-        go.setText(I18n.t(this, "Export video", "\u05D9\u05D9\u05E6\u05D5\u05D0 \u05D4\u05E1\u05E8\u05D8\u05D5\u05DF", "Exportar video", "Exporter la vid\u00E9o", "Video exportieren"));
-        go.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        go.setTypeface(ThemeHelper.medium());
-        go.setTextColor(ThemeHelper.onAccent());
-        go.setGravity(Gravity.CENTER);
-        go.setPadding(dp(16), dp(16), dp(16), dp(16));
-        go.setBackground(Ui.ripple(this, ThemeHelper.primaryGradient(dp(14)), 14));
-        go.setOnClickListener(v -> {
-            sh.dialog.dismiss();
-            // The format applies to the exported copy only, never to the project.
-            exportRatioW = ratios[fmt[0]][0];
-            exportRatioH = ratios[fmt[0]][1];
-            doExport(edges[quality[0]], rates[quality[0]]);
-        });
-        body.addView(go);
-
-        LinearLayout extra = new LinearLayout(this);
-        extra.setPadding(0, dp(12), 0, 0);
-        String[] exNames = {"Audio only", "SRT captions"};
-        int[] exIcons = {R.drawable.ic_audio, R.drawable.ic_text};
-        for (int i = 0; i < 2; i++) {
-            final int xi = i;
-            TextView x = new TextView(this);
-            x.setText(tr(exNames[i]));
-            x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            x.setTypeface(ThemeHelper.medium());
-            x.setTextColor(text1Color());
-            Ui.leadingIcon(x, exIcons[i], text2Color(), 18);
-            x.setGravity(Gravity.CENTER_VERTICAL);
-            x.setPadding(dp(16), dp(12), dp(16), dp(12));
-            x.setBackground(Ui.ripple(this, chipBgColor(), 22));
-            x.setOnClickListener(v -> {
-                sh.dialog.dismiss();
-                if (xi == 0) doAudioExport();
-                else doSrtExport();
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) lp.setMarginStart(dp(8));
-            extra.addView(x, lp);
-        }
-        body.addView(extra);
-        sh.dialog.show();
-    }
-
-    private TextView monitorButton(int icon, String label) {
-        TextView b = new TextView(this);
-        Ui.setIcon(b, icon, 0xFFFFFFFF, 18);
-        b.setContentDescription(label);
-        b.setBackground(monitorBg(false));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        lp.bottomMargin = dp(8);
-        b.setLayoutParams(lp);
-        return b;
-    }
-
-    private android.graphics.drawable.Drawable monitorBg(boolean on) {
-        return Ui.ripple(this, on ? BRAND : 0x99161824, 20);
-    }
-
-    /** Exports captions as SRT file. */
-    /**
-     * Saves bytes (or a file) into a public folder, in a "NovaCut" subfolder, on every
-     * Android version: MediaStore on Android 10+, the public directory before that.
-     * Returns the saved file's Uri, or null on failure. Safe to call off the UI thread.
-     */
-    private android.net.Uri savePublicFile(byte[] data, File src, String name,
-                                           String mime, String publicDir) {
-        try {
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                android.content.ContentValues cv = new android.content.ContentValues();
-                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
-                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
-                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, publicDir + "/NovaCut");
-                android.net.Uri collection = android.os.Environment.DIRECTORY_MUSIC.equals(publicDir)
-                        ? android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-                        : android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
-                android.net.Uri uri = getContentResolver().insert(collection, cv);
-                if (uri == null) return null;
-                try (java.io.OutputStream os = getContentResolver().openOutputStream(uri)) {
-                    if (os == null) return null;
-                    writeTo(os, data, src);
-                }
-                return uri;
-            }
-            File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(publicDir), "NovaCut");
-            if (!dir.exists() && !dir.mkdirs()) return null;
-            File dest = new File(dir, name);
-            try (java.io.OutputStream os = new java.io.FileOutputStream(dest)) {
-                writeTo(os, data, src);
-            }
-            android.media.MediaScannerConnection.scanFile(this,
-                    new String[]{dest.getAbsolutePath()}, new String[]{mime}, null);
-            return android.net.Uri.fromFile(dest);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private static void writeTo(java.io.OutputStream os, byte[] data, File src) throws java.io.IOException {
-        if (data != null) {
-            os.write(data);
-            return;
-        }
-        try (java.io.InputStream is = new java.io.FileInputStream(src)) {
-            byte[] buf = new byte[65536];
-            int n;
-            while ((n = is.read(buf)) > 0) os.write(buf, 0, n);
-        }
-    }
-
-    private void doSrtExport() {
-        if (project.textLayers == null
-                || project.textLayers.isEmpty()) {
-            toast("No captions to export");
-            return;
-        }
-        try {
-            StringBuilder sb = new StringBuilder();
-            int idx = 1;
-            // Sort by start time
-            java.util.List<TextLayer> sorted =
-                    new java.util.ArrayList<>(
-                            project.textLayers);
-            sorted.sort((a, b) -> Long.compare(
-                    a.startMs, b.startMs));
-            for (TextLayer t : sorted) {
-                if (t.text == null
-                        || t.text.trim().isEmpty())
-                    continue;
-                sb.append(idx++).append("\n");
-                sb.append(fmtSrtTime(t.startMs));
-                sb.append(" --> ");
-                sb.append(fmtSrtTime(
-                        t.startMs + t.durationMs));
-                sb.append("\n");
-                sb.append(t.text.trim()).append(
-                        "\n\n");
-            }
-            if (idx == 1) {
-                toast("No captions to export");
-                return;
-            }
-            // Save to Download/NovaCut (works on every Android version).
-            String name = "NovaCut_"
-                    + System.currentTimeMillis()
-                    + ".srt";
-            if (savePublicFile(sb.toString().getBytes("UTF-8"), null, name,
-                    "application/x-subrip",
-                    android.os.Environment.DIRECTORY_DOWNLOADS) != null) {
-                toast(I18n.t(this, "SRT saved to Download/NovaCut",
-                        "\u05E7\u05D5\u05D1\u05E5 \u05D4\u05DB\u05EA\u05D5\u05D1\u05D9\u05D5\u05EA \u05E0\u05E9\u05DE\u05E8 \u05D1-Download/NovaCut",
-                        "SRT guardado en Download/NovaCut", "SRT enregistr\u00E9 dans Download/NovaCut",
-                        "SRT in Download/NovaCut gespeichert"));
-            } else {
-                toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
-            }
-        } catch (Exception e) {
-            toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
-        }
-    }
-
-    private String fmtSrtTime(long ms) {
-        long h = ms / 3600000;
-        long m = (ms % 3600000) / 60000;
-        long sec = (ms % 60000) / 1000;
-        long milli = ms % 1000;
-        return String.format(
-                "%02d:%02d:%02d,%03d", h, m, sec,
-                milli);
-    }
-
-    /** Exports just the audio as M4A. */
-    private void doAudioExport() {
-        if (!com.novacut.mobile.export.AudioMixer
-                .hasAudibleAudio(project)) {
-            toast("No audio to export");
-            return;
-        }
-        StudioProgress pd = new StudioProgress(this);
-        pd.setTitle(tr("Exporting audio"));
-        pd.setMessage(tr("Mixing..."));
-        pd.setProgressStyle(
-                StudioProgress.STYLE_HORIZONTAL);
-        pd.setMax(100);
-        pd.setCancelable(false);
-        pd.show();
-        new Thread(() -> {
-            try {
-                File out = new File(getCacheDir(),
-                        "novacut_audio_"
-                                + System.currentTimeMillis()
-                                + ".m4a");
-                boolean ok =
-                        new com.novacut.mobile.export
-                                .AudioExporter()
-                                .export(project, out,
-                                        pct -> runOnUiThread(
-                                                () -> pd.setProgress(
-                                                        pct)));
-                // Copy into Music/NovaCut off the UI thread.
-                android.net.Uri saved = ok ? savePublicFile(null, out,
-                        "NovaCut_" + System.currentTimeMillis() + ".m4a",
-                        "audio/mp4", android.os.Environment.DIRECTORY_MUSIC) : null;
-                final long size = out.length();
-                //noinspection ResultOfMethodCallIgnored
-                out.delete();
-                runOnUiThread(() -> {
-                    pd.dismiss();
-                    if (saved != null) {
-                        toast(I18n.t(this, "Audio saved to Music/NovaCut",
-                                "\u05D4\u05E9\u05DE\u05E2 \u05E0\u05E9\u05DE\u05E8 \u05D1-Music/NovaCut",
-                                "Audio guardado en Music/NovaCut", "Audio enregistr\u00E9 dans Music/NovaCut",
-                                "Audio in Music/NovaCut gespeichert"));
-                        logExportHistory(project.name + " (audio)", size);
-                    } else {
-                        toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
-                    }
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> {
-                    pd.dismiss();
-                    toast(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
-                });
-            }
-        }).start();
-    }
-
-    /** Aspect ratio chosen by the export preset (0 = keep the project's own ratio). */
-    private int exportRatioW = 0, exportRatioH = 0;
-
-    /** True when the phone's H.264 encoder can make a video of this size. */
-    private static boolean isAvcSizeSupported(int w, int h) {
-        try {
-            android.media.MediaCodecList list =
-                    new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
-            for (android.media.MediaCodecInfo info : list.getCodecInfos()) {
-                if (!info.isEncoder()) continue;
-                for (String type : info.getSupportedTypes()) {
-                    if (!"video/avc".equalsIgnoreCase(type)) continue;
-                    android.media.MediaCodecInfo.VideoCapabilities vc =
-                            info.getCapabilitiesForType(type).getVideoCapabilities();
-                    if (vc != null && vc.isSizeSupported(w, h)) return true;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return false;
-    }
-
-    private void doExport(int longEdge, int bitrate) {
-        exporting = true;
-
-        StudioProgress pd = new StudioProgress(this);
-        final java.util.concurrent.atomic.AtomicBoolean cancelExport =
-                new java.util.concurrent.atomic.AtomicBoolean(false);
-        pd.setTitle(I18n.t(this, "Exporting video", "\u05DE\u05D9\u05D9\u05E6\u05D0 \u05D5\u05D9\u05D3\u05D0\u05D5",
-                "Exportando video", "Export de la vid\u00E9o", "Video wird exportiert"));
-        pd.setMessage(I18n.t(this, "Rendering your video\u2026 keep the app open.",
-                "\u05D4\u05E1\u05E8\u05D8\u05D5\u05DF \u05E0\u05D5\u05E6\u05E8\u2026 \u05D4\u05E9\u05D0\u05D9\u05E8\u05D5 \u05D0\u05EA \u05D4\u05D0\u05E4\u05DC\u05D9\u05E7\u05E6\u05D9\u05D4 \u05E4\u05EA\u05D5\u05D7\u05D4.",
-                "Renderizando\u2026 mant\u00E9n la app abierta.", "Rendu en cours\u2026 gardez l'app ouverte.",
-                "Video wird erstellt\u2026 App ge\u00F6ffnet lassen."));
-        pd.setProgressStyle(StudioProgress.STYLE_HORIZONTAL);
-        pd.setMax(100);
-        pd.setCancelable(false);
-        pd.setButton(android.content.DialogInterface.BUTTON_NEGATIVE,
-                I18n.t(this, "Cancel", "\u05D1\u05D9\u05D8\u05D5\u05DC", "Cancelar", "Annuler", "Abbrechen"),
-                (d, w) -> cancelExport.set(true));
-        pd.show();
-
-        // Render to a temp file first, then publish to the gallery.
-        File tmpFile = new File(getCacheDir(),
-                "novacut_export_" + System.currentTimeMillis()
-                        + ".mp4");
-
-        final TimelineRenderer expRenderer = new TimelineRenderer();
-        expRenderer.setExportMode(true);
-        final VideoExporter exporter = new VideoExporter(expRenderer);
-        // Export a copy: an export preset may use a different aspect ratio than the
-        // project, and later edits must not change a video that is being rendered.
-        final Project snapshot = Project.fromJsonString(project.toJsonString());
-        if (exportRatioW > 0 && exportRatioH > 0) {
-            snapshot.outW = exportRatioW;
-            snapshot.outH = exportRatioH;
-        }
-
-        new Thread(() -> {
-            String error = null;
-            Uri galleryUri = null;
-            long outBytes = 0;
-            long outDurMs = 0;
-            try {
-                // "720p / 1080p / 4K" name the short edge, as on every platform:
-                // 1080p vertical = 1080x1920. If the phone's encoder can't make
-                // that size, step down until it can.
-                int pw = Math.max(1, snapshot.outW);
-                int ph = Math.max(1, snapshot.outH);
-                int ew = 2, eh = 2;
-                int[] steps = {longEdge, 1440, 1080, 720};
-                for (int shortEdge : steps) {
-                    if (shortEdge > longEdge) continue;
-                    float sc = (float) shortEdge / Math.min(pw, ph);
-                    ew = Math.max(2, Math.round(pw * sc / 2) * 2);
-                    eh = Math.max(2, Math.round(ph * sc / 2) * 2);
-                    if (isAvcSizeSupported(ew, eh)) break;
-                }
-                exporter.export(snapshot, tmpFile,
-                        ew, eh,
-                        bitrate, snapshot.fps,
-                        new VideoExporter.ProgressListener() {
-                            @Override
-                            public void onProgress(float f) {
-                                int pct = Math.round(f * 100);
-                                runOnUiThread(() ->
-                                        pd.setProgress(pct));
-                            }
-
-                            @Override
-                            public boolean isCancelled() {
-                                return cancelExport.get();
-                            }
-                        });
-                outBytes = tmpFile.length();
-                if (outBytes <= 0) {
-                    throw new Exception(
-                            "encoder produced an empty file");
-                }
-                outDurMs = probeVideoDuration(
-                        tmpFile.getAbsolutePath());
-                galleryUri = publishToGallery(tmpFile,
-                        "NovaCut_" + System.currentTimeMillis()
-                                + ".mp4");
-                if (galleryUri == null) {
-                    throw new Exception(
-                            "could not save to Movies/NovaCut");
-                }
-            } catch (Exception e) {
-                // Report the real error: class + message +
-                // the first com.novacut stack frames, so a
-                // screenshot pinpoints the failing line.
-                StringBuilder detail = new StringBuilder(
-                        e.getClass().getSimpleName());
-                if (e.getMessage() != null
-                        && !e.getMessage().isEmpty()) {
-                    detail.append(": ").append(e.getMessage());
-                }
-                int shown = 0;
-                for (StackTraceElement el
-                        : e.getStackTrace()) {
-                    String cn = el.getClassName();
-                    if (cn.startsWith("com.novacut")) {
-                        String simple = cn.substring(
-                                cn.lastIndexOf('.') + 1);
-                        detail.append("\n  at ").append(simple)
-                                .append(".")
-                                .append(el.getMethodName())
-                                .append(":")
-                                .append(el.getLineNumber());
-                        if (++shown >= 3) break;
-                    }
-                }
-                error = detail.toString();
-                android.util.Log.w("NovaCutExport",
-                        "export failed", e);
-            } finally {
-                expRenderer.clearCache();
-                try {
-                    tmpFile.delete();
-                } catch (Exception ignored) {}
-            }
-            final String errF = error;
-            final Uri uriF = galleryUri;
-            final long bytesF = outBytes;
-            final long durF = outDurMs;
-            final String audioF = exporter.audioStatus;
-            runOnUiThread(() -> {
-                try {
-                    pd.dismiss();
-                } catch (Exception ignored) {}
-                exporting = false;
-                if (isFinishing() || isDestroyed()) return;
-                if (cancelExport.get()) {
-                    toast(I18n.t(this, "Export cancelled", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05D1\u05D5\u05D8\u05DC",
-                            "Exportaci\u00F3n cancelada", "Export annul\u00E9", "Export abgebrochen"));
-                } else if (errF != null) {
-                    showExportError(errF);
-                } else {
-                    showExportSuccess(uriF, bytesF, durF,
-                            audioF);
-                }
-            });
-        }).start();
-    }
-
-    /**
-     * Copies an MP4 into the public Movies/NovaCut folder so it
-     * shows up in the gallery. Returns the content URI, or null
-     * on failure.
-     */
-    private Uri publishToGallery(File mp4File,
-                                 String displayName) {
-        boolean modern = Build.VERSION.SDK_INT >= 29;
-        if (!modern && checkSelfPermission(
-                android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                != android.content.pm.PackageManager
-                        .PERMISSION_GRANTED) {
-            return null;
-        }
-        try {
-            if (modern) {
-                ContentValues v = new ContentValues();
-                v.put(MediaStore.Video.Media.DISPLAY_NAME,
-                        displayName);
-                v.put(MediaStore.Video.Media.MIME_TYPE,
-                        "video/mp4");
-                v.put(MediaStore.Video.Media.RELATIVE_PATH,
-                        "Movies/NovaCut");
-                v.put(MediaStore.Video.Media.IS_PENDING, 1);
-                Uri collection =
-                        MediaStore.Video.Media.getContentUri(
-                                MediaStore.VOLUME_EXTERNAL_PRIMARY);
-                Uri uri = getContentResolver()
-                        .insert(collection, v);
-                if (uri == null) return null;
-                try (InputStream in =
-                             new FileInputStream(mp4File);
-                     OutputStream out = getContentResolver()
-                             .openOutputStream(uri)) {
-                    if (out == null) {
-                        throw new Exception(
-                                "no output stream");
-                    }
-                    copyStream(in, out);
-                } catch (Exception e) {
-                    try {
-                        getContentResolver()
-                                .delete(uri, null, null);
-                    } catch (Exception ignored) {}
-                    throw e;
-                }
-                ContentValues done = new ContentValues();
-                done.put(MediaStore.Video.Media.IS_PENDING, 0);
-                getContentResolver()
-                        .update(uri, done, null, null);
-                return uri;
-            }
-            // Android 8-9: public Movies dir + media scan.
-            File movies = Environment
-                    .getExternalStoragePublicDirectory(
-                            Environment.DIRECTORY_MOVIES);
-            File dir = new File(movies, "NovaCut");
-            if (!dir.exists() && !dir.mkdirs()) return null;
-            File dest = new File(dir, displayName);
-            try (InputStream in =
-                         new FileInputStream(mp4File);
-                 OutputStream out =
-                         new FileOutputStream(dest)) {
-                copyStream(in, out);
-            }
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.Video.Media.DISPLAY_NAME,
-                    displayName);
-            v.put(MediaStore.Video.Media.MIME_TYPE,
-                    "video/mp4");
-            v.put(MediaStore.Video.Media.DATA,
-                    dest.getAbsolutePath());
-            Uri uri = getContentResolver().insert(
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-                    v);
-            MediaScannerConnection.scanFile(this,
-                    new String[]{dest.getAbsolutePath()},
-                    null, null);
-            return uri;
-        } catch (Exception e) {
-            android.util.Log.w("NovaCutExport",
-                    "publish failed", e);
-            return null;
-        }
-    }
-
-    private void copyStream(InputStream in, OutputStream out)
-            throws java.io.IOException {
-        byte[] buf = new byte[32768];
-        int n;
-        while ((n = in.read(buf)) > 0) {
-            out.write(buf, 0, n);
-        }
-        out.flush();
-    }
-
-    /** Success dialog with Share / Open actions. */
-    /** Logs an export to history. */
-    private void logExportHistory(String name,
-            long sizeBytes) {
-        try {
-            android.content.SharedPreferences hp =
-                    getSharedPreferences("export_history",
-                            MODE_PRIVATE);
-            String existing = hp.getString("log", "");
-            String entry = System.currentTimeMillis() + "|"
-                    + name.replace("|", " ") + "|"
-                    + sizeBytes + "\n";
-            String[] lines = (existing + entry)
-                    .split("\n");
-            StringBuilder sb = new StringBuilder();
-            int start = Math.max(0, lines.length - 50);
-            for (int i = start; i < lines.length; i++) {
-                if (!lines[i].isEmpty()) {
-                    sb.append(lines[i]).append("\n");
-                }
-            }
-            hp.edit().putString("log", sb.toString())
-                    .apply();
-        } catch (Exception ignored) {
-        }
-    }
-
     /** Adds a marker at the playhead. */
     private void addMarker() {
         long at = 0;
@@ -7729,234 +3781,17 @@ public class EditorActivity extends Activity {
         toast(I18n.t(this, "Marker added", "\u05E1\u05D9\u05DE\u05E0\u05D9\u05D4 \u05E0\u05D5\u05E1\u05E4\u05D4", "Marcador a\u00F1adido", "Marqueur ajout\u00E9", "Marker hinzugef\u00FCgt"));
     }
 
-    /** Shows export history. */
-    private void showExportHistory() {
-        android.content.SharedPreferences hp =
-                getSharedPreferences("export_history",
-                        MODE_PRIVATE);
-        String log = hp.getString("log", "");
-        Sheet sh = openBottomSheet(I18n.t(this, "Export History", "\u05D4\u05D9\u05E1\u05D8\u05D5\u05E8\u05D9\u05D9\u05EA \u05D9\u05D9\u05E6\u05D5\u05D0", "Historial de Exportaci\u00F3n", "Historique d'Export", "Exportverlauf"));
-        LinearLayout body = sh.body;
-        if (log.isEmpty()) {
-            TextView tv = new TextView(this);
-            tv.setText(getString(R.string.no_exports));
-            tv.setTextColor(text2Color());
-            body.addView(tv);
-        } else {
-            String[] lines = log.split("\n");
-            java.text.SimpleDateFormat fmt =
-                    new java.text.SimpleDateFormat(
-                            "M/d HH:mm",
-                            java.util.Locale.US);
-            for (int i = lines.length - 1; i >= 0; i--) {
-                if (lines[i].isEmpty()) continue;
-                String[] parts = lines[i].split("\\|");
-                if (parts.length < 3) continue;
-                TextView tv = new TextView(this);
-                long t = Long.parseLong(parts[0]);
-                long sz = Long.parseLong(parts[2]);
-                String szStr = sz > 1048576
-                        ? (sz / 1048576) + " MB"
-                        : (sz / 1024) + " KB";
-                tv.setText(fmt.format(
-                        new java.util.Date(t)) + " - "
-                        + parts[1] + " (" + szStr + ")");
-                tv.setTextColor(text1Color());
-                tv.setPadding(0, dp(6), 0, dp(6));
-                body.addView(tv);
-            }
-        }
-        sh.dialog.show();
-    }
-
-    private void showExportSuccess(Uri uri, long bytes,
-                                   long durMs,
-                                   String audioStatus) {
-        String msg = I18n.t(this, "Saved to your gallery (Movies/NovaCut)",
-                "\u05E0\u05E9\u05DE\u05E8 \u05D1\u05D2\u05DC\u05E8\u05D9\u05D4 (Movies/NovaCut)",
-                "Guardado en la galer\u00EDa (Movies/NovaCut)", "Enregistr\u00E9 dans la galerie (Movies/NovaCut)",
-                "In der Galerie gespeichert (Movies/NovaCut)")
-                + "\n" + formatDuration(durMs) + "  \u00B7  " + formatSize(bytes);
-        if (!"included".equals(audioStatus) && !"none".equals(audioStatus)) {
-            // The video was saved, but without sound: say so instead of hiding it.
-            msg += "\n\u26A0 " + tr("Audio") + ": " + audioStatus;
-        }
-        logExportHistory(
-                project != null ? project.name : "video",
-                bytes);
-        Sheet sh = openBottomSheet(I18n.t(this, "Export Complete", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05D4\u05D5\u05E9\u05DC\u05DD", "Exportaci\u00F3n Completa", "Export Termin\u00E9", "Export abgeschlossen"));
-        LinearLayout body = sh.body;
-
-        TextView msgView = new TextView(this);
-        msgView.setText(msg);
-        msgView.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 15);
-        msgView.setTextColor(text1Color());
-        msgView.setLineSpacing(dp(4), 1f);
-        body.addView(msgView);
-
-        LinearLayout btnRow = new LinearLayout(this);
-        btnRow.setOrientation(LinearLayout.HORIZONTAL);
-        btnRow.setPadding(0, dp(18), 0, 0);
-        body.addView(btnRow);
-
-        TextView shareBtn = new TextView(this);
-        shareBtn.setText(tr("Share"));
-        shareBtn.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 15);
-        shareBtn.setTypeface(ThemeHelper.medium());
-        shareBtn.setTextColor(ThemeHelper.onAccent());
-        shareBtn.setGravity(Gravity.CENTER);
-        shareBtn.setPadding(dp(12), dp(14), dp(12),
-                dp(14));
-        GradientDrawable shareBg = new GradientDrawable();
-        shareBg.setColor(BRAND);
-        shareBg.setCornerRadius(dp(12));
-        shareBtn.setBackground(shareBg);
-        LinearLayout.LayoutParams shp = new LinearLayout
-                .LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f);
-        shareBtn.setLayoutParams(shp);
-        final android.net.Uri fUri = uri;
-        shareBtn.setOnClickListener(v -> {
-            sh.dialog.dismiss();
-            shareVideo(fUri);
-        });
-        btnRow.addView(shareBtn);
-
-        TextView openBtn = new TextView(this);
-        openBtn.setText(tr("Open"));
-        openBtn.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 15);
-        openBtn.setTypeface(ThemeHelper.medium());
-        openBtn.setTextColor(text1Color());
-        openBtn.setGravity(Gravity.CENTER);
-        openBtn.setPadding(dp(12), dp(14), dp(12),
-                dp(14));
-        GradientDrawable openBg = new GradientDrawable();
-        openBg.setColor(chipBgColor());
-        openBg.setCornerRadius(dp(12));
-        openBtn.setBackground(openBg);
-        LinearLayout.LayoutParams obp = new LinearLayout
-                .LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        1f);
-        obp.setMarginStart(dp(10));
-        openBtn.setLayoutParams(obp);
-        openBtn.setOnClickListener(v -> {
-            sh.dialog.dismiss();
-            openVideo(fUri);
-        });
-        btnRow.addView(openBtn);
-
-        sh.dialog.show();
-    }
-
-    /** Failure dialog with the real error, not a fake success. */
-    private void showExportError(String error) {
-        Sheet sh = openBottomSheet(I18n.t(this, "Export Failed", "\u05D4\u05D9\u05D9\u05E6\u05D5\u05D0 \u05E0\u05DB\u05E9\u05DC", "Error al Exportar", "\u00C9chec de l'Export", "Export fehlgeschlagen"));
-        TextView msgView = new TextView(this);
-        msgView.setText(error
-                + "\n\nNothing was saved. Try again, or "
-                + "remove the last added clip.");
-        msgView.setTextSize(
-                TypedValue.COMPLEX_UNIT_SP, 15);
-        msgView.setTextColor(text1Color());
-        msgView.setLineSpacing(dp(4), 1f);
-        sh.body.addView(msgView);
-        sh.dialog.show();
-    }
-
-    private void shareVideo(Uri uri) {
-        openChoiceSheet("Share video", R.drawable.ic_add,
-                new String[]{"WhatsApp", "Other apps"},
-                new String[]{"Send directly to WhatsApp",
-                        "System share sheet"},
-                which -> {
-                    Intent i = new Intent(
-                            Intent.ACTION_SEND);
-                    i.setType("video/mp4");
-                    i.putExtra(Intent.EXTRA_STREAM, uri);
-                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    if (which == 0) {
-                        i.setPackage("com.whatsapp.w4b");
-                        try {
-                            startActivity(i);
-                            return;
-                        } catch (Exception e) {
-                            // Fall back to regular WhatsApp
-                            i.setPackage("com.whatsapp");
-                        }
-                    }
-                    try {
-                        startActivity(which == 0 ? i
-                                : Intent.createChooser(i,
-                                        "Share video"));
-                    } catch (Exception e) {
-                        toast("No app available to share");
-                    }
-                });
-    }
-
-    private void openVideo(Uri uri) {
-        if (uri == null) {
-            toast("Video not found");
-            return;
-        }
-        Intent i = new Intent(Intent.ACTION_VIEW);
-        i.setDataAndType(uri, "video/mp4");
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            startActivity(i);
-        } catch (Exception e) {
-            toast("No video player found");
-        }
-    }
-
-    private String formatSize(long bytes) {
-        if (bytes < 1024) return bytes + " B";
-        double kb = bytes / 1024.0;
-        if (kb < 1024) {
-            return String.format("%.0f KB", kb);
-        }
-        return String.format("%.1f MB", kb / 1024.0);
-    }
-
     // ---------------- Helpers ----------------
 
-    private String tr(String s) {
+    String tr(String s) {
         return UiText.tr(this, s);
     }
 
-    private void toast(String msg) {
+    void toast(String msg) {
         Toast.makeText(this, tr(msg), Toast.LENGTH_SHORT).show();
     }
 
-    private void showDeleteProjectDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("Delete project?")
-                .setMessage("This cannot be undone.")
-                .setPositiveButton(tr("Delete"), (d, which) -> {
-                    // Delete imported media files too.
-                    for (Clip c : project.clips) {
-                        if (c.src != null
-                                && c.src.startsWith(
-                                        getFilesDir()
-                                                .getAbsolutePath())) {
-                            try {
-                                new File(c.src).delete();
-                            } catch (Exception ignored) {}
-                        }
-                    }
-                    store.delete(project.id);
-                    finish();
-                })
-                .setNegativeButton(tr("Cancel"), null)
-                .show();
-    }
-
-    private int dp(int v) {
+    int dp(int v) {
         return (int) TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, v,
                 getResources().getDisplayMetrics());
@@ -7985,7 +3820,7 @@ public class EditorActivity extends Activity {
     }
 
     /** Layout for an inline tool panel inside the dock: full width. */
-    private LinearLayout.LayoutParams panelParams() {
+    LinearLayout.LayoutParams panelParams() {
         return new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     }
