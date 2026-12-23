@@ -48,7 +48,7 @@
   <tr>
     <td valign="top">
       <h3>🎬 Real video export</h3>
-      Records your project at <b>720p, 1080p or 4K</b> with the soundtrack, as MP4 where the browser supports it and WebM elsewhere. Plus PNG snapshots and project backups that include your media.
+      Exports your project at <b>720p, 1080p or 4K</b> with the soundtrack, as MP4 where the browser supports it and WebM elsewhere. Plus PNG snapshots and project backups that include your media.
     </td>
     <td valign="top">
       <h3>🔒 Private by design</h3>
@@ -133,7 +133,7 @@
 | Import your own music | ✅ | ✅ |
 | Green screen (chroma key) | ✅ | ✅ |
 | Voice-over recording & text-to-speech | ✅ | — |
-| Export | MP4 via the hardware encoder, as fast as the phone allows | MP4 or WebM (depends on the browser), recorded in real time |
+| Export | MP4 via the hardware encoder, as fast as the phone allows | MP4 or WebM (depends on the browser), as fast as the computer allows |
 | Works offline | ✅ (no internet permission at all) | ✅ |
 | Languages | HE · EN · ES · FR · DE | HE · EN · ES · FR · DE |
 
@@ -184,12 +184,12 @@ app/
 ```
 
 - **Rendering:** a single `<canvas>` renderer draws clips, transitions, picture-in-picture, shapes and animated text. The same renderer draws the live preview and, at a higher scale, the exported frames.
-- **Export:** frames are rendered in real time to an off-screen canvas and recorded with `MediaRecorder`; the Web Audio soundtrack is mixed into the same stream. On Android, frames go to the hardware encoder through OpenGL with exact timestamps, so exports are not tied to real time.
+- **Export:** frames are rendered one by one to an off-screen canvas and encoded with WebCodecs through [Mediabunny](https://github.com/Vanilagy/mediabunny), with the soundtrack mixed offline by Web Audio. Browsers without the needed codecs play the project into a `MediaRecorder` instead. On Android, frames go to the hardware encoder through OpenGL with exact timestamps, so exports are not tied to real time.
 - **State:** plain JavaScript objects, persisted to `localStorage`, with a 40-step undo history.
 
 ## 🛠️ Development
 
-Requires **Node.js 20+**.
+Requires **Node.js 20.19+**.
 
 ```bash
 git clone https://github.com/office212/novacut.git
@@ -218,7 +218,7 @@ Releases are automated: when a new `version` in `package.json` lands on `main`, 
 - [x] Project backup and import, media included (web)
 - [x] Web: import videos and music, chroma key, MP4 export where the browser supports it
 - [ ] Web: voice-over recording
-- [ ] Web: exports faster than real time
+- [x] Web: exports faster than real time
 - [ ] Google Play listing
 
 Ideas and pull requests are welcome. Check the [issues](https://github.com/office212/novacut/issues).
@@ -229,7 +229,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started and the [Code of Conduct]
 
 ## 📄 License
 
-[MIT](LICENSE) © 2026 CC DESIGN. Bundled fonts are licensed under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro for Android uses the [Rubik](android-native/FONT-LICENSE-Rubik.txt) typeface (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC); the web editor uses [Lucide](app/icons/LUCIDE-LICENSE.txt) too.
+[MIT](LICENSE) © 2026 CC DESIGN. Bundled fonts are licensed under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro for Android uses the [Rubik](android-native/FONT-LICENSE-Rubik.txt) typeface (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC); the web editor uses [Lucide](app/icons/LUCIDE-LICENSE.txt) too, and [Mediabunny](app/vendor/MEDIABUNNY-LICENSE.txt) (MPL 2.0) to export video.
 
 ---
 

@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.2.2] - 2026-12-23
+
+### Fixed
+- Android: deleting a project now deletes the photos, videos and sounds that only it used. Files left behind by projects deleted earlier are cleaned up when the app starts.
+- Android: colors of HD videos were slightly off in exports.
+- Android: exporting a reversed video no longer starts with a picture from the wrong end when it uses the whole file.
+
+### Changed
+- **Web: faster exports.** Videos are made frame by frame instead of being recorded while they play, so an export no longer has to take as long as the video, no frame is skipped, and it continues when you switch tabs. Browsers that can't do this still record.
+- Android: video frames are prepared on all processor cores, and reversed videos are read in larger steps, so exports with video take less time.
+- Development: security updates for the Android build tools; Node.js 20.19 or newer is needed.
+
 ## [96.2.1] - 2026-12-23
 
 A maintenance release: lost media, wrong cuts and slow exports are fixed, and the web editor now looks like the Android app.
@@ -129,7 +141,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.2.1...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.2.2...HEAD
+[96.2.2]: https://github.com/office212/novacut/compare/v96.2.1...v96.2.2
 [96.2.1]: https://github.com/office212/novacut/compare/v96.2.0...v96.2.1
 [96.2.0]: https://github.com/office212/novacut/compare/v96.1.1...v96.2.0
 [96.1.1]: https://github.com/office212/novacut/compare/v96.1.0...v96.1.1

@@ -299,62 +299,162 @@ test('typing a title is one undo step', async ({ page }) => {
   expect(await page.evaluate(() => activeProject().textLayers[0].text)).toBe(original);
 });
 
-test('an export can be cancelled and leaves the editor working', async ({ page }) => {
-  await open(page);
-  let downloads = 0;
-  page.on('download', () => { downloads++; });
-  await page.locator('#btnExportOpen').click();
-  await page.locator('.q-btn[data-q="720p"]').click();
-  await page.locator('#btnRunExport').click();
-  await expect(page.locator('#exportPctLbl')).not.toHaveText('0%');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#modalBackdrop')).toBeVisible(); // only Cancel stops it
-  await page.locator('#btnCancelExport').click();
-  await expect(page.locator('#btnRunExport')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#modalBackdrop')).toBeHidden();
-  await page.locator('#btnTransportPlay').click();
-  expect(await page.evaluate(() => state.playing)).toBe(true);
-  expect(downloads).toBe(0);
-});
+/** Makes the browser export frame by frame ('fast'), or by playing the project into a recorder. */
+const exportWay = (page, way) => page.addInitScript((w) => {
+  if (w === 'recorder') delete window.VideoEncoder;
+  else window.addEventListener('DOMContentLoaded', () => { window.recordProject = () => { throw new Error('the fast way failed'); }; });
+}, way);
 
-test('an exported split video has the right picture in each part', async ({ page }) => {
-  test.setTimeout(60_000);
+for (const way of ['fast', 'recorder']) {
+  test(`an export (${way}) can be cancelled and leaves the editor working`, async ({ page }) => {
+    await exportWay(page, way);
+    await open(page);
+    let downloads = 0;
+    page.on('download', () => { downloads++; });
+    await page.locator('#btnExportOpen').click();
+    await page.locator('.q-btn[data-q="720p"]').click();
+    await page.locator('#btnRunExport').click();
+    await expect(page.locator('#exportPctLbl')).not.toHaveText('0%');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#modalBackdrop')).toBeVisible(); // only Cancel stops it
+    await page.locator('#btnCancelExport').click();
+    await expect(page.locator('#btnRunExport')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#modalBackdrop')).toBeHidden();
+    await page.locator('#btnTransportPlay').click();
+    expect(await page.evaluate(() => state.playing)).toBe(true);
+    expect(downloads).toBe(0);
+  });
+
+  test(`an exported split video (${way}) has the right picture in each part`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await exportWay(page, way);
+    await open(page);
+    await importVideo(page);
+    // Blue part first, then the red part.
+    await page.evaluate(() => {
+      state.timeMs = 1300;
+      splitSelectedClip();
+      const p = activeProject();
+      p.clips.reverse();
+      relayoutMainClips(p);
+      p.clips.forEach((c) => { c.durationMs = Math.min(c.durationMs, 700); });
+      relayoutMainClips(p);
+      saveProjects();
+    });
+    await page.locator('#btnExportOpen').click();
+    await page.locator('.q-btn[data-q="720p"]').click();
+    const downloading = page.waitForEvent('download', { timeout: 40_000 });
+    await page.locator('#btnRunExport').click();
+    const bytes = [...fs.readFileSync(await (await downloading).path())];
+    const colors = await page.evaluate(async (data) => {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.src = URL.createObjectURL(new Blob([new Uint8Array(data)]));
+      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; });
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 10;
+      const ctx = cv.getContext('2d');
+      const out = [];
+      for (const t of [0.3, 1.0]) {
+        v.currentTime = t;
+        await new Promise((res) => { v.onseeked = res; });
+        ctx.drawImage(v, 0, 0, 10, 10);
+        const [r, , b] = ctx.getImageData(5, 5, 1, 1).data;
+        out.push(r > b ? 'red' : 'blue');
+      }
+      return out;
+    }, bytes);
+    expect(colors).toEqual(['blue', 'red']);
+  });
+}
+
+test('a fast export has every frame, in the right order, with the sound at its own pitch', async ({ page }) => {
+  await exportWay(page, 'fast');
   await open(page);
   await importVideo(page);
-  // Blue part first, then the red part.
-  await page.evaluate(() => {
-    state.timeMs = 1300;
-    splitSelectedClip();
-    const p = activeProject();
-    p.clips.reverse();
-    relayoutMainClips(p);
-    p.clips.forEach((c) => { c.durationMs = Math.min(c.durationMs, 700); });
-    relayoutMainClips(p);
-    saveProjects();
-  });
-  await page.locator('#btnExportOpen').click();
-  await page.locator('.q-btn[data-q="720p"]').click();
-  const downloading = page.waitForEvent('download', { timeout: 40_000 });
-  await page.locator('#btnRunExport').click();
-  const bytes = [...fs.readFileSync(await (await downloading).path())];
-  const colors = await page.evaluate(async (data) => {
-    const v = document.createElement('video');
-    v.muted = true;
-    v.src = URL.createObjectURL(new Blob([new Uint8Array(data)]));
-    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; });
+  const result = await page.evaluate(async () => {
+    // One second of 500 Hz, then one second of 1000 Hz, muxed with the red and blue picture of the import.
+    const ME = await loadMediaEngine();
     const cv = document.createElement('canvas');
-    cv.width = cv.height = 10;
+    cv.width = cv.height = 160;
     const ctx = cv.getContext('2d');
-    const out = [];
-    for (const t of [0.3, 1.0]) {
-      v.currentTime = t;
-      await new Promise((res) => { v.onseeked = res; });
-      ctx.drawImage(v, 0, 0, 10, 10);
-      const [r, , b] = ctx.getImageData(5, 5, 1, 1).data;
-      out.push(r > b ? 'red' : 'blue');
+    const target = new ME.BufferTarget();
+    const out = new ME.Output({ format: new ME.WebMOutputFormat(), target });
+    const picture = new ME.CanvasSource(cv, { codec: 'vp8', bitrate: 1e6 });
+    const sound = new ME.AudioBufferSource({ codec: 'opus', bitrate: 128000 });
+    out.addVideoTrack(picture);
+    out.addAudioTrack(sound);
+    await out.start();
+    const tone = new AudioBuffer({ length: 96000, numberOfChannels: 1, sampleRate: 48000 });
+    tone.getChannelData(0).forEach((_, i, d) => { d[i] = 0.5 * Math.sin(2 * Math.PI * (i < 48000 ? 500 : 1000) * i / 48000); });
+    await sound.add(tone);
+    for (let i = 0; i < 60; i++) {
+      ctx.fillStyle = i < 30 ? '#FF0000' : '#0000FF';
+      ctx.fillRect(0, 0, 160, 160);
+      await picture.add(i / 30, 1 / 30);
     }
-    return out;
-  }, bytes);
-  expect(colors).toEqual(['blue', 'red']);
+    await out.finalize();
+    registerMedia('test-media', new Blob([target.buffer], { type: 'video/webm' }));
+
+    const p = activeProject();
+    const clip = (extra) => ({ ...p.clips[0], mediaKey: 'test-media', sourceDurationMs: 2000, srcStartMs: 0, id: uid(), ...extra });
+    // At double speed (red, blue), then backwards (blue, red).
+    p.clips = [clip({ startMs: 0, durationMs: 1000, speed: 2 }), clip({ startMs: 1000, durationMs: 2000, reversed: true })];
+    const video = await makeVideo(p, 720, false, { signal: new AbortController().signal, onProgress() {} });
+
+    const input = new ME.Input({ source: new ME.BlobSource(video), formats: [ME.WEBM] });
+    const colors = [];
+    const small = document.createElement('canvas').getContext('2d');
+    for await (const { canvas } of new ME.CanvasSink(await input.getPrimaryVideoTrack()).canvases()) {
+      small.drawImage(canvas, 0, 0, 10, 10);
+      const [r, , b] = small.getImageData(5, 5, 1, 1).data;
+      colors.push(r > b ? 'red' : 'blue');
+    }
+    const heard = (await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await video.arrayBuffer())).getChannelData(0);
+    const pitch = (from, to) => {
+      let waves = 0;
+      for (let i = from * 48000 + 1; i < to * 48000; i++) if (heard[i - 1] < 0 && heard[i] >= 0) waves++;
+      return waves / (to - from);
+    };
+    const loudest = (from, to) => heard.slice(from * 48000, to * 48000).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    const runs = colors.filter((c, i) => c !== colors[i - 1]);
+    return { frames: colors.length, runs, firstBlue: colors.indexOf('blue'), pitches: [pitch(0.1, 0.4), pitch(0.6, 0.9)], loud: loudest(0.1, 0.9), silent: loudest(1.2, 2.8) };
+  });
+  expect(result.frames).toBe(90);
+  expect(result.runs).toEqual(['red', 'blue', 'red']);
+  expect(Math.abs(result.firstBlue - 15)).toBeLessThanOrEqual(1);
+  expect(Math.abs(result.pitches[0] - 500)).toBeLessThan(30);
+  expect(Math.abs(result.pitches[1] - 1000)).toBeLessThan(60);
+  expect(result.loud).toBeGreaterThan(0.4);
+  expect(result.silent).toBeLessThan(0.01);
+});
+
+test('a fast export mixes imported sounds and built-in music like playback does', async ({ page }) => {
+  await exportWay(page, 'fast');
+  await open(page);
+  const result = await page.evaluate(async () => {
+    const beep = new AudioBuffer({ length: 24000, numberOfChannels: 1, sampleRate: 48000 });
+    beep.getChannelData(0).forEach((_, i, d) => { d[i] = 0.5 * Math.sin(2 * Math.PI * 600 * i / 48000); });
+    uploadedAudioBuffers.beep = beep;
+    const p = activeProject();
+    p.audioTracks = [
+      { id: 'a', type: 'file', mediaKey: 'beep', startMs: 1000, durationMs: 1500, volume: 0.4 }, // longer than the file: repeats
+      { id: 'b', type: 'music', mood: 'calm', startMs: 24000, durationMs: 2000, volume: 1 },
+      { id: 'c', type: 'music', mood: 'calm', startMs: 0, durationMs: 9000, muted: true }
+    ];
+    const loudest = async (from, to) => {
+      const d = (await mixSound(p, from, to, () => null)).getChannelData(1);
+      return (a, b) => d.slice((a - from) * 48, (b - from) * 48).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    };
+    const first = await loudest(0, 24000);
+    const second = await loudest(24000, 26000);
+    return [first(0, 990), first(1050, 2450), first(1600, 1900), first(2510, 24000), second(24000, 24100), second(24340, 24470)];
+  });
+  expect(result[0]).toBe(0);
+  expect(result[1]).toBeCloseTo(0.2, 1);
+  expect(result[2]).toBeCloseTo(0.2, 1);
+  expect(result[3]).toBe(0);
+  expect(result[4]).toBeGreaterThan(0.02);
+  expect(result[5]).toBe(0); // between two notes
 });

@@ -1,6 +1,8 @@
 /********************************************************************
  * 7. REAL-TIME CANVAS VIDEO PREVIEW + TRANSFORM GIZMO + SAFE GRID
  ********************************************************************/
+let exportPictures = null; // clip id -> canvas: the decoded pictures of this frame, during a fast export
+
 /** Shown instead of a file that is still loading, or that can't be found any more. */
 function drawMissingMedia(ctx, c, W, H) {
   ctx.fillStyle = '#18181B';
@@ -83,9 +85,10 @@ function buildCssFilter(c, forceOriginal = false) {
   const b = 1 + (c.brightness || 0);
   const ct = c.contrast !== undefined ? c.contrast : 1;
   const sat = c.saturation !== undefined ? c.saturation : 1;
-  parts.push(`brightness(${Math.max(0, b)})`);
-  parts.push(`contrast(${Math.max(0, ct)})`);
-  parts.push(`saturate(${Math.max(0, sat)})`);
+  // Leave out what changes nothing: filtering a large picture takes longer than drawing it.
+  if (b !== 1) parts.push(`brightness(${Math.max(0, b)})`);
+  if (ct !== 1) parts.push(`contrast(${Math.max(0, ct)})`);
+  if (sat !== 1) parts.push(`saturate(${Math.max(0, sat)})`);
 
   if (c.filter === 'bw') parts.push('grayscale(100%)');
   else if (c.filter === 'sepia') parts.push('sepia(85%)');
@@ -98,7 +101,7 @@ function buildCssFilter(c, forceOriginal = false) {
   if (c.warmth && Math.abs(c.warmth) > 0.02) {
     parts.push(`hue-rotate(${Math.round(-c.warmth * 25)}deg)`);
   }
-  return parts.join(' ');
+  return parts.join(' ') || 'none';
 }
 
 function drawClipVisual(ctx, c, sourceMs, W, H) {
@@ -107,10 +110,10 @@ function drawClipVisual(ctx, c, sourceMs, W, H) {
     ctx.fillRect(0, 0, W, H);
   } else if (c.type === 'image' || c.type === 'video') {
     const isVideo = c.type === 'video';
-    const media = isVideo ? clipVideo(c, sourceMs) : clipImage(c);
+    const media = isVideo ? (exportPictures ? exportPictures.get(c.id) : clipVideo(c, sourceMs)) : clipImage(c);
     if (media) {
-      const mw = isVideo ? media.videoWidth : media.naturalWidth;
-      const mh = isVideo ? media.videoHeight : media.naturalHeight;
+      const mw = media.videoWidth || media.naturalWidth || media.width;
+      const mh = media.videoHeight || media.naturalHeight || media.height;
       const scale = Math.max(W / mw, H / mh);
       ctx.drawImage(media, (W - mw * scale) / 2, (H - mh * scale) / 2, mw * scale, mh * scale);
     } else {
@@ -197,6 +200,37 @@ function drawTransformGizmo(ctx, x, y, w, h) {
   ctx.restore();
 }
 
+/** The size the renderer works in; exports draw the same picture larger. */
+function previewSize(p) {
+  if (p.outW === 1920) return { w: 640, h: 360 };
+  if (p.outW === 1080 && p.outH === 1080) return { w: 480, h: 480 };
+  return p.outH === 1350 ? { w: 432, h: 540 } : { w: 360, h: 640 };
+}
+
+/** The clip on the main track at a moment, and the one before it while a transition runs. */
+function mainTrackAt(p, timeMs) {
+  const mainClips = (p.clips || []).filter(c => !c.pip && (!c.splitMode || c.splitMode === 'none'));
+  const i = mainClips.findIndex(c => timeMs >= c.startMs && timeMs < c.startMs + c.durationMs);
+  if (i < 0) return { active: null, prev: null };
+  const active = mainClips[i];
+  const inTransition = (active.transitionIn || 'none') !== 'none' && timeMs - active.startMs < (active.transitionMs || 600);
+  return { active, prev: inTransition && i > 0 ? mainClips[i - 1] : null };
+}
+
+/** Clips drawn on top of the main track at a moment. */
+function overlayClipsAt(p, timeMs) {
+  return (p.clips || []).filter(c => (c.pip || (c.splitMode && c.splitMode !== 'none')) && timeMs >= c.startMs && timeMs < c.startMs + c.durationMs);
+}
+
+/** Everything the renderer will draw at a moment, with the time inside each clip. */
+function visibleClips(p, timeMs) {
+  if (state.trackMuted.video) return [];
+  const { active, prev } = mainTrackAt(p, timeMs);
+  const out = [...(active ? [active] : []), ...overlayClipsAt(p, timeMs)].map(c => ({ c, localMs: timeMs - c.startMs }));
+  if (prev) out.push({ c: prev, localMs: prev.durationMs });
+  return out;
+}
+
 // Draws one frame. With no options it draws the editor preview (with guides and selection).
 // opts.canvas + opts.scale render the same frame at a higher resolution; opts.clean hides editor overlays.
 function renderPreviewFrame(opts) {
@@ -208,8 +242,7 @@ function renderPreviewFrame(opts) {
   const p = activeProject();
   if (!p) return;
 
-  const targetW = p.outW === 1920 ? 640 : p.outW === 1080 && p.outH === 1080 ? 480 : p.outH === 1350 ? 432 : 360;
-  const targetH = p.outW === 1920 ? 360 : p.outW === 1080 && p.outH === 1080 ? 480 : p.outH === 1350 ? 540 : 640;
+  const { w: targetW, h: targetH } = previewSize(p);
   const pxW = Math.round(targetW * k);
   const pxH = Math.round(targetH * k);
   if (canvas.width !== pxW || canvas.height !== pxH) {
@@ -228,15 +261,12 @@ function renderPreviewFrame(opts) {
 
   // 1. Main Video Track + Transitions
   if (!state.trackMuted.video) {
-    const mainClips = (p.clips || []).filter(c => !c.pip && (!c.splitMode || c.splitMode === 'none'));
-    const activeIdx = mainClips.findIndex(c => timeMs >= c.startMs && timeMs < c.startMs + c.durationMs);
-    if (activeIdx >= 0) {
-      const active = mainClips[activeIdx];
+    const { active, prev } = mainTrackAt(p, timeMs);
+    if (active) {
       const localMs = timeMs - active.startMs;
       const tr = active.transitionIn || 'none';
       const trMs = active.transitionMs || 600;
-      if (tr !== 'none' && localMs < trMs && activeIdx > 0) {
-        const prev = mainClips[activeIdx - 1];
+      if (prev) {
         // The outgoing clip holds its last frame under the incoming one.
         drawSingleClipContent(ctx, prev, prev.durationMs, W, H);
         const k = Math.max(0, Math.min(1, localMs / trMs));
@@ -291,8 +321,7 @@ function renderPreviewFrame(opts) {
     }
 
     // 2. PIP & Split-Screen Overlays
-    (p.clips || []).forEach(c => {
-      if (timeMs < c.startMs || timeMs >= c.startMs + c.durationMs) return;
+    overlayClipsAt(p, timeMs).forEach(c => {
       const localMs = timeMs - c.startMs;
       if (c.splitMode && c.splitMode !== 'none') {
         ctx.save();

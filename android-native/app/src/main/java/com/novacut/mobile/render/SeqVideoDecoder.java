@@ -30,6 +30,14 @@ public class SeqVideoDecoder {
     private int rotation;
     private int maxSize = 960;
     private long lastOutUs = -1;
+    /** The newest picture we handed out, and when it starts. */
+    private YuvFrame last;
+    private long lastAtUs;
+    /** The decoder gave us everything up to the end of the file. */
+    private boolean ended;
+    /** A picture this much older than asked for is still the right one. */
+    private static final long EARLY_US = 30000;
+    private static final long STALL_NS = 2_000_000_000L;
     private boolean inEos;
     private boolean released;
     /** Decoder proved unusable: stop trying. */
@@ -118,7 +126,9 @@ public class SeqVideoDecoder {
                     MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             dec.flush();
             inEos = false;
+            ended = false;
             lastOutUs = -1;
+            last = null;
         } catch (Throwable t) {
             Log.w(TAG, "seekTo failed", t);
             broken = true;
@@ -146,78 +156,66 @@ public class SeqVideoDecoder {
 
     private Bitmap getFrameAtInner(long targetMs) {
         long targetUs = targetMs * 1000;
+        // The picture on screen lasts until the next one. Decoding another one for every call ran
+        // ahead of videos with fewer frames than asked for, until it had to jump back.
+        if (last != null && lastAtUs >= targetUs - EARLY_US && lastAtUs <= targetUs + 100000) {
+            return last.toBitmap();
+        }
         // Jumped backwards (or far forward): seek.
         if (targetUs < lastOutUs - 100000
                 || targetUs > lastOutUs + 5000000) {
             seekTo(targetMs);
             if (broken) return null;
         }
-        Bitmap result = null;
-        int tries = 0;
-        while (tries++ < 200 && !released && !broken) {
-            // Feed input.
-            if (!inEos) {
-                int inIdx = dec.dequeueInputBuffer(10000);
-                if (inIdx >= 0) {
-                    ByteBuffer ibb =
-                            dec.getInputBuffer(inIdx);
-                    if (ibb == null) {
-                        dec.queueInputBuffer(inIdx, 0, 0, 0,
-                                0);
-                    } else {
-                        ibb.clear();
-                        int n = ext.readSampleData(ibb, 0);
-                        if (n < 0) {
-                            dec.queueInputBuffer(inIdx, 0, 0,
-                                    0, MediaCodec
-                                            .BUFFER_FLAG_END_OF_STREAM);
-                            inEos = true;
-                        } else {
-                            dec.queueInputBuffer(inIdx, 0, n,
-                                    ext.getSampleTime(), 0);
-                            ext.advance();
-                        }
-                    }
+        if (ended) return finalPicture(targetUs);
+        // Counts from the last sign of life, so a long way from the previous key frame is no failure.
+        long giveUp = System.nanoTime() + STALL_NS;
+        while (!released && !broken && System.nanoTime() < giveUp) {
+            // Keep the decoder's queue full without waiting: it works while we draw.
+            while (!inEos) {
+                int inIdx = dec.dequeueInputBuffer(0);
+                if (inIdx < 0) break;
+                ByteBuffer ibb = dec.getInputBuffer(inIdx);
+                int n = ibb == null ? 0 : ext.readSampleData(ibb, 0);
+                if (n < 0) {
+                    dec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                    inEos = true;
+                } else {
+                    dec.queueInputBuffer(inIdx, 0, n, ext.getSampleTime(), 0);
+                    if (ibb != null) ext.advance();
                 }
             }
-            // Drain output.
-            int outIdx = dec.dequeueOutputBuffer(info,
-                    10000);
-            if (outIdx >= 0) {
-                boolean eos = (info.flags & MediaCodec
-                        .BUFFER_FLAG_END_OF_STREAM) != 0;
-                Image img = null;
-                try {
-                    img = dec.getOutputImage(outIdx);
-                } catch (Exception ignored) {
-                }
-                if (img != null) {
-                    try {
-                        long ptsUs =
-                                info.presentationTimeUs;
-                        lastOutUs = ptsUs;
-                        if (ptsUs >= targetUs - 30000) {
-                            result = yuvToBitmap(img);
-                        }
-                    } finally {
-                        img.close();
-                    }
-                    if (result != null) {
-                        dec.releaseOutputBuffer(outIdx,
-                                false);
-                        break;
+            int outIdx = dec.dequeueOutputBuffer(info, 5000);
+            if (outIdx < 0) continue;
+            giveUp = System.nanoTime() + STALL_NS;
+            boolean eos = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+            YuvFrame frame = null;
+            try {
+                if (info.size > 0) lastOutUs = info.presentationTimeUs;
+                if (info.size > 0 && lastOutUs >= targetUs - EARLY_US) {
+                    try (Image img = dec.getOutputImage(outIdx)) {
+                        if (img != null) frame = convert(img);
                     }
                 }
+            } finally {
                 dec.releaseOutputBuffer(outIdx, false);
-                if (eos) break;
-            } else if (outIdx
-                    == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                if (inEos) break;
             }
-            // Format/size changes need no action in
-            // buffer mode.
+            if (frame != null) {
+                last = frame;
+                lastAtUs = lastOutUs;
+                return frame.toBitmap();
+            }
+            if (eos) {
+                ended = true;
+                return finalPicture(targetUs);
+            }
         }
-        return result;
+        return null;
+    }
+
+    /** Past the last picture of the file: it stays on screen. */
+    private Bitmap finalPicture(long targetUs) {
+        return last != null && targetUs - lastAtUs < 300000 ? last.toBitmap() : null;
     }
 
     public void release() {
@@ -242,101 +240,28 @@ public class SeqVideoDecoder {
         }
         path = null;
         lastOutUs = -1;
+        last = null;
     }
 
-    /**
-     * Converts a YUV_420_888 image to an ARGB Bitmap,
-     * downsampling to at most 960px wide for preview speed.
-     */
-    private Bitmap yuvToBitmap(Image image) {
+    /** HD videos use other colors than old ones; reading one as the other shifts reds and greens. */
+    private boolean isBt709(int height) {
+        MediaFormat f = dec.getOutputFormat();
+        if (!f.containsKey(MediaFormat.KEY_COLOR_STANDARD)) return height >= 720;
+        int standard = f.getInteger(MediaFormat.KEY_COLOR_STANDARD);
+        return standard == MediaFormat.COLOR_STANDARD_BT709 || (standard == 0 && height >= 720);
+    }
+
+    /** Converts a YUV_420_888 image to an upright picture of at most maxSize pixels across. */
+    private YuvFrame convert(Image image) {
         int w = image.getWidth();
         int h = image.getHeight();
-        if (w <= 0 || h <= 0) return null;
         Image.Plane[] planes = image.getPlanes();
-        if (planes == null || planes.length < 3) return null;
-        ByteBuffer yB = planes[0].getBuffer();
-        ByteBuffer uB = planes[1].getBuffer();
-        ByteBuffer vB = planes[2].getBuffer();
-        int yRS = planes[0].getRowStride();
-        int uvRS = planes[1].getRowStride();
-        int uvPS = planes[1].getPixelStride();
-        if (yRS <= 0 || uvRS <= 0 || uvPS <= 0) return null;
-
+        if (w <= 0 || h <= 0 || planes == null || planes.length < 3) return null;
         int sample = 1;
         while (w / sample > maxSize) sample *= 2;
-        int ow = w / sample;
-        int oh = h / sample;
-        if (ow <= 0 || oh <= 0) return null;
-        int[] rgb = new int[ow * oh];
-
-        byte[] yRow = new byte[yRS];
-        byte[] uRow = new byte[uvRS];
-        byte[] vRow = new byte[uvRS];
-        int out = 0;
-        for (int y = 0; y < oh; y++) {
-            int sy = y * sample;
-            if (sy >= h) break;
-            // Clamp to buffer.remaining(): the last UV row
-            // is often short by a byte (shared NV12 memory).
-            int yOff = sy * yRS;
-            int yRem = Math.min(yRS,
-                    yB.limit() - yOff);
-            if (yRem <= 0) break;
-            yB.position(yOff);
-            yB.get(yRow, 0, yRem);
-            int uvY = sy >> 1;
-            int uvOff = uvY * uvRS;
-            int uRem = Math.min(uvRS,
-                    uB.limit() - uvOff);
-            int vRem = Math.min(uvRS,
-                    vB.limit() - uvOff);
-            if (uRem <= 0 || vRem <= 0) break;
-            uB.position(uvOff);
-            uB.get(uRow, 0, uRem);
-            vB.position(uvOff);
-            vB.get(vRow, 0, vRem);
-            for (int x = 0; x < ow; x++) {
-                int sx = x * sample;
-                if (sx >= yRem) break;
-                int Y = yRow[sx] & 0xFF;
-                int uvx = (sx >> 1) * uvPS;
-                int U = (uvx < uRem ? uRow[uvx]
-                        : uRow[uRem - 1]) & 0xFF;
-                int V = (uvx < vRem ? vRow[uvx]
-                        : vRow[vRem - 1]) & 0xFF;
-                // ITU-R BT.601, integer math.
-                int C = Y - 16;
-                int D = U - 128;
-                int E = V - 128;
-                int R = (298 * C + 409 * E + 128) >> 8;
-                int G = (298 * C - 100 * D - 208 * E + 128)
-                        >> 8;
-                int B = (298 * C + 516 * D + 128) >> 8;
-                if (R < 0) R = 0;
-                else if (R > 255) R = 255;
-                if (G < 0) G = 0;
-                else if (G > 255) G = 255;
-                if (B < 0) B = 0;
-                else if (B > 255) B = 255;
-                rgb[out++] = 0xFF000000 | (R << 16)
-                        | (G << 8) | B;
-            }
-        }
-        Bitmap bmp = Bitmap.createBitmap(rgb, ow, oh,
-                Bitmap.Config.ARGB_8888);
-        int rot = ((rotation % 360) + 360) % 360;
-        if (rot != 0) {
-            android.graphics.Matrix m =
-                    new android.graphics.Matrix();
-            m.postRotate(rot);
-            Bitmap r = Bitmap.createBitmap(bmp, 0, 0,
-                    bmp.getWidth(), bmp.getHeight(),
-                    m, true);
-            if (r != bmp) {
-                bmp.recycle();
-            }
-            return r;
-        }
-        return bmp;
+        return YuvFrame.convert(
+                new ByteBuffer[]{planes[0].getBuffer(), planes[1].getBuffer(), planes[2].getBuffer()},
+                planes[0].getRowStride(), planes[1].getRowStride(), planes[1].getPixelStride(),
+                w, h, sample, rotation, isBt709(h), last == null ? null : last.pixels);
     }
 }

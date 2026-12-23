@@ -617,9 +617,7 @@ public class MainActivity extends Activity {
                         "projets seront supprim\u00E9s.",
                         "Projekte werden gel\u00F6scht."))
                 .setPositiveButton(I18n.t(this, "Delete", "\u05DE\u05D7\u05E7", "Eliminar", "Supprimer", "L\u00F6schen"), (d, w) -> {
-                    for (String id : new ArrayList<>(selectedIds)) {
-                        store.delete(id);
-                    }
+                    store.delete(selectedIds);
                     exitSelectionMode();
                     projects = store.listAll();
                     refreshList();

@@ -70,6 +70,21 @@ async function importBackup(file) {
 
 let cancelExport = null; // set while exporting
 
+function exportBitrate(shortSide) {
+  return shortSide >= 2160 ? 40e6 : shortSide >= 1080 ? 12e6 : 6e6;
+}
+
+/** The fast way where the browser can do it, or else by playing the project into a recorder. */
+async function makeVideo(p, shortSide, wantMp4, options) {
+  try {
+    return await renderProject(p, shortSide, wantMp4, options);
+  } catch (e) {
+    if (options.signal.aborted) return null;
+    console.info('NovaCut: exporting in real time instead:', e.message);
+    return recordProject(p, shortSide, wantMp4, options);
+  }
+}
+
 function pickRecordingFormat(wantMp4, hasAudio) {
   const mp4 = hasAudio ? ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4'] : ['video/mp4;codecs=avc1', 'video/mp4'];
   const webm = hasAudio
@@ -104,10 +119,8 @@ async function recordProject(p, shortSide, wantMp4, { signal, onProgress, onHidd
 
   // Record the soundtrack only when the audio engine is really running; a stalled
   // audio track would leave the recorder waiting and produce an empty file.
-  const hasSound = !state.trackMuted.audio && ((p.audioTracks || []).some(a => !a.muted) ||
-    (!state.trackMuted.video && (p.clips || []).some(c => c.type === 'video' && clipVolume(c, 1) > 0)));
   let keepAlive = null;
-  if (hasSound) {
+  if (hasSound(p)) {
     ensureAudioCtx();
     if (audioCtx && audioCtx.state !== 'running') {
       await Promise.race([audioCtx.resume().catch(() => {}), new Promise(res => setTimeout(res, 400))]);
@@ -126,7 +139,7 @@ async function recordProject(p, shortSide, wantMp4, { signal, onProgress, onHidd
   }
 
   const mime = pickRecordingFormat(wantMp4, stream.getAudioTracks().length > 0);
-  const videoBitsPerSecond = shortSide >= 2160 ? 40e6 : shortSide >= 1080 ? 12e6 : 6e6;
+  const videoBitsPerSecond = exportBitrate(shortSide);
   let onVisibility = null;
   try {
     const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond } : undefined);
@@ -248,7 +261,7 @@ function openExportModal() {
       setBusy(true);
       $('#exportStageLbl').textContent = t('exporting');
       try {
-        const video = await recordProject(p, quality === '4K' ? 2160 : quality === '720p' ? 720 : 1080, wantMp4, {
+        const video = await makeVideo(p, quality === '4K' ? 2160 : quality === '720p' ? 720 : 1080, wantMp4, {
           signal: controller.signal,
           onProgress: (k) => {
             $('#exportBar').style.width = `${k * 100}%`;

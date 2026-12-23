@@ -106,6 +106,43 @@ def start(lang):
     launch()
 
 
+def exported():
+    return set(adb("shell", "ls", "/sdcard/Movies/NovaCut").split()) if "NovaCut" in adb("shell", "ls", "/sdcard/Movies") else set()
+
+
+def export_video(name, shots=None):
+    """Exports the open project at 720p, copies the video out and checks its length."""
+    before = exported()
+    if not tap("Export"):
+        return
+    if shots:
+        shot(shots[0])
+    tap("720p")
+    tap("Export video", wait=4)
+    if shots:
+        shot(shots[1], 0)
+    done = wait_for("Saved to your gallery", 240)
+    if shots:
+        shot(shots[2])
+    files = sorted(exported() - before)
+    print("RESULT exported files:", files, flush=True)
+    if not (done and files):
+        problem("RESULT: export failed:", name)
+        return
+    path = os.path.join(OUT, name + ".mp4")
+    adb("pull", f"/sdcard/Movies/NovaCut/{files[-1]}", path)
+    # Three clips of 1.6 s: a slow device must not stretch the video.
+    with open(path, "rb") as f:
+        data = f.read()
+    i = data.rfind(b"mvhd") + 4
+    wide = data[i] == 1
+    scale = int.from_bytes(data[i + 20:i + 24] if wide else data[i + 12:i + 16], "big")
+    length = int.from_bytes(data[i + 24:i + 32] if wide else data[i + 16:i + 20], "big") / scale
+    print("RESULT exported length:", round(length, 2), "s", flush=True)
+    if not 4.5 <= length <= 5.1:
+        problem("RESULT: the exported video should be about 4.8 s long:", name)
+
+
 # Popups about other apps on a slow emulator would cover the screen. Problems in NovaCut
 # itself are still caught: the system log is checked at the end.
 adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
@@ -143,31 +180,26 @@ if tap("a-video", hold=900) and tap("b-photo") and tap("c-photo"):
 time.sleep(14)
 shot("05-magic-result", 0)
 shot("06-magic-paused")
-if tap("Export"):
-    shot("07-export")
-    tap("720p")
-    tap("Export video", wait=4)
-    shot("08-exporting", 0)
-    done = wait_for("Saved to your gallery", 240)
-    shot("09-exported")
-    files = adb("shell", "ls", "/sdcard/Movies/NovaCut").split()
-    print("RESULT exported files:", files, flush=True)
-    for f in files:
-        adb("pull", f"/sdcard/Movies/NovaCut/{f}", os.path.join(OUT, "exported.mp4"))
-    if not (done and files):
-        problem("RESULT: export failed")
-    else:
-        # Three clips of 1.6 s: a slow device must not stretch the video.
-        with open(os.path.join(OUT, "exported.mp4"), "rb") as f:
-            data = f.read()
-        i = data.rfind(b"mvhd") + 4
-        wide = data[i] == 1
-        scale = int.from_bytes(data[i + 20:i + 24] if wide else data[i + 12:i + 16], "big")
-        length = int.from_bytes(data[i + 24:i + 32] if wide else data[i + 16:i + 20], "big") / scale
-        print("RESULT exported length:", round(length, 2), "s", flush=True)
-        if not 4.5 <= length <= 5.1:
-            problem("RESULT: the exported video should be about 4.8 s long")
-    back()
+export_video("exported", ("07-export", "08-exporting", "09-exported"))
+back()
+# The same video with its first clip played backwards, which reads the file in another way.
+# First clip on the timeline: the video lane is 89 dp below the playback buttons.
+undo = find("Undo")
+if undo:
+    # Magic Edit played to the end: drag the ruler back to the start, where the clip begins mid-screen.
+    for _ in range(2):
+        swipe(150, undo[1] + 103, 1000, undo[1] + 103)
+    adb("shell", "input", "tap", "650", str(undo[1] + 234))
+    time.sleep(1.5)
+    shot("09a-first-clip", 0)
+    swipe(950, 2200, 100, 2200)  # Effects is further along the tool bar
+    reversed_clip = tap("Effects") and tap("Reverse")
+    shot("09b-reversed")
+    back()  # to the clip's tools
+    back()  # nothing selected
+    if reversed_clip:
+        export_video("exported-reversed")
+        back()
 back()
 shot("10-home-with-project", 3)
 
