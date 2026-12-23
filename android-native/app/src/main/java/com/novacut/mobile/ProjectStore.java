@@ -1,6 +1,7 @@
 package com.novacut.mobile;
 
 import android.content.Context;
+import android.util.Log;
 
 import com.novacut.mobile.models.AudioClip;
 import com.novacut.mobile.models.Clip;
@@ -9,6 +10,7 @@ import com.novacut.mobile.models.Project;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -16,7 +18,12 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Simple JSON file persistence for projects.
@@ -29,6 +36,13 @@ public class ProjectStore {
     private final File filesDir;
     private final File projectsDir;
 
+    /** One writer for the whole app, so saves land in the order they were made. */
+    private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(r -> new Thread(r, "project-save"));
+    /** The newest state of projects that are still to be written. */
+    private static final Map<File, String> WAITING = new ConcurrentHashMap<>();
+    private static volatile Runnable onSaveFailed;
+    private static long failedAt;
+
     public ProjectStore(Context ctx) {
         filesDir = ctx.getFilesDir();
         projectsDir = new File(filesDir, "projects");
@@ -37,32 +51,59 @@ public class ProjectStore {
         }
     }
 
-    /** Save (insert or overwrite) a project. */
+    /**
+     * Save (insert or overwrite) a project. The project is copied right away; the file is written in
+     * the background, because waiting for the storage makes sliders and drags stutter.
+     */
     public void save(Project p) {
         if (p == null || p.id == null) return;
         File f = new File(projectsDir, p.id + ".json");
+        String json = p.toJsonString();
+        // Of several saves in a row only the last one has to reach the disk.
+        if (WAITING.put(f, json) == null) WRITER.execute(() -> write(f, WAITING.remove(f)));
+    }
+
+    /** Waits until everything saved so far is in its file. */
+    public static void flush() {
+        try {
+            WRITER.submit(() -> { }).get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException ignored) {
+        }
+    }
+
+    /** Called (on another thread) when a project couldn't be written, at most once a minute. */
+    public static void setOnSaveFailed(Runnable r) {
+        onSaveFailed = r;
+    }
+
+    private static void write(File f, String json) {
         // Write to a temporary file and rename it over the old one, so a crash or a
         // full disk in the middle of saving can never leave a half-written project.
-        File tmp = new File(projectsDir, p.id + ".json.tmp");
+        File tmp = new File(f.getPath() + ".tmp");
         try {
-            byte[] data = p.toJsonString()
-                    .getBytes(StandardCharsets.UTF_8);
             try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                fos.write(data);
+                fos.write(json.getBytes(StandardCharsets.UTF_8));
                 fos.flush();
                 fos.getFD().sync();
             }
-            if (!tmp.renameTo(f)) {
-                tmp.delete();
-            }
-        } catch (Exception ignored) {
+            if (!tmp.renameTo(f)) throw new IOException("rename failed");
+        } catch (Exception e) {
             tmp.delete();
+            Log.e("NovaCutStore", "project not saved: " + f, e);
+            long now = System.nanoTime();
+            if (onSaveFailed != null && (failedAt == 0 || now - failedAt > 60_000_000_000L)) {
+                failedAt = now;
+                onSaveFailed.run();
+            }
         }
     }
 
     /** Load a project by id, or null if missing/corrupt. */
     public Project load(String id) {
         if (id == null) return null;
+        flush();
         File f = new File(projectsDir, id + ".json");
         if (!f.exists()) return null;
         FileInputStream fis = null;
@@ -90,6 +131,7 @@ public class ProjectStore {
     /** All projects, newest first. */
     public List<Project> listAll() {
         List<Project> out = new ArrayList<>();
+        flush();
         File[] files = projectsDir.listFiles();
         if (files == null) return out;
         for (File f : files) {

@@ -147,7 +147,7 @@ final class ClipEditor {
                                 boolean fromUser) {
                             if (!fromUser) return;
                             long d = 500 + p * 100L;
-                            long cap = maxDur - c.srcStartMs;
+                            long cap = hasSrc ? c.longestMs(srcDur) : maxDur;
                             if (d > cap) d = Math.max(500,
                                     cap);
                             c.durationMs = d;
@@ -200,12 +200,8 @@ final class ClipEditor {
                                 boolean fromUser) {
                             if (!fromUser) return;
                             c.srcStartMs = p * 100L;
-                            if (c.srcStartMs
-                                    + c.durationMs
-                                    > srcDur) {
-                                c.durationMs = Math.max(500,
-                                        srcDur
-                                                - c.srcStartMs);
+                            if (c.durationMs > c.longestMs(srcDur)) {
+                                c.durationMs = Math.max(500, c.longestMs(srcDur));
                                 durSb.setProgress((int)
                                         ((c.durationMs
                                                 - 500)
@@ -278,13 +274,22 @@ final class ClipEditor {
         final SeekBar spSb = ed.makeSlider(375,
                 (int) (c.speed * 100) - 25);
         advBody.addView(spSb);
+        final double[] before = {c.speed, c.durationMs};
+        Runnable showDuration = () -> {
+            durVal.setText(ed.fmtTime(c.durationMs));
+            durSb.setProgress((int) ((c.durationMs - 500) / 100));
+        };
         spSb.setOnSeekBarChangeListener(
                 new SeekBar.OnSeekBarChangeListener() {
                     public void onProgressChanged(SeekBar sb,
                                                   int p,
                                                   boolean fromUser) {
                         if (!fromUser) return;
-                        c.speed = (p + 25) / 100.0;
+                        // From where the drag began, so rounding doesn't add up along the way.
+                        c.speed = before[0];
+                        c.durationMs = (long) before[1];
+                        c.changeSpeed((p + 25) / 100.0);
+                        showDuration.run();
                         spVal.setText(
                                 ed.trimNum(c.speed) + "x");
                         live.run();
@@ -292,6 +297,8 @@ final class ClipEditor {
 
                     public void onStartTrackingTouch(
                             SeekBar sb) {
+                        before[0] = c.speed;
+                        before[1] = c.durationMs;
                     }
 
                     public void onStopTrackingTouch(
@@ -317,7 +324,8 @@ final class ClipEditor {
             }
             chip.setLayoutParams(clp);
             chip.setOnClickListener(v -> {
-                c.speed = fPs;
+                c.changeSpeed(fPs);
+                showDuration.run();
                 spSb.setProgress((int) (fPs * 100) - 25);
                 spVal.setText(ed.trimNum(fPs) + "x");
                 int selIdx = indexOfPreset(presets,

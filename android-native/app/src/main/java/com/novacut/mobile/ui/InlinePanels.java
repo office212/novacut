@@ -672,10 +672,7 @@ final class InlinePanels {
             final float fsp = sp;
             chip.setOnClickListener(v -> {
                 ed.pushUndo();
-                if ("video".equals(c.type)) {
-                    c.durationMs = Math.max(300, Math.round(c.durationMs * c.speed / fsp));
-                }
-                c.speed = fsp;
+                c.changeSpeed(fsp);
                 ed.relayoutClips();
                 if (ed.timeline != null) ed.timeline.invalidate();
                 ed.store.save(ed.project);

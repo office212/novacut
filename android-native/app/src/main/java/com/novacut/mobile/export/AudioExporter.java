@@ -36,19 +36,7 @@ public class AudioExporter {
             if (!AudioMixer.hasAudibleAudio(project)) {
                 return false;
             }
-            float[] mix = new AudioMixer()
-                    .mixPcm(project, durMs);
-            if (mix == null || mix.length == 0) {
-                return false;
-            }
-            // Convert float to 16-bit PCM
-            int frames = mix.length / CHANNELS;
-            short[] pcm = new short[mix.length];
-            for (int i = 0; i < mix.length; i++) {
-                float v = Math.max(-1f,
-                        Math.min(1f, mix[i]));
-                pcm[i] = (short) (v * 32767);
-            }
+            AudioMixer mixer = new AudioMixer(project, durMs);
 
             MediaFormat fmt = MediaFormat
                     .createAudioFormat(
@@ -78,8 +66,9 @@ public class AudioExporter {
             MediaCodec.BufferInfo info =
                     new MediaCodec.BufferInfo();
             int offset = 0;
-            int totalSamples = pcm.length;
-            long ptsUs = 0;
+            int totalSamples = mixer.totalFrames() * CHANNELS;
+            float[] mix = new float[4096 * CHANNELS];
+            boolean silent = true;
             boolean inputDone = false;
             boolean outputDone = false;
 
@@ -92,15 +81,21 @@ public class AudioExporter {
                                 codec.getInputBuffer(
                                         inIdx);
                         inBuf.clear();
+                        inBuf.order(java.nio.ByteOrder.LITTLE_ENDIAN);
                         int remaining =
                                 totalSamples - offset;
-                        int chunk = Math.min(
+                        int chunk = Math.min(mix.length, Math.min(
                                 remaining,
-                                inBuf.remaining() / 2);
+                                inBuf.remaining() / 2));
+                        chunk -= chunk % CHANNELS;
+                        mixer.read(offset / CHANNELS, chunk / CHANNELS, mix);
                         for (int i = 0; i < chunk; i++) {
-                            inBuf.putShort(
-                                    pcm[offset + i]);
+                            if (mix[i] != 0) silent = false;
+                            inBuf.putShort((short) (mix[i] * 32767));
                         }
+                        long ptsUs = (offset / CHANNELS)
+                                * 1_000_000L
+                                / SAMPLE_RATE;
                         offset += chunk;
                         int flags = 0;
                         if (offset >= totalSamples) {
@@ -108,9 +103,6 @@ public class AudioExporter {
                                     .BUFFER_FLAG_END_OF_STREAM;
                             inputDone = true;
                         }
-                        ptsUs = (offset / CHANNELS)
-                                * 1_000_000L
-                                / SAMPLE_RATE;
                         codec.queueInputBuffer(inIdx, 0,
                                 chunk * 2, ptsUs, flags);
                         if (progress != null) {
@@ -160,7 +152,7 @@ public class AudioExporter {
             if (progress != null) {
                 progress.onProgress(100);
             }
-            return true;
+            return !silent;
         } catch (Exception e) {
             android.util.Log.e(TAG, "export failed", e);
             return false;

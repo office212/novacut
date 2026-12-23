@@ -71,8 +71,13 @@ final class YuvFrame {
         return new YuvFrame(sideways ? oh : ow, sideways ? ow : oh, out);
     }
 
-    Bitmap toBitmap() {
-        return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888);
+    /** @param reuse a bitmap to draw over when it fits, or null */
+    Bitmap toBitmap(Bitmap reuse) {
+        Bitmap b = reuse != null && reuse.getWidth() == width && reuse.getHeight() == height
+                ? reuse : Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        b.setPixels(pixels, 0, width, 0, 0, width, height);
+        b.setHasAlpha(false);
+        return b;
     }
 
     private static int readRow(ByteBuffer plane, int offset, byte[] row) {

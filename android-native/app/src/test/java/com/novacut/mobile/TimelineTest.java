@@ -35,6 +35,7 @@ public class TimelineTest implements TimelineView.TimelineListener, TimelineView
     private final Clip a = clip(3000), b = clip(2000);
     private TimelineView t;
     private long now = 0, t0 = 1000;
+    private long natural;
     private String log = "";
 
     private static Clip clip(long ms) {
@@ -101,6 +102,38 @@ public class TimelineTest implements TimelineView.TimelineListener, TimelineView
         slide(end, end - 54, VIDEO);
         assertEquals(2000, a.durationMs, 60);
         assertTrue(log, log.contains("dragStart") && log.endsWith("dragEnd "));
+    }
+
+    @Test
+    public void trimmingAFastVideoKeepsThePicturesInPlace() {
+        a.type = "video";
+        a.speed = 2;
+        a.srcStartMs = 1000;
+        natural = 8000; // half a second is left after the clip, at this speed
+        t.setSelectedClipId(a.id);
+        float start = MID - 6, end = MID + 3 * 54 + 6;
+        slide(end, end + 108, VIDEO);
+        assertEquals(3500, a.durationMs);
+        slide(start, start + 54, VIDEO); // a second of the clip is two of the video
+        assertEquals(2500, a.durationMs, 60);
+        assertEquals(1000 + 2 * (3500 - a.durationMs), a.srcStartMs, 2);
+    }
+
+    @Test
+    public void trimmingAReversedVideoCutsTheOtherSideOfTheFile() {
+        a.type = "video";
+        a.reversed = true;
+        a.srcStartMs = 500;
+        natural = 3600;
+        t.setSelectedClipId(a.id);
+        float start = MID - 6, end = MID + 3 * 54 + 6;
+        slide(end, end - 54, VIDEO);
+        assertEquals(2000, a.durationMs, 60);
+        assertEquals(500 + 3000 - a.durationMs, a.srcStartMs, 2);
+        long from = a.srcStartMs;
+        slide(start, start - 54, VIDEO); // only 100 ms of the file are left there
+        assertEquals(from, a.srcStartMs);
+        assertEquals(3600, a.srcStartMs + a.durationMs, 2);
     }
 
     @Test
@@ -194,7 +227,10 @@ public class TimelineTest implements TimelineView.TimelineListener, TimelineView
     @Override
     public void onBlockDrag(Object o, int edge, long start, long dur, long off) {
         if (o instanceof TextLayer) ((TextLayer) o).startMs = start;
-        else ((Clip) o).durationMs = dur;
+        else {
+            ((Clip) o).durationMs = dur;
+            ((Clip) o).srcStartMs = off;
+        }
     }
 
     @Override
@@ -209,7 +245,7 @@ public class TimelineTest implements TimelineView.TimelineListener, TimelineView
 
     @Override
     public long probeNaturalMs(Object o) {
-        return 0;
+        return natural;
     }
 
     @Override
