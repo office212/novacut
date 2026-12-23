@@ -56,7 +56,7 @@
 
 The promo on screen began as three screen recordings. This is the video NovaCut made from them, and yours takes the same three steps.
 
-1. **Bring your files.** Press *Upload Photo, Video or Audio*. Despite the name nothing is uploaded: the files go into this browser's own storage.
+1. **Bring your files.** Press *Upload Photo, Video or Audio*. Despite the name, nothing is uploaded: the files go into this browser's own storage.
 2. **Cut.** Drag the end of a clip to trim it, or press <kbd>S</kbd> to split it at the playhead. Titles, shapes and sound each get a lane of their own.
 3. **Export.** Pick 720p, 1080p or 4K. The finished file lands in your downloads, with its soundtrack and without a watermark.
 
@@ -94,9 +94,9 @@ Titles and stickers move right on the picture. They snap to the center line, and
 Shrink a clip into the corner with *Picture-in-Picture*, then press *Green Screen*. Wherever it was green, the main clip shows through.
 
 <p align="center">
-  <img src="docs/assets/green-screen-before.webp" alt="Before: a small globe on a green background, in the corner of a larger clip" width="48%">
+  <img src="docs/assets/green-screen-before.webp" alt="Before: a small globe on a green background, in the corner of a larger clip" width="47%">
   &nbsp;
-  <img src="docs/assets/green-screen-after.webp" alt="After: the green is gone, and Australia from the larger clip shows behind the small globe" width="48%">
+  <img src="docs/assets/green-screen-after.webp" alt="After: the green is gone, and Australia from the larger clip shows behind the small globe" width="47%">
 </p>
 
 <p align="center"><sub>The same frame before and after, saved with the editor's own snapshot button.</sub></p>
@@ -118,9 +118,9 @@ The video is made in your browser, on your own computer. An [automated test](tes
 - **In Hebrew,** the whole layout turns right to left. It also speaks English, Spanish, French and German, in a dark theme or a light one.
 
 <p align="center">
-  <img src="docs/assets/editor-hebrew-light.webp" alt="The same project in Hebrew and in the light theme: the tools are on the right, the color sliders on the left, and the timeline still runs left to right" width="75.5%">
+  <img src="docs/assets/editor-hebrew-light.webp" alt="The same project in Hebrew and in the light theme: the tools are on the right, the color sliders on the left, and the timeline still runs left to right" width="74%">
   &nbsp;
-  <img src="docs/assets/phone-editor.webp" alt="The same project in a phone's browser: the picture, the playback buttons and the timeline on one screen, and the tools in a bar at the bottom" width="20.4%">
+  <img src="docs/assets/phone-editor.webp" alt="The same project in a phone's browser: the picture, the playback buttons and the timeline on one screen, and the tools in a bar at the bottom" width="20%">
 </p>
 
 ## On Android, it can make the first cut for you
@@ -337,7 +337,7 @@ android-web/              ← Capacitor wrapper that packages app/ as the NovaCu
 app/
 ├── index.html            ← the page
 ├── css/                  ← editor.css, and tailwind.css (generated)
-├── js/                   ← the editor in vanilla JS: media, state, audio, renderer, timeline, export…
+├── js/                   ← the editor: media, state, audio, renderer, timeline, export…
 ├── fonts/                ← Inter, Heebo, JetBrains Mono (variable woff2, OFL-1.1)
 ├── icons/                ← PWA and favicon icons
 ├── manifest.webmanifest  ← install metadata
