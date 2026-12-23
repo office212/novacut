@@ -1,0 +1,364 @@
+/********************************************************************
+ * MEDIA: imported files, their players, and where a clip is in its source
+ ********************************************************************/
+const uploadedImages = {};        // media key -> Image
+const clipVideos = new Map();     // clip id -> { key, el, target }. One player per clip, so two parts of the same file never fight over it.
+const mediaUrls = new Map();      // media key -> Promise of an object URL
+const sessionBlobs = new Map();   // media key -> File imported in this session (works even if saving it failed)
+const missingMedia = new Set();   // media keys we looked for and did not find
+const pendingImages = new Set();
+let _chromaCanvas = null;
+let _chromaCtx = null;
+
+function mediaKeyOf(item) {
+  return (item && (item.mediaKey || item.imgKey)) || null;
+}
+
+function registerMedia(key, blob) {
+  sessionBlobs.set(key, blob);
+  missingMedia.delete(key);
+}
+
+async function mediaBlob(key) {
+  return sessionBlobs.get(key) || await MediaDB.get(key);
+}
+
+function mediaUrl(key) {
+  if (!mediaUrls.has(key)) {
+    mediaUrls.set(key, mediaBlob(key).then((blob) => {
+      if (blob) return URL.createObjectURL(blob);
+      mediaUrls.delete(key);
+      missingMedia.add(key);
+      redrawWhenIdle();
+      return null;
+    }));
+  }
+  return mediaUrls.get(key);
+}
+
+function redrawWhenIdle() {
+  if (state.view === 'editor' && !state.playing && !exportInProgress) renderPreviewFrame();
+}
+
+/** Is this media used by a project, or could undo/redo bring it back? */
+function isMediaKeyUsed(key) {
+  if (!key) return false;
+  const inProject = (state.projects || []).some(proj =>
+    (proj.clips || []).some(c => c.imgKey === key || c.mediaKey === key) ||
+    (proj.audioTracks || []).some(a => a.mediaKey === key)
+  );
+  return inProject || state.undoStack.concat(state.redoStack).some(json => json.includes(`"${key}"`));
+}
+
+function deleteUnusedMediaKey(key) {
+  if (!key || isMediaKeyUsed(key)) return;
+  clipVideos.forEach((entry, clipId) => { if (entry.key === key) releaseClipVideo(clipId); });
+  if (mediaUrls.has(key)) {
+    mediaUrls.get(key).then((url) => { if (url) URL.revokeObjectURL(url); });
+    mediaUrls.delete(key);
+  }
+  delete uploadedImages[key];
+  delete uploadedAudioBuffers[key];
+  delete audioPeaks[key];
+  sessionBlobs.delete(key);
+  MediaDB.del(key);
+}
+
+/**
+ * Deleting a clip keeps its file, so that Undo can bring it back. Files nothing uses any more are
+ * removed here, at the next start, and only when no other tab has NovaCut open.
+ */
+function collectUnusedMedia() {
+  if (!navigator.locks || !state.loadedCleanly) return Promise.resolve();
+  return navigator.locks.request('novacut-open', { ifAvailable: true }, async (lock) => {
+    if (!lock) return;
+    const keys = await MediaDB.keys();
+    keys.filter(k => !sessionBlobs.has(k)).forEach(deleteUnusedMediaKey);
+  }).catch(() => {}).finally(() => {
+    // Held until this tab closes.
+    navigator.locks.request('novacut-open', { mode: 'shared' }, () => new Promise(() => {})).catch(() => {});
+  });
+}
+
+/** How much of the source file there is to play, or Infinity for clips that are drawn. */
+function sourceLengthMs(c) {
+  return c.type === 'video' && c.sourceDurationMs > 0 ? c.sourceDurationMs : Infinity;
+}
+
+/** The longest this clip can be on the timeline before its source runs out. */
+function maxClipDurationMs(c) {
+  if (c.freezeFrame) return Infinity;
+  return Math.max(100, Math.floor((sourceLengthMs(c) - (c.srcStartMs || 0)) / (c.speed || 1)));
+}
+
+/** Position in the source for a moment inside the clip. */
+function clipSourceMs(c, localMs) {
+  const start = c.srcStartMs || 0;
+  if (c.freezeFrame) return start;
+  const t = Math.max(0, Math.min(c.durationMs, localMs));
+  const ms = start + (c.reversed ? c.durationMs - t : t) * (c.speed || 1);
+  return Math.max(0, Math.min(sourceLengthMs(c) - 20, ms));
+}
+
+/**
+ * Cuts `ms` of timeline time off one side of a clip and keeps the rest of the picture and sound
+ * where it was. Negative values extend the clip.
+ */
+function trimSource(item, side, ms) {
+  if (item.freezeFrame) return;
+  const cutsSourceStart = item.reversed ? side === 'end' : side === 'start';
+  if (cutsSourceStart) item.srcStartMs = Math.max(0, Math.round((item.srcStartMs || 0) + ms * (item.speed || 1)));
+}
+
+// Returns the decoded image for an uploaded clip, restoring it from IndexedDB or the copy inside the project.
+function clipImage(c) {
+  const key = c.imgKey;
+  if (!key) return null;
+  if (!uploadedImages[key] && c.imgData) {
+    const img = new Image();
+    img.onload = redrawWhenIdle;
+    img.src = c.imgData;
+    uploadedImages[key] = img;
+  }
+  if (!pendingImages.has(key) && !missingMedia.has(key) && !(uploadedImages[key] && uploadedImages[key].fullSize)) {
+    pendingImages.add(key);
+    mediaUrl(key).then((url) => {
+      if (!url) return;
+      const img = new Image();
+      img.fullSize = true;
+      img.onload = () => { uploadedImages[key] = img; pendingImages.delete(key); redrawWhenIdle(); };
+      img.onerror = () => { missingMedia.add(key); pendingImages.delete(key); redrawWhenIdle(); };
+      img.src = url;
+    });
+  }
+  const img = uploadedImages[key];
+  return img && img.complete && img.naturalWidth ? img : null;
+}
+
+function videoEntry(c) {
+  const key = mediaKeyOf(c);
+  if (!key) return null;
+  let entry = clipVideos.get(c.id);
+  if (entry && entry.key === key) return entry;
+  entry = { key, el: null, target: -1 };
+  clipVideos.set(c.id, entry);
+  mediaUrl(key).then((url) => {
+    if (!url || clipVideos.get(c.id) !== entry) return;
+    const v = document.createElement('video');
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.onloadedmetadata = () => seekVideo(entry, clipSourceMs(c, 0) / 1000);
+    v.onloadeddata = redrawWhenIdle;
+    v.onseeked = redrawWhenIdle;
+    v.onerror = () => { missingMedia.add(key); redrawWhenIdle(); };
+    v.src = url;
+    entry.el = v;
+  });
+  return entry;
+}
+
+function seekVideo(entry, sec) {
+  entry.target = sec;
+  try { entry.el.currentTime = sec; } catch (e) {}
+}
+
+function videoReady(entry) {
+  return !!(entry && entry.el && entry.el.readyState >= 2 && entry.el.videoWidth);
+}
+
+/** The player of a clip, moved to the wanted source time. Null while it is still loading. */
+function clipVideo(c, sourceMs) {
+  const entry = videoEntry(c);
+  if (!videoReady(entry)) return null;
+  const v = entry.el;
+  const sec = sourceMs / 1000;
+  if (v.paused && !v.seeking && Math.abs(v.currentTime - sec) > 0.03 && Math.abs(entry.target - sec) > 0.005) seekVideo(entry, sec);
+  return v;
+}
+
+function releaseClipVideo(clipId) {
+  const entry = clipVideos.get(clipId);
+  clipVideos.delete(clipId);
+  if (!entry || !entry.el) return;
+  entry.el.onseeked = entry.el.onloadeddata = entry.el.onerror = null;
+  entry.el.pause();
+  entry.el.removeAttribute('src');
+  entry.el.load();
+}
+
+function releaseOtherVideos(p) {
+  const ids = new Set((p.clips || []).map(c => c.id));
+  [...clipVideos.keys()].forEach((id) => { if (!ids.has(id)) releaseClipVideo(id); });
+}
+
+/** Loads the clips that are about to play and parks them on their first frame, so cuts are clean. */
+function prepareUpcomingVideos(p, timeMs) {
+  const total = videoDurationMs(p);
+  (p.clips || []).forEach((c) => {
+    if (c.type !== 'video') return;
+    let wait = c.startMs - timeMs;
+    if (wait < 0 && state.loopPlayback) wait += total;
+    if (wait <= 0 || wait > 4000) return;
+    const entry = videoEntry(c);
+    if (!videoReady(entry) || !entry.el.paused) return;
+    const sec = clipSourceMs(c, 0) / 1000;
+    if (timeMs >= c.startMs && timeMs < c.startMs + c.durationMs) return;
+    if (Math.abs(entry.target - sec) > 0.005 || Math.abs(entry.el.currentTime - sec) > 0.1) {
+      if (!entry.el.seeking) seekVideo(entry, sec);
+    }
+  });
+}
+
+/** Waits until every file of the project is loaded, so an export never records a half-loaded frame. */
+async function loadProjectMedia(p, timeoutMs = 15000) {
+  const loaded = () => {
+    const clipsReady = (p.clips || []).every((c) => {
+      const key = mediaKeyOf(c);
+      if (!key || missingMedia.has(key)) return true;
+      if (c.type === 'video') return videoReady(videoEntry(c)) && !videoEntry(c).el.seeking;
+      return c.type !== 'image' || !!clipImage(c);
+    });
+    const audioReady = (p.audioTracks || []).every((a) => {
+      if (a.type !== 'file' || !a.mediaKey || missingMedia.has(a.mediaKey)) return true;
+      if (!uploadedAudioBuffers[a.mediaKey]) hydrateAudioBuffer(a.mediaKey);
+      return !!uploadedAudioBuffers[a.mediaKey];
+    });
+    return clipsReady && audioReady;
+  };
+  const end = performance.now() + timeoutMs;
+  while (!loaded() && performance.now() < end) await new Promise(r => setTimeout(r, 40));
+}
+
+/** Length of a video file. Recordings made by browsers don't store it, so it has to be looked for. */
+function readVideoDuration(vid) {
+  if (isFinite(vid.duration) && vid.duration > 0) return Promise.resolve(vid.duration);
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      vid.ondurationchange = null;
+      resolve(isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 4);
+    };
+    const timer = setTimeout(done, 4000);
+    vid.ondurationchange = () => { if (isFinite(vid.duration)) done(); };
+    vid.currentTime = 1e7;
+  });
+}
+
+function applyChromaKey(canvas, w, h) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const maxRB = r > b ? r : b;
+    const diff = g - maxRB;
+    if (g > 45 && diff > 16) {
+      if (diff > 48) {
+        d[i + 3] = 0;
+      } else {
+        const k = (diff - 16) / 32;
+        d[i + 3] = Math.round(d[i + 3] * (1 - k));
+        // Suppress green spill on semi-transparent edges
+        d[i + 1] = Math.min(g, maxRB + 8);
+      }
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
+/********************************************************************
+ * IMPORTING FILES
+ ********************************************************************/
+function newMediaClip(type, file, extra) {
+  return Object.assign({
+    id: uid(), type, name: file.name,
+    startMs: 0, srcStartMs: 0, durationMs: 3500, speed: 1, volume: 1, muted: false, scale: 1,
+    brightness: 0, contrast: 1, saturation: 1, warmth: 0, opacity: 1,
+    filter: 'none', transitionIn: 'fade', transitionMs: 600,
+    reversed: false, freezeFrame: false, chromaKey: false, pip: false, splitMode: 'none', pipCorner: 0
+  }, extra);
+}
+
+function loadElement(el, readyEvent, url) {
+  return new Promise((resolve, reject) => {
+    el['on' + readyEvent] = () => resolve(el);
+    el.onerror = () => reject(new Error('unreadable'));
+    el.src = url;
+  });
+}
+
+/** A downscaled copy kept inside the project; only used when the browser refuses to store the file itself. */
+function imageFallbackData(img) {
+  const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+  cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+  cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/jpeg', 0.85);
+}
+
+async function importMediaFiles(files) {
+  const kindOf = (f) => ['image', 'video', 'audio'].find(k => f.type.startsWith(k + '/'));
+  const supported = files.filter(kindOf);
+  if (supported.length < files.length) showToast(t('imageOnly'));
+  const p = activeProject();
+  if (!supported.length || !p) return;
+
+  let undoSaved = false;
+  for (const file of supported) {
+    const kind = kindOf(file);
+    const key = uid();
+    const url = URL.createObjectURL(file);
+    try {
+      // Open the file first: nothing is added to the project unless it can really be used.
+      let item, list, stored;
+      if (kind === 'image') {
+        const img = await loadElement(new Image(), 'load', url);
+        registerMedia(key, file);
+        stored = await saveMediaBlob(key, file);
+        item = newMediaClip('image', file, { imgKey: key });
+        if (!stored) item.imgData = imageFallbackData(img);
+      } else if (kind === 'video') {
+        const vid = document.createElement('video');
+        vid.muted = true;
+        vid.preload = 'auto';
+        await loadElement(vid, 'loadeddata', url);
+        const durMs = Math.max(500, Math.round(await readVideoDuration(vid) * 1000));
+        vid.removeAttribute('src');
+        registerMedia(key, file);
+        stored = await saveMediaBlob(key, file);
+        item = newMediaClip('video', file, { mediaKey: key, durationMs: durMs, sourceDurationMs: durMs });
+      } else {
+        ensureAudioCtx();
+        const decoded = await audioCtx.decodeAudioData(await file.arrayBuffer());
+        uploadedAudioBuffers[key] = decoded;
+        registerMedia(key, file);
+        stored = await saveMediaBlob(key, file);
+        const durMs = Math.max(500, Math.round(decoded.duration * 1000));
+        item = {
+          id: uid(), type: 'file', mediaKey: key, name: file.name,
+          startMs: Math.round(state.timeMs) || 0, srcStartMs: 0, durationMs: durMs, sourceDurationMs: durMs, volume: 0.9, muted: false
+        };
+      }
+      // Undo or another edit may have replaced the project object while the file was loading.
+      const target = state.projects.find(x => x.id === p.id);
+      if (!target) { deleteUnusedMediaKey(key); return; }
+      if (!undoSaved && target === activeProject()) { pushUndo(); undoSaved = true; }
+      list = kind === 'audio' ? target.audioTracks : target.clips;
+      list.push(item);
+      relayoutMainClips(target);
+      if (target === activeProject()) {
+        state.selectedType = kind === 'audio' ? 'audio' : 'clip';
+        state.selectedId = item.id;
+      }
+      saveProjects();
+      if (state.view === 'editor') refreshEditorUI();
+    } catch (e) {
+      delete uploadedAudioBuffers[key];
+      showToast(t(kind === 'image' ? 'imageLoadFailed' : 'mediaLoadFailed') + ': ' + file.name);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+}

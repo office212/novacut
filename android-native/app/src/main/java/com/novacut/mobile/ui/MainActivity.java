@@ -135,7 +135,7 @@ public class MainActivity extends Activity {
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setBackgroundColor(ThemeHelper.bg(this));
-        topBar.setPaddingRelative(pad, dp(10), dp(8), dp(6));
+        ThemeHelper.setPaddingStartEnd(topBar, pad, dp(10), dp(8), dp(6));
         topBar.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -686,6 +686,7 @@ public class MainActivity extends Activity {
                 });
 
         dlg.setContentView(root);
+        ThemeHelper.keepClearOfSystemBars(root);
         Window w = dlg.getWindow();
         if (w != null) {
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

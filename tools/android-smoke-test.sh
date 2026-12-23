@@ -12,6 +12,10 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 sleep 15
+# "Pixel Launcher isn't responding" and the like would cover the app being checked.
+# The same problem in NovaCut itself is found in the log below.
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
 AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
 for apk in "$dir"/*.apk; do
   name=$(basename "$apk" .apk)
@@ -22,6 +26,7 @@ for apk in "$dir"/*.apk; do
   # (e.g. "Zygote fork() failed"), never when the app threw an exception.
   for attempt in 1 2 3; do
     adb logcat -c
+    launched=$(date +%s)
     adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null
     sleep 12
     adb logcat -d > "$dir/$name.log"
@@ -35,6 +40,21 @@ for apk in "$dir"/*.apk; do
     fi
     break
   done
+  # A running process can still show an empty page: wait for the editor itself.
+  if [ "$name" = "NovaCut-Web" ]; then
+    shown=""
+    for _ in $(seq 1 30); do
+      adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+      if adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "Launch campaign"; then shown=1; break; fi
+      sleep 2
+    done
+    if [ -n "$shown" ]; then
+      echo "$name shows the editor $(($(date +%s) - launched)) s after launch"
+    else
+      echo "::error::$name does not show the editor"
+      status=1
+    fi
+  fi
   adb exec-out screencap -p > "$dir/$name.png"
   if grep -q "FATAL EXCEPTION" "$dir/$name.log" || ! adb shell pidof "$pkg" > /dev/null; then
     echo "::error::$name crashed or is not running"
@@ -42,6 +62,11 @@ for apk in "$dir"/*.apk; do
     status=1
   else
     echo "$name is running"
+  fi
+  adb logcat -d > "$dir/$name.log"
+  if grep -q "ANR in $pkg" "$dir/$name.log"; then
+    echo "::error::$name stopped responding"
+    status=1
   fi
   adb shell am force-stop "$pkg"
   echo "::endgroup::"

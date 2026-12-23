@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 /** Gestures on the timeline. 400 px wide at 1x, 54 px per second, playhead at x = 200. */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = 34, qualifiers = "w400dp-h800dp-mdpi")
+@Config(sdk = 36, qualifiers = "w400dp-h800dp-mdpi")
 public class TimelineTest implements TimelineView.TimelineListener, TimelineView.TimeSource {
     private static final float VIDEO = 63, MID = 200;
     private final Project p = new Project();

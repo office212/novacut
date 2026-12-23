@@ -20,11 +20,8 @@ import java.util.List;
 /**
  * Exports a Project to MP4 (H.264 video).
  *
- * v1.1: video-only, no audio. Simple and reliable.
- * - Real-time pacing: frames are posted to the encoder Surface
- *   at wall-clock frame intervals, because the encoder stamps
- *   each frame with the post time (fast posting produced a
- *   0.2s video for an 11s timeline)
+ * - Frames go through OpenGL with their exact time, as fast as the phone can draw them.
+ *   Where that fails, frames are drawn on the encoder's surface in real time instead.
  * - Samples are buffered until the muxer starts; nothing is discarded
  * - All resources are released in a finally block
  */
@@ -114,9 +111,17 @@ public class VideoExporter {
                 "novacut_v_" + System.currentTimeMillis()
                         + ".mp4");
         try {
-            renderVideoOnly(p, videoTmp, width, height,
-                    bitrate, fps, durMs, totalFrames,
-                    listener);
+            long started = System.nanoTime();
+            boolean gl = true;
+            try {
+                renderVideoOnly(p, videoTmp, width, height, bitrate, fps, durMs, totalFrames, listener, true);
+            } catch (GlFrameSurface.GlException e) {
+                Log.w(TAG, "OpenGL export failed, drawing in real time", e);
+                gl = false;
+                renderVideoOnly(p, videoTmp, width, height, bitrate, fps, durMs, totalFrames, listener, false);
+            }
+            Log.i(TAG, "Rendered " + durMs + " ms of video in " + (System.nanoTime() - started) / 1_000_000L
+                    + " ms, " + (gl ? "gl" : "realtime"));
             if (listener != null) listener.onProgress(0.94f);
 
             AudioMixer.AacData aac = null;
@@ -230,9 +235,6 @@ public class VideoExporter {
             muxer.start();
 
             // --- video samples: copy, rebased to 0, monotonic ---
-            // The Surface encoder stamps wall-clock based
-            // timestamps; rebasing to 0 keeps the video in sync
-            // with the 0-based audio track.
             vExt.selectTrack(vTrack);
             try {
                 ByteBuffer vbuf = ByteBuffer.allocateDirect(
@@ -351,7 +353,7 @@ public class VideoExporter {
                                  int width, int height,
                                  int bitrate, int fps,
                                  long durMs, int totalFrames,
-                                 ProgressListener listener)
+                                 ProgressListener listener, boolean useGl)
             throws Exception {
         // --- video encoder ---
         MediaFormat vf = MediaFormat.createVideoFormat(
@@ -373,11 +375,10 @@ public class VideoExporter {
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
 
         long frameIntervalNs = 1_000_000_000L / fps;
-        boolean eosSignaled = false;
         boolean eosSeen = false;
 
-        // The encoder stamps each posted Surface frame with the
-        // wall-clock time, so frames must be posted in real time.
+        // Without OpenGL the encoder stamps each posted Surface frame with
+        // the wall-clock time, so frames must be posted in real time.
         // Posting as fast as possible produced a video whose
         // duration was the render-loop time (e.g. 0.2s for an
         // 11s timeline) with frames dropped by the encoder.
@@ -386,7 +387,10 @@ public class VideoExporter {
         // On a slow phone frames are posted late, and their wall-clock stamps would stretch
         // the video and pull it out of sync with the sound. Remember when each frame was
         // posted, and write it to the file with its exact timeline time instead.
-        final FrameClock clock = new FrameClock(totalFrames, durMs);
+        final FrameClock clock = useGl ? null : new FrameClock(totalFrames, durMs);
+        GlFrameSurface gl = null;
+        int failedFrames = 0;
+        Exception lastFailure = null;
 
         try {
             // --- video encoder ---
@@ -396,6 +400,7 @@ public class VideoExporter {
                     MediaCodec.CONFIGURE_FLAG_ENCODE);
             surf = venc.createInputSurface();
             venc.start();
+            if (useGl) gl = new GlFrameSurface(surf, width, height);
 
             // --- muxer ---
             muxer = new MediaMuxer(
@@ -412,7 +417,7 @@ public class VideoExporter {
                 // t0 + fi * interval. Absolute targets mean slow
                 // frames don't accumulate drift.
                 long targetNs = t0Ns + fi * frameIntervalNs;
-                long waitNs = targetNs - System.nanoTime();
+                long waitNs = useGl ? 0 : targetNs - System.nanoTime();
                 if (waitNs > 0) {
                     try {
                         Thread.sleep(waitNs / 1_000_000L,
@@ -423,21 +428,30 @@ public class VideoExporter {
                     }
                 }
 
-                // draw frame onto encoder surface
-                Canvas canvas = null;
-                try {
-                    canvas = surf.lockHardwareCanvas();
-                    renderer.drawFrame(canvas, p, timeMs, width, height);
-                } catch (Exception e) {
-                    Log.w(TAG, "drawFrame failed at " + timeMs, e);
-                } finally {
-                    if (canvas != null) {
-                        try {
-                            clock.posting(fi);
-                            surf.unlockCanvasAndPost(canvas);
-                        } catch (Exception ignored) {
-                        }
+                // draw the frame and hand it to the encoder
+                final Exception[] failure = new Exception[1];
+                GlFrameSurface.Painter painter = canvas -> {
+                    try {
+                        renderer.drawFrame(canvas, p, timeMs, width, height);
+                    } catch (Exception e) {
+                        failure[0] = e;
                     }
+                };
+                if (gl != null) {
+                    gl.draw(fi * durMs * 1000L / totalFrames, painter);
+                } else {
+                    Canvas canvas = surf.lockHardwareCanvas();
+                    try {
+                        painter.paint(canvas);
+                    } finally {
+                        clock.posting(fi);
+                        surf.unlockCanvasAndPost(canvas);
+                    }
+                }
+                if (failure[0] != null) {
+                    failedFrames++;
+                    lastFailure = failure[0];
+                    Log.w(TAG, "drawFrame failed at " + timeMs, failure[0]);
                 }
 
                 // drain encoder output
@@ -470,7 +484,7 @@ public class VideoExporter {
                             MediaCodec.BufferInfo ci =
                                     new MediaCodec.BufferInfo();
                             ci.set(0, info.size,
-                                    clock.timelineUs(info.presentationTimeUs), info.flags);
+                                    clock == null ? info.presentationTimeUs : clock.timelineUs(info.presentationTimeUs), info.flags);
                             if (muxStarted) {
                                 muxer.writeSampleData(vTrack, copy, ci);
                             } else {
@@ -493,9 +507,11 @@ public class VideoExporter {
                 }
             }
 
+            // One bad picture must not lose the video, but a video with nothing in it is a failure.
+            if (failedFrames == totalFrames) throw lastFailure;
+
             // signal end of stream and drain everything left
             venc.signalEndOfInputStream();
-            eosSignaled = true;
             long drainEnd = System.currentTimeMillis() + 20000;
             while (!eosSeen && System.currentTimeMillis() < drainEnd) {
                 int oidx = venc.dequeueOutputBuffer(info, 10000);
@@ -520,7 +536,7 @@ public class VideoExporter {
                         bb.limit(info.offset + info.size);
                         MediaCodec.BufferInfo ci = new MediaCodec.BufferInfo();
                         ci.set(info.offset, info.size,
-                                clock.timelineUs(info.presentationTimeUs), info.flags);
+                                clock == null ? info.presentationTimeUs : clock.timelineUs(info.presentationTimeUs), info.flags);
                         muxer.writeSampleData(vTrack, bb, ci);
                     }
                     venc.releaseOutputBuffer(oidx, false);
@@ -531,6 +547,7 @@ public class VideoExporter {
                 }
             }
 
+            if (!eosSeen) throw new Exception("encoder did not finish");
             // safety: if muxer never started, we cannot produce a file
             if (!muxStarted) {
                 throw new Exception("muxer never started");
@@ -541,6 +558,7 @@ public class VideoExporter {
                     + videoFile.getAbsolutePath()
                     + " frames=" + totalFrames);
         } finally {
+            if (gl != null) gl.close();
             if (venc != null) {
                 try {
                     venc.stop();

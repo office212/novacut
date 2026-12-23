@@ -9,6 +9,6 @@
 ## Checklist
 
 - [ ] `npm run build && npm test` pass
-- [ ] Updated `app/assets/app.css` if I changed Tailwind classes
+- [ ] Committed the files that `npm run build` changed
 - [ ] Added new strings to every language
 - [ ] Added a line to `CHANGELOG.md` under **Unreleased**

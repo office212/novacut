@@ -1,0 +1,25 @@
+// Lists every file of the editor in app/sw.js, with a cache name made from their contents, and copies the
+// version from package.json. Any changed file gives a new cache name, so installed copies always update.
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const app = join(root, 'app');
+const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+writeFileSync(join(app, 'js/version.js'), `// Generated from package.json by tools/build-sw.mjs.\nconst APP_VERSION = '${version}';\n`);
+
+const files = readdirSync(app, { recursive: true, withFileTypes: true })
+  .filter(f => f.isFile() && !f.name.startsWith('.') && !f.name.endsWith('.txt') && f.name !== 'sw.js')
+  .map(f => join(f.parentPath ?? f.path, f.name).slice(app.length + 1).replaceAll('\\', '/'))
+  .sort();
+const hash = createHash('sha256');
+for (const f of files) hash.update(f).update('\0').update(readFileSync(join(app, f)));
+
+const swPath = join(app, 'sw.js');
+const list = ['./', ...files.map(f => './' + f)].map(f => `  '${f}',`).join('\n');
+const sw = readFileSync(swPath, 'utf8').replace(/(\/\/ <generated>.*\n)[\s\S]*?(\/\/ <\/generated>)/,
+  (_, a, b) => `${a}const CACHE_VERSION = 'novacut-v${version}-${hash.digest('hex').slice(0, 10)}';\nconst PRECACHE = [\n${list}\n];\n${b}`);
+writeFileSync(swPath, sw);
+console.log(`app/sw.js: ${files.length} files`);

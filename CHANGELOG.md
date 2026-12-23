@@ -5,6 +5,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.2.1] - 2026-12-23
+
+A maintenance release: lost media, wrong cuts and slow exports are fixed, and the web editor now looks like the Android app.
+
+### Fixed
+- **Web: your media is safe.** Undoing a delete brought the clip back without its video, photo or sound. Files are now kept until nothing can need them, and the browser is asked not to clear them.
+- **Web: backups include your media.** A backup held only the project, so it opened empty in another browser. Projects with media are now saved as one `.novacut` file; old `.novacut.json` backups still open.
+- **Web: cuts continue where they should.** The second half of a split video, and a video trimmed from its start, used to play from the beginning of the file. Trimming can no longer go past the end of the file.
+- Web: changing a video's speed now changes how long it lasts.
+- Web: fades had no effect, and the outgoing clip jumped back during a transition.
+- Web: an export can be cancelled, waits for all media to load, and pauses instead of freezing when its tab is hidden.
+- Web: long projects were cut off on the timeline, which was also blurry and could not be scrolled by touch.
+- Web: returning visitors could get the new page with old styles. Updates are now complete or not at all.
+- Web: the level meter shows the real sound instead of a random animation.
+- Web: a project file made by someone else could run code in the editor or replace one of your projects.
+- Web: typing a title can be undone; browser recordings import at their real length; the whole editor is translated and opens in the browser's language.
+- Android: removing a sound deleted its file, so undo, or another part of the same sound, stayed silent.
+- Website: the page was wider than a phone's screen.
+
+### Changed
+- **Android: faster exports.** Exporting no longer has to take as long as the video; it runs as fast as the phone can draw.
+- **Web: a new look** in NovaCut's black, white and orange, with one icon family instead of emojis.
+- **Web on phones:** the video, playback and timeline are on the first screen, tools are in a bar at the bottom, and every button is large enough to tap.
+- Android: targets Android 16, and the remaining English texts are translated.
+- Website: new screenshots, opens in the visitor's language, loads far less, and no longer uses Google Fonts.
+
 ## [96.2.0] - 2026-12-22
 
 A major upgrade of **NovaCut Pro for Android**.
@@ -103,7 +129,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.2.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.2.1...HEAD
+[96.2.1]: https://github.com/office212/novacut/compare/v96.2.0...v96.2.1
 [96.2.0]: https://github.com/office212/novacut/compare/v96.1.1...v96.2.0
 [96.1.1]: https://github.com/office212/novacut/compare/v96.1.0...v96.1.1
 [96.1.0]: https://github.com/office212/novacut/compare/v96.0.0...v96.1.0

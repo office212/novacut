@@ -34,6 +34,22 @@ test('landing page links to the app and loads without errors', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+for (const [locale, lang] of [['he-IL', 'he'], ['de-DE', 'de'], ['ja-JP', 'en']]) {
+  test(`a first visit from ${locale} opens in "${lang}", fits the screen and loads nothing from other sites`, async ({ browser, isMobile }) => {
+    const context = await browser.newContext({ locale, isMobile, viewport: { width: isMobile ? 390 : 1280, height: 844 } });
+    const page = await context.newPage();
+    const external = [];
+    page.on('request', (r) => { if (!/^(http:\/\/(localhost|127\.0\.0\.1)|data:|blob:)/.test(r.url())) external.push(r.url()); });
+    for (const url of ['http://localhost:4173/', 'http://localhost:4173/app/']) {
+      await page.goto(url);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      expect(await page.evaluate(() => window.innerWidth)).toBe(isMobile ? 390 : 1280);
+    }
+    expect(external).toEqual([]);
+    await context.close();
+  });
+}
+
 test('editor loads with no errors and no third-party requests', async ({ page }) => {
   const errors = watchErrors(page);
   const external = [];
@@ -71,7 +87,6 @@ test('playback advances the timecode and keeps the inspector usable', async ({ p
 });
 
 test('undo never replaces a different project', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'covered on desktop');
   await freshApp(page);
   const ids = (await storedProjects(page)).map((p) => p.id);
   // Make an undoable change in project A.
@@ -86,7 +101,6 @@ test('undo never replaces a different project', async ({ page, isMobile }) => {
 });
 
 test('undo and redo restore a marker', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'covered on desktop');
   await freshApp(page);
   const count = async () => (await storedProjects(page))[0].markers.length;
   const start = await count();
@@ -122,33 +136,33 @@ test('corrupt saved data does not break startup', async ({ page }) => {
 });
 
 test('uploaded images survive a reload', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'covered on desktop');
   await freshApp(page);
   // 2x2 red PNG
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
   await page.locator('#fileInputMedia').setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer: png });
-  await expect.poll(async () => (await storedProjects(page))[0].clips.some((c) => c.type === 'image' && c.imgData)).toBe(true);
+  await expect.poll(async () => (await storedProjects(page))[0].clips.some((c) => c.type === 'image' && c.imgKey)).toBe(true);
   await page.reload();
   const restored = await page.evaluate(() => {
     const p = JSON.parse(localStorage.getItem('novacut_projects_v96'))[0];
     return p.clips.filter((c) => c.type === 'image').length;
   });
   expect(restored).toBe(1);
+  // The picture itself is back too, not only the clip.
+  await page.evaluate(() => { state.timeMs = activeProject().clips.find((c) => c.type === 'image').startMs + 700; refreshEditorUI(); });
+  await expect.poll(() => page.evaluate(() => Object.values(uploadedImages).some((i) => i.naturalWidth === 2))).toBe(true);
 });
 
 test('brand kit is saved', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'covered on desktop');
   await freshApp(page);
-  await page.locator('[data-shelf="brand"]').click();
+  await page.locator(isMobile ? '#dockBtnBrand' : '[data-shelf="brand"]').click();
   await page.locator('#brandNameIn').fill('Open Studio');
   await page.locator('#btnApplyBrandKit').click();
   await page.reload();
-  await page.locator('[data-shelf="brand"]').click();
+  await page.locator(isMobile ? '#dockBtnBrand' : '[data-shelf="brand"]').click();
   await expect(page.locator('#brandNameIn')).toHaveValue('Open Studio');
 });
 
 test('export records a full-length video at the chosen resolution', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'covered on desktop');
   test.setTimeout(60_000);
   await freshApp(page);
   // Keep the export short: a single 1.5 s clip.
@@ -204,7 +218,6 @@ test('modal blocks editor shortcuts and closes with Escape', async ({ page, isMo
 });
 
 test('works offline after the first visit', async ({ page, context, isMobile }) => {
-  test.skip(isMobile, 'covered on desktop');
   await page.goto(APP);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload(); // let the service worker control the page
@@ -238,7 +251,6 @@ test('every visible label follows the chosen language', async ({ page }) => {
 });
 
 test('a project backup can be exported and imported again', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'covered on desktop');
   await freshApp(page);
   await page.locator('#btnExportOpen').click();
   const downloadPromise = page.waitForEvent('download');
@@ -260,7 +272,6 @@ test('a project backup can be exported and imported again', async ({ page, isMob
 });
 
 test('chroma key removes green background over another clip', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'covered on desktop');
   await freshApp(page);
   const centerPixel = await page.evaluate(async () => {
     const p = activeProject();
@@ -283,7 +294,6 @@ test('chroma key removes green background over another clip', async ({ page, isM
 });
 
 test('uploaded media blob is persisted in IndexedDB', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'covered on desktop');
   await freshApp(page);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
   await page.locator('#fileInputMedia').setInputFiles({ name: 'red.png', mimeType: 'image/png', buffer: png });
@@ -312,7 +322,6 @@ test('uploaded media blob is persisted in IndexedDB', async ({ page, isMobile })
 });
 
 test('real audio file can be imported and decoded', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'covered on desktop');
   await freshApp(page);
   // Build a minimal valid 0.3s 440Hz mono PCM WAV buffer.
   const wavBuffer = (() => {
@@ -341,7 +350,6 @@ test('real audio file can be imported and decoded', async ({ page, isMobile }) =
 });
 
 test('real video with audio imports, selects export format, and exports with audio', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'covered on desktop');
   test.setTimeout(60_000);
   await freshApp(page);
 

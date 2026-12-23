@@ -1,29 +1,56 @@
-// NovaCut Pro service worker: caches the app shell so the editor works offline.
-// Bump CACHE_VERSION whenever a file in PRECACHE changes.
-const CACHE_VERSION = 'novacut-v96.2.0';
+// NovaCut Pro service worker: keeps a complete copy of the editor, so it opens instantly and works offline.
+// All files come from the same copy, so a page never mixes two versions. When this file changes, the
+// browser downloads the new copy in the background and the next visit uses it.
+
+// <generated> by tools/build-sw.mjs (npm run build). Don't edit by hand.
+const CACHE_VERSION = 'novacut-v96.2.1-4600e7f862';
 const PRECACHE = [
   './',
-  './index.html',
-  './assets/app.css',
+  './css/editor.css',
+  './css/tailwind.css',
   './fonts/fonts.css',
-  './fonts/inter-latin-wght-normal.woff2',
-  './fonts/inter-latin-ext-wght-normal.woff2',
   './fonts/heebo-hebrew-wght-normal.woff2',
-  './fonts/heebo-latin-wght-normal.woff2',
   './fonts/heebo-latin-ext-wght-normal.woff2',
+  './fonts/heebo-latin-wght-normal.woff2',
+  './fonts/inter-latin-ext-wght-normal.woff2',
+  './fonts/inter-latin-wght-normal.woff2',
   './fonts/jetbrains-mono-latin-wght-normal.woff2',
-  './vendor/capacitor.js',
-  './manifest.webmanifest',
+  './icons/apple-touch-icon.png',
+  './icons/favicon-32.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png',
-  './icons/favicon-32.png',
+  './index.html',
+  './js/actions.js',
+  './js/audio.js',
+  './js/export.js',
+  './js/home.js',
+  './js/i18n-ui.js',
+  './js/i18n.js',
+  './js/icons.js',
+  './js/inspector.js',
+  './js/locale.js',
+  './js/main.js',
+  './js/media.js',
+  './js/modals.js',
+  './js/platform.js',
+  './js/render.js',
+  './js/shelf.js',
+  './js/state.js',
+  './js/timeline.js',
+  './js/version.js',
+  './manifest.webmanifest',
+  './vendor/capacitor.js',
 ];
+// </generated>
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_VERSION).then((cache) => cache.addAll(PRECACHE)));
-  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_VERSION)
+      // "reload" skips the browser's own cache, which may still hold old files.
+      .then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -37,23 +64,6 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
-
-  // Pages: network first so updates show up, cache as offline fallback.
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put('./index.html', copy));
-          }
-          return response;
-        })
-        .catch(() => caches.match('./index.html'))
-    );
-    return;
-  }
-
-  // Static assets: cache first.
-  event.respondWith(caches.match(request).then((cached) => cached || fetch(request)));
+  const wanted = request.mode === 'navigate' ? './index.html' : request;
+  event.respondWith(caches.match(wanted).then((cached) => cached || fetch(request)));
 });
