@@ -66,6 +66,7 @@ public class TimelineRenderer {
     private long videoBucketMs = PREVIEW_BUCKET_MS;
     private boolean isExport;
     private static final int MAX_BUCKETS_PER_CLIP = 6;
+    private static final int BACKWARDS_BATCH = 8;
 
     private boolean bypassColorGrading = false;
 
@@ -513,6 +514,8 @@ public class TimelineRenderer {
             mediaMs = c.srcStartMs;
         } else if (c.reversed) {
             mediaMs = c.srcStartMs + (long) ((c.durationMs - localMs) * speed);
+            // The very end of the file would wrap around to its first picture.
+            if (vs.srcDurationMs > 0) mediaMs = Math.min(mediaMs, vs.srcDurationMs - 1);
         } else {
             mediaMs = c.srcStartMs + (long) (localMs * speed);
         }
@@ -538,6 +541,8 @@ public class TimelineRenderer {
         Bitmap fresh = null;
         if (!c.reversed && !c.freezeFrame) {
             fresh = seqGrab(vs, c, mediaMs);
+        } else if (c.reversed && isExport) {
+            fresh = grabBackwards(vs, c, bucket);
         }
         if (fresh == null) {
             synchronized (vs.mmrLock) {
@@ -562,7 +567,7 @@ public class TimelineRenderer {
                     fresh = keyed;
                 }
             }
-            while (vs.buckets.size() >= MAX_BUCKETS_PER_CLIP) {
+            while (vs.buckets.size() >= (c.reversed ? BACKWARDS_BATCH : MAX_BUCKETS_PER_CLIP)) {
                 Long oldest = vs.buckets.keySet().iterator().next();
                 vs.buckets.remove(oldest);
             }
@@ -777,6 +782,33 @@ public class TimelineRenderer {
             dec.release();
         }
         return bmp;
+    }
+
+    /**
+     * Frames of a reversed clip. Videos only decode forwards, so going back one frame means decoding
+     * from the previous key frame every time; this takes the frames before the wanted one in the same go.
+     */
+    private Bitmap grabBackwards(VideoState vs, Clip c, long bucket) {
+        long first = Math.max(0, bucket - (BACKWARDS_BATCH - 1) * videoBucketMs);
+        synchronized (vs) {
+            vs.buckets.clear();
+        }
+        for (long at = first; at < bucket; at += videoBucketMs) {
+            Bitmap b = seqGrab(vs, c, at);
+            if (b == null) break;
+            b = scaleDownIfNeeded(b, 1920);
+            if (c.chromaKey) {
+                Bitmap keyed = applyChromaKey(b);
+                if (keyed != null && keyed != b) {
+                    recycleQuietly(b);
+                    b = keyed;
+                }
+            }
+            synchronized (vs) {
+                vs.buckets.put(at, b);
+            }
+        }
+        return seqGrab(vs, c, bucket);
     }
 
     private Bitmap grabFrameAt(MediaMetadataRetriever mmr, long timeMs) {

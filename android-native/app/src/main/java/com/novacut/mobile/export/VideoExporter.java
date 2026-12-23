@@ -42,6 +42,9 @@ public class VideoExporter {
      */
     public String audioStatus = "none";
 
+    /** Time spent drawing pictures (decoding the videos in them included), for the log. */
+    private long drawNs;
+
     public VideoExporter(TimelineRenderer renderer) {
         this.renderer = renderer;
     }
@@ -112,6 +115,7 @@ public class VideoExporter {
                         + ".mp4");
         try {
             long started = System.nanoTime();
+            drawNs = 0;
             boolean gl = true;
             try {
                 renderVideoOnly(p, videoTmp, width, height, bitrate, fps, durMs, totalFrames, listener, true);
@@ -121,7 +125,8 @@ public class VideoExporter {
                 renderVideoOnly(p, videoTmp, width, height, bitrate, fps, durMs, totalFrames, listener, false);
             }
             Log.i(TAG, "Rendered " + durMs + " ms of video in " + (System.nanoTime() - started) / 1_000_000L
-                    + " ms, " + (gl ? "gl" : "realtime"));
+                    + " ms, " + (gl ? "gl" : "realtime") + ", " + drawNs / 1_000_000L / totalFrames
+                    + " of " + (System.nanoTime() - started) / 1_000_000L / totalFrames + " ms per frame drawing");
             if (listener != null) listener.onProgress(0.94f);
 
             AudioMixer.AacData aac = null;
@@ -431,11 +436,13 @@ public class VideoExporter {
                 // draw the frame and hand it to the encoder
                 final Exception[] failure = new Exception[1];
                 GlFrameSurface.Painter painter = canvas -> {
+                    long from = System.nanoTime();
                     try {
                         renderer.drawFrame(canvas, p, timeMs, width, height);
                     } catch (Exception e) {
                         failure[0] = e;
                     }
+                    drawNs += System.nanoTime() - from;
                 };
                 if (gl != null) {
                     gl.draw(fi * durMs * 1000L / totalFrames, painter);
