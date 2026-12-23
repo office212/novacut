@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.2.3] - 2026-12-23
+
 No new features: playing, cutting and exporting work better.
 
 ### Fixed
@@ -162,7 +164,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.2.2...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.2.3...HEAD
+[96.2.3]: https://github.com/office212/novacut/compare/v96.2.2...v96.2.3
 [96.2.2]: https://github.com/office212/novacut/compare/v96.2.1...v96.2.2
 [96.2.1]: https://github.com/office212/novacut/compare/v96.2.0...v96.2.1
 [96.2.0]: https://github.com/office212/novacut/compare/v96.1.1...v96.2.0
