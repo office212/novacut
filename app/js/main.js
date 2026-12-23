@@ -1,0 +1,348 @@
+/********************************************************************
+ * 12. EVENT LISTENERS, KEYBOARD SHORTCUTS & ANIMATION LOOP
+ ********************************************************************/
+window.addEventListener('DOMContentLoaded', () => {
+  hydrateIcons(document);
+  loadState();
+  collectUnusedMedia();
+  applyThemeAndLocale();
+  if (state.projects && state.projects.length > 0) {
+    openProjectInEditor(state.projects[0].id);
+  }
+
+  // Shelf Category Tabs
+  document.querySelectorAll('.shelf-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activeShelf = btn.getAttribute('data-shelf');
+      renderShelf();
+    });
+  });
+
+  const activateShelf = (name) => {
+    state.activeShelf = name;
+    renderShelf();
+    document.getElementById('shelfPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  document.getElementById('dockBtnMedia').addEventListener('click', () => activateShelf('media'));
+  document.getElementById('dockBtnAudio').addEventListener('click', () => activateShelf('audio'));
+  document.getElementById('dockBtnText').addEventListener('click', () => activateShelf('text'));
+  document.getElementById('dockBtnShapes').addEventListener('click', () => activateShelf('stickers'));
+  document.getElementById('dockBtnFilters').addEventListener('click', () => activateShelf('filters'));
+  document.getElementById('dockBtnBrand').addEventListener('click', () => activateShelf('brand'));
+
+  document.getElementById('btnNavBack').addEventListener('click', returnToHome);
+  document.getElementById('btnThemeToggle').addEventListener('click', () => {
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    applyThemeAndLocale();
+  });
+  document.getElementById('btnLangOpen').addEventListener('click', openLanguageModal);
+  document.getElementById('btnSettingsOpen').addEventListener('click', openSettingsModal);
+  document.getElementById('btnExportOpen').addEventListener('click', openExportModal);
+  document.getElementById('btnModalClose').addEventListener('click', closeModal);
+  document.getElementById('modalBackdrop').addEventListener('click', (e) => {
+    if (e.target.id === 'modalBackdrop') closeModal();
+  });
+
+  // Monitor Overlay Buttons
+  document.getElementById('btnGridToggle').addEventListener('click', () => {
+    state.showSafeGrid = !state.showSafeGrid;
+    refreshEditorUI();
+  });
+  document.getElementById('btnSplitCompareToggle').addEventListener('click', () => {
+    state.splitCompareMode = !state.splitCompareMode;
+    refreshEditorUI();
+    showToast(t(state.splitCompareMode ? 'compareOn' : 'compareOff'));
+  });
+  document.getElementById('btnSnapshot').addEventListener('click', () => {
+    const p = activeProject();
+    const canvas = document.createElement('canvas');
+    renderPreviewFrame({ canvas, clean: true, scale: exportScale(p, 1080) });
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      downloadBlob(blob, `${safeFileName(p.name)}_${Math.round(state.timeMs)}ms.png`);
+      showToast(t('frameSaved'));
+    }, 'image/png');
+  });
+
+  document.getElementById('btnHeroNewProject').addEventListener('click', () => createNewProjectWithRatio(1080, 1920));
+  document.querySelectorAll('.quick-ratio-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const [w, h] = btn.getAttribute('data-ratio').split('x').map(Number);
+      createNewProjectWithRatio(w, h);
+    });
+  });
+  document.getElementById('inputSearchProjects').addEventListener('input', (e) => {
+    state.searchQuery = e.target.value;
+    renderHomeProjects();
+  });
+
+  document.getElementById('btnUndo').addEventListener('click', undo);
+  document.getElementById('btnRedo').addEventListener('click', redo);
+  document.getElementById('btnRatioTop').addEventListener('click', () => {
+    const p = activeProject();
+    if (!p) return;
+    pushUndo();
+    const dims = [[1080, 1920], [1920, 1080], [1080, 1080], [1080, 1350]];
+    const idx = dims.findIndex(d => d[0] === p.outW && d[1] === p.outH);
+    const next = dims[(idx + 1) % dims.length];
+    p.outW = next[0];
+    p.outH = next[1];
+    saveProjects();
+    refreshEditorUI();
+    showToast(ratioString(p.outW, p.outH));
+  });
+
+  const togglePlay = () => {
+    const p = activeProject();
+    if (!p) return;
+    const dur = videoDurationMs(p);
+    if (!state.playing && state.timeMs >= dur) state.timeMs = 0;
+    if (state.playing) pausePlayback();
+    else state.playing = true;
+    state.lastFrameTs = performance.now();
+    ensureAudioCtx();
+    refreshEditorUI();
+  };
+  document.getElementById('btnTransportPlay').addEventListener('click', togglePlay);
+  document.getElementById('btnPreviewPlayOverlay').addEventListener('click', togglePlay);
+  document.getElementById('btnLoopToggle').addEventListener('click', (e) => {
+    state.loopPlayback = !state.loopPlayback;
+    e.currentTarget.classList.toggle('active', state.loopPlayback);
+  });
+  document.getElementById('btnStepStart').addEventListener('click', () => {
+    pausePlayback();
+    state.timeMs = 0;
+    refreshEditorUI();
+  });
+  document.getElementById('btnStepBack').addEventListener('click', () => {
+    pausePlayback();
+    state.timeMs = Math.max(0, state.timeMs - 200);
+    refreshEditorUI();
+  });
+  document.getElementById('btnStepFwd').addEventListener('click', () => {
+    const p = activeProject();
+    pausePlayback();
+    state.timeMs = Math.min(videoDurationMs(p), state.timeMs + 200);
+    refreshEditorUI();
+  });
+  document.getElementById('btnQuickSplit').addEventListener('click', splitSelectedClip);
+  document.getElementById('btnQuickDuplicate').addEventListener('click', duplicateSelectedItem);
+  document.getElementById('btnQuickDelete').addEventListener('click', deleteSelectedItem);
+  document.getElementById('btnAddMarker').addEventListener('click', () => {
+    const p = activeProject();
+    if (!p) return;
+    pushUndo();
+    p.markers = p.markers || [];
+    p.markers.push(Math.round(state.timeMs));
+    saveProjects();
+    renderTimeline();
+    showToast(t('marker') + ' ✓');
+  });
+  document.getElementById('btnSnapToggle').addEventListener('click', (e) => {
+    state.snapEnabled = !state.snapEnabled;
+    e.currentTarget.classList.toggle('active', state.snapEnabled);
+  });
+  initTimeline();
+
+  // Import a project from a .novacut.json backup (made with Export, project backup).
+  document.getElementById('btnImportProject').addEventListener('click', () => document.getElementById('fileInputProject').click());
+  document.getElementById('fileInputProject').addEventListener('change', async (e) => {
+    const file = (e.target.files || [])[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      await importBackup(file);
+      renderHomeProjects();
+      showToast(t('projectImported'));
+    } catch (err) {
+      showToast(t('notAProject'));
+    }
+  });
+
+  document.getElementById('fileInputMedia').addEventListener('change', (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    importMediaFiles(files);
+  });
+
+  // Direct On-Canvas Manipulation + Magnetic Center Snap Guides + Split-Compare Drag
+  const prevCanvas = document.getElementById('previewCanvas');
+  let previewDrag = null;
+  prevCanvas.addEventListener('pointerdown', (e) => {
+    const p = activeProject();
+    if (!p) return;
+    const r = prevCanvas.getBoundingClientRect();
+    const vx = (e.clientX - r.left) / r.width;
+    const vy = (e.clientY - r.top) / r.height;
+
+    if (state.splitCompareMode && Math.abs(vx - state.splitCompareRatio) < 0.08) {
+      previewDrag = { mode: 'split-curtain' };
+      return;
+    }
+
+    for (let i = (p.textLayers || []).length - 1; i >= 0; i--) {
+      const tl = p.textLayers[i];
+      if (state.timeMs >= tl.startMs && state.timeMs <= tl.startMs + tl.durationMs) {
+        if (Math.abs(vx - tl.posX) < 0.24 && Math.abs(vy - tl.posY) < 0.14) {
+          state.selectedType = 'text';
+          state.selectedId = tl.id;
+          previewDrag = { mode: 'layer', target: tl, undoPushed: false };
+          refreshEditorUI();
+          return;
+        }
+      }
+    }
+    for (let i = (p.shapes || []).length - 1; i >= 0; i--) {
+      const s = p.shapes[i];
+      if (state.timeMs >= s.startMs && state.timeMs <= s.startMs + s.durationMs) {
+        if (Math.abs(vx - s.posX) < 0.2 && Math.abs(vy - s.posY) < 0.2) {
+          state.selectedType = 'shape';
+          state.selectedId = s.id;
+          previewDrag = { mode: 'layer', target: s, undoPushed: false };
+          refreshEditorUI();
+          return;
+        }
+      }
+    }
+    togglePlay();
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!previewDrag) return;
+    const r = prevCanvas.getBoundingClientRect();
+    let vx = Math.max(0.05, Math.min(0.95, (e.clientX - r.left) / r.width));
+    let vy = Math.max(0.05, Math.min(0.95, (e.clientY - r.top) / r.height));
+
+    if (previewDrag.mode === 'split-curtain') {
+      state.splitCompareRatio = vx;
+      renderPreviewFrame();
+      return;
+    }
+
+    // Magnetic Center Snap Guides
+    state.snapGuideX = Math.abs(vx - 0.5) < 0.035;
+    state.snapGuideY = Math.abs(vy - 0.5) < 0.035;
+    if (state.snapGuideX) vx = 0.5;
+    if (state.snapGuideY) vy = 0.5;
+
+    if (!previewDrag.undoPushed) {
+      pushUndo();
+      previewDrag.undoPushed = true;
+    }
+    previewDrag.target.posX = vx;
+    previewDrag.target.posY = vy;
+    renderPreviewFrame();
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (previewDrag) {
+      state.snapGuideX = false;
+      state.snapGuideY = false;
+      saveProjects();
+      previewDrag = null;
+      renderPreviewFrame();
+    }
+  });
+
+  // Global Pro Keyboard Shortcuts
+  window.addEventListener('keydown', (e) => {
+    const backdrop = document.getElementById('modalBackdrop');
+    if (backdrop && !backdrop.classList.contains('hidden')) {
+      if (e.key === 'Escape') closeModal();
+      return;
+    }
+    if (state.view !== 'editor') return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
+    if (e.altKey) return;
+    const plainKey = !e.ctrlKey && !e.metaKey;
+
+    if (e.code === 'Space' && plainKey) {
+      e.preventDefault();
+      togglePlay();
+    } else if (plainKey && (e.key === 's' || e.key === 'S')) {
+      e.preventDefault();
+      splitSelectedClip();
+    } else if (plainKey && (e.key === 'd' || e.key === 'D')) {
+      e.preventDefault();
+      duplicateSelectedItem();
+    } else if (plainKey && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      deleteSelectedItem();
+    } else if (plainKey && (e.key === 'm' || e.key === 'M')) {
+      e.preventDefault();
+      document.getElementById('btnAddMarker').click();
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+    } else if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) {
+      e.preventDefault();
+      redo();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      pausePlayback();
+      state.timeMs = Math.max(0, state.timeMs - 100);
+      refreshEditorUI();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      const p = activeProject();
+      pausePlayback();
+      state.timeMs = Math.min(videoDurationMs(p), state.timeMs + 100);
+      refreshEditorUI();
+    }
+  });
+
+  function tick(now) {
+    if (state.view === 'editor' && state.playing) {
+      const p = activeProject();
+      const dt = Math.max(0, Math.min(1000, now - state.lastFrameTs)); // a hidden tab doesn't jump ahead when it comes back
+      state.lastFrameTs = now;
+      const dur = videoDurationMs(p);
+      state.timeMs += dt;
+      triggerPlaybackAudioTick(p, state.timeMs);
+      if (state.timeMs >= dur) {
+        stopActiveAudioSources();
+        if (state.loopPlayback) {
+          state.timeMs = 0;
+          lastBeepBeat = -1;
+        } else {
+          state.timeMs = dur;
+          state.playing = false;
+        }
+      }
+      if (state.playing) {
+        // Light per-frame update: rebuilding the inspector every frame would steal focus from its inputs.
+        updateVuMeter(true);
+        renderPreviewFrame();
+        followPlayhead();
+        renderTimeline();
+        document.getElementById('tcCurrent').textContent = fmtTimeShort(state.timeMs);
+      } else {
+        refreshEditorUI();
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  // Android hardware Back: close a dialog, then leave the editor, then exit.
+  if (isNativeApp()) {
+    const AppPlugin = capPlugin('App');
+    AppPlugin.addListener('backButton', () => {
+      const backdrop = document.getElementById('modalBackdrop');
+      if (backdrop && !backdrop.classList.contains('hidden')) closeModal();
+      else if (state.view === 'editor') returnToHome();
+      else AppPlugin.exitApp();
+    });
+  }
+
+  // Redraw once the self-hosted fonts are ready so canvas text uses them.
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { if (state.view === 'editor') refreshEditorUI(); });
+  }
+
+  // Offline support and "Install app" (needs http(s); skipped when opened from disk).
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !isNativeApp()) {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('NovaCut: service worker not registered', err));
+  }
+});

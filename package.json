@@ -10,9 +10,11 @@
   },
   "homepage": "https://office212.github.io/novacut/",
   "scripts": {
-    "build:css": "tailwindcss -c tailwind.config.js -i tools/tailwind.input.css -o app/assets/app.css --minify",
+    "build:css": "tailwindcss -c tailwind.config.js -i tools/tailwind.input.css -o app/css/tailwind.css --minify",
     "build:fonts": "node tools/copy-fonts.mjs",
-    "build": "npm run build:fonts && npm run build:vendor && npm run build:css",
+    "build:icons": "node tools/build-icons.mjs",
+    "build:sw": "node tools/build-sw.mjs",
+    "build": "npm run build:fonts && npm run build:vendor && npm run build:icons && npm run build:css && npm run build:sw",
     "serve": "http-server . -p 8080 -c-1 --silent",
     "test": "playwright test",
     "package": "node tools/package-release.mjs",
@@ -29,8 +31,11 @@
     "@fontsource-variable/heebo": "^5.3.1",
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource-variable/sora": "^5.3.1",
     "@playwright/test": "^1.66.1",
     "http-server": "^14.1.1",
+    "lucide-static": "^1.96.0",
     "tailwindcss": "3.4.19"
   },
   "dependencies": {
