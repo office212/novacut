@@ -12,6 +12,10 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 sleep 15
+# "Pixel Launcher isn't responding" and the like would cover the app being checked.
+# The same problem in NovaCut itself is found in the log below.
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
 AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
 for apk in "$dir"/*.apk; do
   name=$(basename "$apk" .apk)
@@ -58,6 +62,11 @@ for apk in "$dir"/*.apk; do
     status=1
   else
     echo "$name is running"
+  fi
+  adb logcat -d > "$dir/$name.log"
+  if grep -q "ANR in $pkg" "$dir/$name.log"; then
+    echo "::error::$name stopped responding"
+    status=1
   fi
   adb shell am force-stop "$pkg"
   echo "::endgroup::"
