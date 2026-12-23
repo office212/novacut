@@ -192,9 +192,12 @@ if undo:
     adb("shell", "input", "tap", "650", str(undo[1] + 234))
     time.sleep(1.5)
     shot("09a-first-clip", 0)
-    if tap("Speed") and tap("Reverse"):
-        shot("09b-reversed")
-        back()
+    swipe(950, 2200, 100, 2200)  # Effects is further along the tool bar
+    reversed_clip = tap("Effects") and tap("Reverse")
+    shot("09b-reversed")
+    back()  # to the clip's tools
+    back()  # nothing selected
+    if reversed_clip:
         export_video("exported-reversed")
         back()
 back()
