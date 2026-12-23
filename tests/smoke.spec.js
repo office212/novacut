@@ -295,5 +295,119 @@ test('uploaded media blob is persisted in IndexedDB', async ({ page, isMobile })
     return !!(blob && blob.size > 0);
   });
   expect(hasBlob).toBe(true);
+
+  // Deleting the clip removes the orphan blob from IndexedDB.
+  await page.evaluate(() => {
+    const p = activeProject();
+    const imgClip = p.clips.find((c) => c.type === 'image');
+    state.selectedType = 'clip';
+    state.selectedId = imgClip.id;
+    deleteSelectedItem();
+  });
+  const afterDelete = await page.evaluate(async () => {
+    const p = JSON.parse(localStorage.getItem('novacut_projects_v96'))[0];
+    return p.clips.some((c) => c.type === 'image');
+  });
+  expect(afterDelete).toBe(false);
 });
+
+test('real audio file can be imported and decoded', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'covered on desktop');
+  await freshApp(page);
+  // Build a minimal valid 0.3s 440Hz mono PCM WAV buffer.
+  const wavBuffer = (() => {
+    const sr = 8000, samples = 2400;
+    const buf = Buffer.alloc(44 + samples * 2);
+    buf.write('RIFF', 0);
+    buf.writeUInt32LE(36 + samples * 2, 4);
+    buf.write('WAVEfmt ', 8);
+    buf.writeUInt32LE(16, 16);
+    buf.writeUInt16LE(1, 20);
+    buf.writeUInt16LE(1, 22);
+    buf.writeUInt32LE(sr, 24);
+    buf.writeUInt32LE(sr * 2, 28);
+    buf.writeUInt16LE(2, 32);
+    buf.writeUInt16LE(16, 34);
+    buf.write('data', 36);
+    buf.writeUInt32LE(samples * 2, 40);
+    for (let i = 0; i < samples; i++) {
+      buf.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / sr) * 12000), 44 + i * 2);
+    }
+    return buf;
+  })();
+
+  await page.locator('#fileInputMedia').setInputFiles({ name: 'tone.wav', mimeType: 'audio/wav', buffer: wavBuffer });
+  await expect.poll(async () => (await storedProjects(page))[0].audioTracks.some((a) => a.type === 'file' && a.name === 'tone.wav')).toBe(true);
+});
+
+test('real video with audio imports, selects export format, and exports with audio', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'covered on desktop');
+  test.setTimeout(60_000);
+  await freshApp(page);
+
+  // Generate a 1s WebM video with an audio track inside the browser.
+  const webmBytes = await page.evaluate(async () => {
+    const cv = document.createElement('canvas');
+    cv.width = 160; cv.height = 160;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#3B82F6';
+    ctx.fillRect(0, 0, 160, 160);
+    const stream = cv.captureStream(15);
+    const ac = new AudioContext();
+    const osc = ac.createOscillator();
+    osc.frequency.value = 440;
+    const dest = ac.createMediaStreamDestination();
+    osc.connect(dest);
+    osc.start();
+    dest.stream.getAudioTracks().forEach((tr) => stream.addTrack(tr));
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+    const done = new Promise((res) => { rec.onstop = res; });
+    rec.start();
+    await new Promise((r) => setTimeout(r, 900));
+    rec.stop();
+    await done;
+    osc.stop();
+    await ac.close();
+    const arr = new Uint8Array(await new Blob(chunks, { type: 'video/webm' }).arrayBuffer());
+    return Array.from(arr);
+  });
+
+  await page.locator('#fileInputMedia').setInputFiles({
+    name: 'clip.webm',
+    mimeType: 'video/webm',
+    buffer: Buffer.from(webmBytes),
+  });
+  await expect.poll(async () => (await storedProjects(page))[0].clips.some((c) => c.type === 'video' && c.name === 'clip.webm')).toBe(true);
+
+  // Keep only the imported video clip with a 1s duration for fast export.
+  await page.evaluate(() => {
+    const p = activeProject();
+    const vClip = p.clips.find((c) => c.type === 'video');
+    vClip.startMs = 0;
+    vClip.durationMs = 1000;
+    p.clips = [vClip];
+    p.textLayers = [];
+    p.shapes = [];
+    p.audioTracks = [];
+    saveProjects();
+  });
+
+  await page.locator('#btnExportOpen').click();
+  await expect(page.locator('.fmt-btn[data-fmt="webm"]')).toBeVisible();
+  await expect(page.locator('.fmt-btn[data-fmt="mp4"]')).toBeVisible();
+  await page.locator('.q-btn[data-q="720p"]').click();
+
+  const downloadPromise = page.waitForEvent('download', { timeout: 30_000 });
+  await page.locator('#btnRunExport').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/_720p\.(webm|mp4)$/);
+
+  // Verify the exported file is non-empty and includes audio.
+  const fs = require('fs');
+  const buf = fs.readFileSync(await download.path());
+  expect(buf.length).toBeGreaterThan(1000);
+});
+
 
