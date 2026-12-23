@@ -107,7 +107,7 @@ Shrink a clip into the corner with *Picture-in-Picture*, then press *Green Scree
 
 The video is made in your browser, on your own computer. An [automated test](tests/editing.spec.js) exports a short project and checks that every frame is in the file, in the right order, with the sound at its own pitch.
 
-**The project is yours too:** a backup puts the timeline and all its media into one `.novacut` file, which opens in NovaCut in any other browser.
+**The project is yours too:** a backup puts the timeline and all its media into one `.novacut` file, which opens in NovaCut in another browser.
 
 <br clear="both">
 
@@ -157,7 +157,7 @@ NovaCut Pro is a separate app, written for Android. Give its *Magic Edit* a few 
 1. On the phone, open the [latest release](https://github.com/office212/novacut/releases/latest) and tap `NovaCut-Pro-<version>.apk`.
 2. The first time, Android asks you to allow installs from your browser or file manager. Allow it and open the file again.
 
-Every release lists the SHA-256 checksum of each download and the fingerprint of the signing certificate, so you can check a file before opening it.
+The release page lists the SHA-256 checksum of each download and the fingerprint of the signing certificate, so you can check a file before opening it.
 
 `NovaCut-Web-<version>.apk`, in the same release, is the browser editor packaged as an app, for Android 7 or later.
 
