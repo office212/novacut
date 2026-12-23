@@ -186,8 +186,12 @@ back()
 # First clip on the timeline: the video lane is 89 dp below the playback buttons.
 undo = find("Undo")
 if undo:
-    adb("shell", "input", "tap", "690", str(undo[1] + 234))
+    # Magic Edit played to the end: drag the ruler back to the start, where the clip begins mid-screen.
+    for _ in range(2):
+        swipe(150, undo[1] + 103, 1000, undo[1] + 103)
+    adb("shell", "input", "tap", "650", str(undo[1] + 234))
     time.sleep(1.5)
+    shot("09a-first-clip", 0)
     if tap("Speed") and tap("Reverse"):
         shot("09b-reversed")
         back()
