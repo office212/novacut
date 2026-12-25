@@ -73,7 +73,7 @@ const I18N = {
     website: 'אתר / אינסטגרם',
     saveApplyBrand: 'החל כותרת מיתוג על הפרויקט',
     uploadDevice: 'העלה תמונות, וידאו או אודיו',
-    builtInScenes: 'סצנות אולפן חיות להוספה בלחיצה:',
+    builtInScenes: 'רקעים מוכנים',
     addMusicCalm: 'Ambient Piano Pad',
     addMusicUpbeat: 'Future Bass 120BPM',
     addMusicDramatic: 'Cinematic Pulse',
@@ -92,7 +92,7 @@ const I18N = {
     textSize: 'גודל גופן',
     animIn: 'אנימציית כניסה',
     shapeSize: 'גודל אלמנט',
-    rotation: 'סיבוב במעלות',
+    rotation: 'סיבוב',
     centerLayer: 'מרכז אלמנט במסך'
   },
   en: {
@@ -166,7 +166,7 @@ const I18N = {
     website: 'Website / Social Link',
     saveApplyBrand: 'Stamp Brand Banner on Timeline',
     uploadDevice: 'Upload Photo, Video or Audio',
-    builtInScenes: '1-Click Procedural Studio Scenes:',
+    builtInScenes: 'Ready-made backgrounds',
     addMusicCalm: 'Ambient Piano Pad',
     addMusicUpbeat: 'Future Bass 120BPM',
     addMusicDramatic: 'Cinematic Pulse',
@@ -185,7 +185,7 @@ const I18N = {
     textSize: 'Font Size',
     animIn: 'Entrance Animation',
     shapeSize: 'Layer Size',
-    rotation: 'Rotation°',
+    rotation: 'Rotation',
     centerLayer: 'Center on Canvas'
   },
   es: {
@@ -259,7 +259,7 @@ const I18N = {
     website: 'Sitio Web',
     saveApplyBrand: 'Aplicar Marca al Proyecto',
     uploadDevice: 'Subir foto, video o audio',
-    builtInScenes: 'Escenas de Estudio en 1 Clic:',
+    builtInScenes: 'Fondos listos',
     addMusicCalm: 'Ambient Piano Pad',
     addMusicUpbeat: 'Future Bass 120BPM',
     addMusicDramatic: 'Pulso Cinematográfico',
@@ -278,7 +278,7 @@ const I18N = {
     textSize: 'Tamaño',
     animIn: 'Animación',
     shapeSize: 'Tamaño',
-    rotation: 'Rotación°',
+    rotation: 'Rotación',
     centerLayer: 'Centrar en Pantalla'
   },
   fr: {
@@ -352,7 +352,7 @@ const I18N = {
     website: 'Site Web',
     saveApplyBrand: 'Appliquer la Marque au Projet',
     uploadDevice: 'Importer photo, vidéo ou audio',
-    builtInScenes: 'Scènes Studio en 1 Clic :',
+    builtInScenes: 'Fonds prêts à l\'emploi',
     addMusicCalm: 'Ambient Piano Pad',
     addMusicUpbeat: 'Future Bass 120BPM',
     addMusicDramatic: 'Pulsation Cinéma',
@@ -371,7 +371,7 @@ const I18N = {
     textSize: 'Taille',
     animIn: 'Animation',
     shapeSize: 'Taille',
-    rotation: 'Rotation°',
+    rotation: 'Rotation',
     centerLayer: 'Centrer à l’écran'
   },
   de: {
@@ -445,7 +445,7 @@ const I18N = {
     website: 'Webseite',
     saveApplyBrand: 'Branding auf Projekt anwenden',
     uploadDevice: 'Foto, Video oder Audio laden',
-    builtInScenes: '1-Klick Studio-Szenen:',
+    builtInScenes: 'Fertige Hintergründe',
     addMusicCalm: 'Ambient Piano Pad',
     addMusicUpbeat: 'Future Bass 120BPM',
     addMusicDramatic: 'Dramatischer Puls',
@@ -464,7 +464,7 @@ const I18N = {
     textSize: 'Schriftgröße',
     animIn: 'Animation',
     shapeSize: 'Größe',
-    rotation: 'Drehung°',
+    rotation: 'Drehung',
     centerLayer: 'Auf Bildschirm zentrieren'
   }
 };

@@ -220,9 +220,9 @@ async function loadProjectMedia(p, timeoutMs = 15000) {
       return c.type !== 'image' || !!clipImage(c);
     });
     const audioReady = (p.audioTracks || []).every((a) => {
-      if (a.type !== 'file' || !a.mediaKey || missingMedia.has(a.mediaKey)) return true;
-      if (!uploadedAudioBuffers[a.mediaKey]) hydrateAudioBuffer(a.mediaKey);
-      return !!uploadedAudioBuffers[a.mediaKey];
+      const key = soundKeyOf(a);
+      if (!key || missingMedia.has(key)) return true;
+      return !!soundBuffer(a);
     });
     return clipsReady && audioReady;
   };
@@ -298,7 +298,7 @@ function imageFallbackData(img) {
   return cv.toDataURL('image/jpeg', 0.85);
 }
 
-async function importMediaFiles(files) {
+async function importMediaFiles(files, placed) {
   const kindOf = (f) => ['image', 'video', 'audio'].find(k => f.type.startsWith(k + '/'));
   const supported = files.filter(kindOf);
   if (supported.length < files.length) showToast(t('imageOnly'));
@@ -337,8 +337,8 @@ async function importMediaFiles(files) {
         stored = await saveMediaBlob(key, file);
         const durMs = Math.max(500, Math.round(decoded.duration * 1000));
         item = {
-          id: uid(), type: 'file', mediaKey: key, name: file.name,
-          startMs: Math.round(state.timeMs) || 0, srcStartMs: 0, durationMs: durMs, sourceDurationMs: durMs, volume: 0.9, muted: false
+          id: uid(), type: 'file', mediaKey: key, name: (placed && placed.name) || file.name,
+          startMs: placed ? placed.startMs : Math.round(state.timeMs) || 0, srcStartMs: 0, durationMs: durMs, sourceDurationMs: durMs, volume: 0.9, muted: false
         };
       }
       // Undo or another edit may have replaced the project object while the file was loading.

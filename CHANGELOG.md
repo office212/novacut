@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+A large step for the web editor. The Android app (NovaCut Pro) is not changed by any of this.
+
+### Added
+- **Web: Magic Edit.** Pick one of eight styles (Energetic, Cinematic, Calm, Memories, Travel, Party, Urban, Retro) and the editor makes the first cut. It looks at every recording to find the parts where the most happens, takes several parts of long recordings, cuts on the beat of the style's track with a rhythm that changes from clip to clip, and adds movement, transitions, a look, music, a sound on the cuts and a title. You can ask for 15, 30 or 60 seconds, listen to a style's track before choosing, and ask for another take of the same style. One Undo brings the project back.
+- **Web: a music library.** 30 tracks in seven kinds (chill, pop, hip-hop, electronic, Latin and world, cinematic, acoustic) and 12 sound effects, with listening before adding. The editor's own synthesizer makes all of them in your browser, so no recording by an artist is involved, nothing is downloaded, and they are free to use in any video. They replace the three simple tunes of earlier versions, which old projects still play.
+- **Web: keyframes.** Position, zoom, rotation and opacity of a clip can change over time, with ready-made moves (zoom in, zoom out, pans, fade in) and linear or smooth easing. They follow splits and speed changes.
+- **Web: 15 looks and 12 transitions**, picked from live thumbnails of your own clip. New looks: Cinema, Golden hour, Fade, Noir, Neon, Dream. New transitions: slide up, push, spin, iris, dip to black, flash.
+- **Web: more color tools:** hue, blur, vignette and film grain, and three ways to fit a clip in the frame (fill, fit, or fit with a blurred background).
+- **Web: titles** with several lines, four typefaces, an outline, a shadow or a glow, nine entrances with a word-by-word karaoke one, and exits.
+- **Web: subtitles.** Import an SRT or WebVTT file as titles on the timeline, and export the titles as an SRT file.
+- **Web: sound tools:** fade in and fade out, lowering the music while a video speaks, markers on the beats of a song, and voice-over recording from the microphone.
+- **Web: more ways out:** 60 frames a second, and the soundtrack alone as a WAV file.
+- Web: the timeline shows real frames of every clip, the fades of sounds and the keyframes.
+- Web: 24 stickers instead of 12, and title presets for subtitles, karaoke and neon.
+
+### Changed
+- **Web: a new look for the tools.** Sliders that show their value, rows of choices, color swatches, picture tiles for looks and transitions, and softer dialogs. The colors stay black, white and orange.
+
 ## [96.2.3] - 2026-12-23
 
 No new features: playing, cutting and exporting work better.

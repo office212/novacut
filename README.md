@@ -31,7 +31,9 @@
 **[לפתיחת העורך בדפדפן ←](https://office212.github.io/novacut/app/)** אין מה להתקין, ופרויקט לדוגמה כבר מחכה על ציר הזמן.
 
 - **ציר זמן של ארבע שורות:** וידאו, טקסט, צורות וקול, עם חיתוך, פיצול, הצמדה וסימוני קצב.
-- **שמונה סגנונות צבע** והשוואת לפני ואחרי, שגוררים גם בזמן הניגון.
+- **עריכת קסם:** בוחרים אחד משמונה סגנונות, והעורך מוצא את הרגעים הטובים בסרטונים, חותך לפי הקצב ומוסיף תנועה, מעברים, מוזיקה וכותרת.
+- **ספריית מוזיקה:** 30 רצועות ו־12 אפקטים שהעורך מייצר בעצמו, חופשיים לשימוש בכל סרטון.
+- **15 סגנונות צבע, 12 מעברים וקיפריימים,** והשוואת לפני ואחרי, שגוררים גם בזמן הניגון.
 - **עריכה על התמונה עצמה:** גוררים כותרות ומדבקות, עם הצמדה למרכז ורשת שלישים.
 - **ייצוא לקובץ וידאו** ב־720p, ב־1080p או ב־4K, עם הפסקול ובלי סימן מים. אפשר גם לשמור פריים כתמונת PNG, ולגבות פרויקט יחד עם קובצי המדיה שלו.
 - **הכול נשאר במכשיר:** אין שרת, ואין בקשות לאתרים אחרים.
@@ -140,9 +142,12 @@ NovaCut Pro is a separate app, written for Android. Give its *Magic Edit* a few 
 | | NovaCut Web | NovaCut Pro |
 | --- | --- | --- |
 | **Runs in** | A browser | Android 8 or later |
-| **Magic Edit** | No | Yes |
-| **Voice-over and text-to-speech** | No | Yes |
-| **Sound-only and SRT subtitle export** | No | Yes |
+| **Magic Edit** | Yes, eight styles | Yes, four styles |
+| **Music library** | 30 tracks and 12 effects | Three tunes |
+| **Keyframes** | Yes | No |
+| **Voice-over** | Yes | Yes |
+| **Text-to-speech** | No | Yes |
+| **Sound-only and SRT subtitle export** | Yes | Yes |
 | **Your own photos, videos and music** | Yes | Yes |
 | **Green screen** | Yes | Yes |
 | **Video file** | WebM, or MP4 where the browser can make it | MP4 |
@@ -181,8 +186,10 @@ One thing is up to your phone: if Android's own backup is switched on, it may in
 
 - **It is new in public.** The first open-source release came out on December 21, 2026, and most releases since then are fixes. Keep your original files.
 - **Clearing your browser's data deletes your projects.** Save a backup of the ones that matter: *Export Video*, then *Download Project Backup*.
-- **On the web, video is exported at 30 frames a second,** as WebM by default. MP4 depends on your browser.
-- **On the web, reversed and frozen clips are silent,** and there is no voice-over recording.
+- **On the web, video is exported as WebM by default,** at 30 or 60 frames a second. MP4 depends on your browser.
+- **On the web, reversed and frozen clips are silent.**
+- **The built-in music is synthesized,** not recorded: the editor makes every track in your browser. It is free to use anywhere, and it does not sound like a band in a studio. Your own music files work as before.
+- **Magic Edit judges pictures, not meaning.** It prefers the sharp, well lit and moving parts of a recording. It does not recognize faces or speech.
 - **It isn't on Google Play.** The Android apps are APK files on the [releases page](https://github.com/office212/novacut/releases).
 - **The automated tests use Chromium,** at desktop and phone size. Firefox and Safari are not covered.
 
@@ -230,16 +237,17 @@ Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.c
 <br>
 
 - **Formats:** 9:16 for Reels and TikTok, 16:9 for YouTube, 1:1 and 4:5. You can switch at any time.
-- **Timeline:** video, text, shapes and audio lanes. Trim, split, duplicate, drag to move, magnetic snapping, beat markers and zoom. Click a lane's name to hide or mute it.
-- **Looks:** Vivid, Warm, Cool, B&W, Sepia, Vignette, VHS and 8mm Film, on one clip or on all of them.
-- **Color:** brightness, contrast, saturation, warmth and opacity.
-- **Transitions:** fade, slide, zoom, wipe and glitch.
-- **Clips:** speed from 0.25× to 4×, reverse, freeze frame, rotate, flip, zoom, picture-in-picture and green screen.
-- **Text, shapes and stickers:** four title styles, five entrances, circle, rectangle, arrow, line and 12 emoji.
-- **Sound:** your own files, with their real waveform, and built-in music and effects that the editor generates itself. A meter shows the level while you play.
+- **Magic Edit:** eight styles that make the first cut from your photos and videos: the best parts of each recording, cut on the beat, with movement, transitions, a look, music and a title. Choose the length, or ask for another take.
+- **Timeline:** video, text, shapes and audio lanes, with real frames of every clip. Trim, split, duplicate, drag to move, magnetic snapping, beat markers and zoom. Click a lane's name to hide or mute it.
+- **Looks:** 15 of them, from Vivid and Cinema to Noir, Neon, VHS and 8mm Film, on one clip or on all of them.
+- **Color:** brightness, contrast, saturation, warmth, hue, blur, vignette, grain and opacity.
+- **Transitions:** fade, slide, slide up, push, zoom, spin, wipe, iris, dip to black, flash and glitch.
+- **Clips:** keyframes for position, zoom, rotation and opacity with ready-made moves, speed from 0.25× to 4×, reverse, freeze frame, rotate, flip, fill or fit with a blurred background, picture-in-picture and green screen.
+- **Text, shapes and stickers:** titles of several lines in four typefaces with outline, shadow or glow, nine entrances with word-by-word karaoke, exits, subtitles from SRT and WebVTT files, circle, rectangle, arrow, line and 24 emoji.
+- **Sound:** your own files, with their real waveform; a library of 30 tracks and 12 effects that the editor's synthesizer makes itself; voice-over recording; fades; music that goes down while a video speaks; markers on the beats of a song. A meter shows the level while you play.
 - **Backgrounds:** six animated scenes drawn in code.
 - **Brand kit:** your business name and phone number, added as a title near the bottom of the picture.
-- **Out:** video, a PNG of the current frame at full size, and project backups.
+- **Out:** video at 30 or 60 frames a second, the soundtrack alone as WAV, the titles as SRT, a PNG of the current frame at full size, and project backups.
 
 </details>
 
@@ -375,7 +383,7 @@ When a new `version` in `package.json` lands on `main`, the [Release workflow](.
 
 Bug reports, translations, fixes and ideas are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md) or [open an issue](https://github.com/office212/novacut/issues/new/choose). There is a [Code of Conduct](CODE_OF_CONDUCT.md), and security problems go [in private](SECURITY.md).
 
-**Still open on the roadmap:** voice-over recording on the web, and a Google Play listing.
+**Still open on the roadmap:** the new web tools (keyframes, the music library, the new Magic Edit styles) in the Android app, and a Google Play listing.
 
 <details>
 <summary>Done so far</summary>
@@ -386,6 +394,7 @@ Bug reports, translations, fixes and ideas are welcome: start with [CONTRIBUTING
 - [x] Project backup and import, media included (web)
 - [x] Web: import videos and music, chroma key, MP4 export where the browser supports it
 - [x] Web: exports faster than real time
+- [x] Web: Magic Edit, a music library, keyframes, subtitles and voice-over recording
 
 </details>
 

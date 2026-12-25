@@ -3,6 +3,7 @@
  * project once into a recorder. Needs WebCodecs; export.js falls back to the recorder without it.
  ********************************************************************/
 const EXPORT_FPS = 30;
+let exportFps = EXPORT_FPS; // 30, or 60 when asked for
 const EXPORT_SAMPLE_RATE = 48000;
 const SOUND_PART_MS = 24000; // the soundtrack is mixed in parts; a multiple of the 480 ms beat, so no note is cut
 const REVERSED_BATCH = 16;
@@ -199,13 +200,17 @@ async function mixSound(p, fromMs, toMs, clipSound) {
       const end = a.startMs + (a.durationMs || 5000);
       const from = Math.max(fromMs, a.startMs);
       const to = Math.min(toMs, end);
-      if (a.type === 'file') {
-        const buffer = uploadedAudioBuffers[a.mediaKey];
+      if (soundKeyOf(a)) {
+        const buffer = uploadedAudioBuffers[soundKeyOf(a)];
         if (!buffer || to <= from) return;
         const node = ctx.createBufferSource();
         node.buffer = buffer;
         node.loop = true;
-        play(node, a.volume !== undefined ? a.volume : 0.9, from, (((a.srcStartMs || 0) + from - a.startMs) / 1000) % buffer.duration, (to - from) / 1000);
+        const gain = play(node, audioGainAt(p, a, from), from, (((a.srcStartMs || 0) + from - a.startMs) / 1000) % buffer.duration, (to - from) / 1000);
+        if (a.fadeInMs > 0 || a.fadeOutMs > 0 || a.duck) {
+          // Fades and ducking: the same loudness as playback, set every 50 ms.
+          for (let ms = from; ms < to; ms += 50) gain.gain.linearRampToValueAtTime(audioGainAt(p, a, ms), Math.max(0, (ms - fromMs) / 1000));
+        }
         return;
       }
       for (let beat = Math.ceil(from / SYNTH_BEAT_MS); beat * SYNTH_BEAT_MS < toMs && beat * SYNTH_BEAT_MS <= end; beat++) {
@@ -215,7 +220,7 @@ async function mixSound(p, fromMs, toMs, clipSound) {
         node.frequency.value = synthNote(a, beat);
         const gain = play(node, 0, at);
         const sec = (at - fromMs) / 1000;
-        gain.gain.setValueAtTime(synthVolume(a), sec);
+        gain.gain.setValueAtTime(Math.max(0.0001, synthVolume(audioGainAt(p, a, at))), sec);
         gain.gain.exponentialRampToValueAtTime(0.0001, sec + SYNTH_NOTE_SEC);
         node.stop(sec + SYNTH_NOTE_SEC);
       }
@@ -264,7 +269,7 @@ function fileWriter(type) {
 async function pickCodecs(ME, wantMp4, sound, width, height, bitrate) {
   let video = null;
   for (const codec of wantMp4 ? ['avc'] : ['vp9', 'vp8']) {
-    if (!video && await ME.canEncodeVideo(codec, { width, height, bitrate, frameRate: EXPORT_FPS })) video = codec;
+    if (!video && await ME.canEncodeVideo(codec, { width, height, bitrate, frameRate: exportFps })) video = codec;
   }
   let audio = null;
   for (const codec of sound ? (wantMp4 ? ['aac', 'opus'] : ['opus']) : []) {
@@ -273,8 +278,96 @@ async function pickCodecs(ME, wantMp4, sound, width, height, bitrate) {
   return video && (audio || !sound) ? { video, audio } : null;
 }
 
+/** The files of the video clips, opened once each, and the sound of every clip. */
+function openClipFiles(ME) {
+  const inputs = new Map();
+  const sounds = new Map();
+  const inputOf = async (c) => {
+    const key = mediaKeyOf(c);
+    if (!inputs.has(key)) {
+      const blob = await mediaBlob(key);
+      if (!blob) missingMedia.add(key);
+      inputs.set(key, blob ? new ME.Input({ source: new ME.BlobSource(blob), formats: [ME.MP4, ME.QTFF, ME.WEBM, ME.MATROSKA] }) : null);
+    }
+    return inputs.get(key);
+  };
+  const clipSound = async (c) => {
+    if (!sounds.has(c.id)) {
+      const input = await inputOf(c);
+      const track = input && await openTrack(input, 'audio');
+      const from = (c.srcStartMs || 0) / 1000;
+      const speed = Math.max(0.25, Math.min(4, c.speed || 1));
+      const to = Math.min(from + c.durationMs * speed / 1000 + 1, sourceLengthMs(c) / 1000);
+      const sound = track && to > from ? await openSound(ME, track, from, to) : null;
+      sounds.set(c.id, sound && speed !== 1 ? changeSpeed(sound, speed) : sound);
+    }
+    return sounds.get(c.id);
+  };
+  const close = async () => {
+    for (const s of sounds.values()) if (s) await s.close().catch(() => {});
+    inputs.forEach((input) => { if (input) input.dispose(); });
+  };
+  return { inputOf, clipSound, close };
+}
+
+/** The whole soundtrack as a WAV file, or null if the project is silent. */
+async function renderSoundOnly(p) {
+  if (!hasSound(p)) return null;
+  await loadProjectMedia({ clips: [], audioTracks: p.audioTracks });
+  const needsFiles = (p.clips || []).some(clipIsHeard);
+  let files = null;
+  if (needsFiles && typeof AudioDecoder !== 'undefined') {
+    try { files = openClipFiles(await loadMediaEngine()); } catch (e) { files = null; }
+  }
+  const clipSound = async (c) => {
+    try { return files ? await files.clipSound(c) : null; } catch (e) { return null; }
+  };
+  try {
+    const totalMs = videoDurationMs(p);
+    const parts = [];
+    for (let at = 0; at < totalMs; at += SOUND_PART_MS) {
+      parts.push(await mixSound(p, at, Math.min(totalMs, at + SOUND_PART_MS), clipSound));
+      await breathe();
+    }
+    return wavFile(parts);
+  } finally {
+    if (files) await files.close();
+  }
+}
+
+/** 16-bit stereo WAV from pieces of sound that follow each other. */
+function wavFile(buffers) {
+  const frames = buffers.reduce((sum, b) => sum + b.length, 0);
+  const rate = buffers[0].sampleRate;
+  const bytes = new DataView(new ArrayBuffer(44 + frames * 4));
+  const text = (at, str) => { for (let i = 0; i < str.length; i++) bytes.setUint8(at + i, str.charCodeAt(i)); };
+  text(0, 'RIFF');
+  bytes.setUint32(4, 36 + frames * 4, true);
+  text(8, 'WAVEfmt ');
+  bytes.setUint32(16, 16, true);
+  bytes.setUint16(20, 1, true);
+  bytes.setUint16(22, 2, true);
+  bytes.setUint32(24, rate, true);
+  bytes.setUint32(28, rate * 4, true);
+  bytes.setUint16(32, 4, true);
+  bytes.setUint16(34, 16, true);
+  text(36, 'data');
+  bytes.setUint32(40, frames * 4, true);
+  let at = 44;
+  buffers.forEach((b) => {
+    const left = b.getChannelData(0);
+    const right = b.numberOfChannels > 1 ? b.getChannelData(1) : left;
+    for (let i = 0; i < b.length; i++, at += 4) {
+      bytes.setInt16(at, Math.max(-1, Math.min(1, left[i])) * 32767, true);
+      bytes.setInt16(at + 2, Math.max(-1, Math.min(1, right[i])) * 32767, true);
+    }
+  });
+  return new Blob([bytes], { type: 'audio/wav' });
+}
+
 /** Makes the video. Resolves with null if it was cancelled, and throws if this browser can't do it. */
-async function renderProject(p, shortSide, wantMp4, { signal, onProgress }) {
+async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps }) {
+  exportFps = fps === 60 ? 60 : EXPORT_FPS;
   if (typeof VideoEncoder === 'undefined' || typeof VideoDecoder === 'undefined' || typeof AudioEncoder === 'undefined') {
     throw new Error('no WebCodecs');
   }
@@ -289,8 +382,8 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress }) {
   const canvas = document.createElement('canvas');
   const scale = exportScale(p, shortSide);
   const totalMs = videoDurationMs(p);
-  const frames = Math.ceil(totalMs / 1000 * EXPORT_FPS - 1e-6);
-  const timeOf = (i) => i * 1000 / EXPORT_FPS;
+  const frames = Math.ceil(totalMs / 1000 * exportFps - 1e-6);
+  const timeOf = (i) => i * 1000 / exportFps;
   // Which source pictures every clip needs, in order.
   const wanted = new Map();
   for (let i = 0; i < frames; i++) {
@@ -301,30 +394,9 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress }) {
     }
   }
 
-  const inputs = new Map();
-  const inputOf = async (c) => {
-    const key = mediaKeyOf(c);
-    if (!inputs.has(key)) {
-      const blob = await mediaBlob(key);
-      if (!blob) missingMedia.add(key);
-      inputs.set(key, blob ? new ME.Input({ source: new ME.BlobSource(blob), formats: [ME.MP4, ME.QTFF, ME.WEBM, ME.MATROSKA] }) : null);
-    }
-    return inputs.get(key);
-  };
+  const files = openClipFiles(ME);
+  const { inputOf, clipSound } = files;
   const pictures = new Map(); // clip id -> { next, left }
-  const sounds = new Map();
-  const clipSound = async (c) => {
-    if (!sounds.has(c.id)) {
-      const input = await inputOf(c);
-      const track = input && await openTrack(input, 'audio');
-      const from = (c.srcStartMs || 0) / 1000;
-      const speed = Math.max(0.25, Math.min(4, c.speed || 1));
-      const to = Math.min(from + c.durationMs * speed / 1000 + 1, sourceLengthMs(c) / 1000);
-      const sound = track && to > from ? await openSound(ME, track, from, to) : null;
-      sounds.set(c.id, sound && speed !== 1 ? changeSpeed(sound, speed) : sound);
-    }
-    return sounds.get(c.id);
-  };
 
   let output = null;
   try {
@@ -343,7 +415,7 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress }) {
       target: new ME.StreamTarget(writer.stream, { chunked: true, chunkSize: 4 * 2 ** 20 })
     });
     const videoOut = new ME.CanvasSource(canvas, { codec: codecs.video, bitrate });
-    output.addVideoTrack(videoOut, { frameRate: EXPORT_FPS });
+    output.addVideoTrack(videoOut, { frameRate: exportFps });
     const audioOut = sound ? new ME.AudioBufferSource({ codec: codecs.audio, bitrate: 192000 }) : null;
     if (audioOut) output.addAudioTrack(audioOut);
     await output.start();
@@ -377,7 +449,7 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress }) {
       exportPictures = now;
       renderPreviewFrame({ canvas, clean: true, scale, timeMs });
       exportPictures = null;
-      await videoOut.add(timeMs / 1000, 1 / EXPORT_FPS);
+      await videoOut.add(timeMs / 1000, 1 / exportFps);
       for (const reader of finished) await reader.all.return();
       if (performance.now() - rested > 40) {
         onProgress(i / frames);
@@ -393,8 +465,7 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress }) {
   } finally {
     exportPictures = null;
     for (const r of pictures.values()) await r.all.return().catch(() => {});
-    for (const s of sounds.values()) if (s) await s.close().catch(() => {});
     if (output && output.state !== 'finalized') await output.cancel().catch(() => {});
-    inputs.forEach((input) => { if (input) input.dispose(); });
+    await files.close();
   }
 }

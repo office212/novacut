@@ -80,7 +80,28 @@ function drawProceduralScene(ctx, preset, localMs, W, H) {
   ctx.restore();
 }
 
-function buildCssFilter(c, forceOriginal = false) {
+/** Every look, in the order the pickers show them. */
+const LOOKS = {
+  none: '',
+  vivid: 'saturate(170%) contrast(114%)',
+  cinema: 'contrast(118%) saturate(118%) sepia(22%) hue-rotate(-10deg) brightness(96%)',
+  warm: 'sepia(28%) saturate(135%)',
+  golden: 'sepia(38%) saturate(155%) brightness(106%) contrast(104%)',
+  cool: 'hue-rotate(185deg) saturate(118%)',
+  fade: 'contrast(84%) brightness(110%) saturate(78%)',
+  bw: 'grayscale(100%)',
+  noir: 'grayscale(100%) contrast(145%) brightness(90%)',
+  sepia: 'sepia(85%)',
+  neon: 'saturate(215%) contrast(120%) hue-rotate(18deg)',
+  dream: 'brightness(110%) saturate(128%) contrast(92%)',
+  vignette: '',
+  vhs: 'contrast(125%) saturate(85%) hue-rotate(-12deg)',
+  film8mm: 'sepia(45%) contrast(92%) brightness(105%)'
+};
+const LOOK_IDS = Object.keys(LOOKS);
+
+/** The color filter of a clip. `px` is how many canvas pixels one unit of the picture takes: blur is measured in those. */
+function buildCssFilter(c, forceOriginal = false, px = 1) {
   if (forceOriginal) return 'none';
   const parts = [];
   const b = 1 + (c.brightness || 0);
@@ -91,17 +112,14 @@ function buildCssFilter(c, forceOriginal = false) {
   if (ct !== 1) parts.push(`contrast(${Math.max(0, ct)})`);
   if (sat !== 1) parts.push(`saturate(${Math.max(0, sat)})`);
 
-  if (c.filter === 'bw') parts.push('grayscale(100%)');
-  else if (c.filter === 'sepia') parts.push('sepia(85%)');
-  else if (c.filter === 'warm') parts.push('sepia(28%) saturate(135%)');
-  else if (c.filter === 'cool') parts.push('hue-rotate(185deg) saturate(118%)');
-  else if (c.filter === 'vivid') parts.push('saturate(170%) contrast(114%)');
-  else if (c.filter === 'vhs') parts.push('contrast(125%) saturate(85%) hue-rotate(-12deg)');
-  else if (c.filter === 'film8mm') parts.push('sepia(45%) contrast(92%) brightness(105%)');
+  if (LOOKS[c.filter]) parts.push(LOOKS[c.filter]);
 
   if (c.warmth && Math.abs(c.warmth) > 0.02) {
     parts.push(`hue-rotate(${Math.round(-c.warmth * 25)}deg)`);
   }
+  if (c.hue) parts.push(`hue-rotate(${Math.round(c.hue)}deg)`);
+  const blur = (c.blur || 0) + (c.filter === 'dream' ? 1.2 : 0);
+  if (blur > 0) parts.push(`blur(${(blur * px).toFixed(2)}px)`);
   return parts.join(' ') || 'none';
 }
 
@@ -115,8 +133,25 @@ function drawClipVisual(ctx, c, sourceMs, W, H) {
     if (media) {
       const mw = media.videoWidth || media.naturalWidth || media.width;
       const mh = media.videoHeight || media.naturalHeight || media.height;
-      const scale = Math.max(W / mw, H / mh);
-      ctx.drawImage(media, (W - mw * scale) / 2, (H - mh * scale) / 2, mw * scale, mh * scale);
+      const place = (scale) => ctx.drawImage(media, (W - mw * scale) / 2, (H - mh * scale) / 2, mw * scale, mh * scale);
+      const cover = Math.max(W / mw, H / mh);
+      if (!c.fit || c.fit === 'fill') {
+        place(cover);
+      } else {
+        if (c.fit === 'blur') {
+          // The same picture, large and out of focus, fills what the whole picture leaves empty.
+          const m = ctx.getTransform();
+          const own = ctx.filter && ctx.filter !== 'none' ? ctx.filter + ' ' : '';
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, W, H);
+          ctx.clip();
+          ctx.filter = `${own}blur(${(Math.min(W, H) * 0.045 * Math.hypot(m.a, m.b)).toFixed(2)}px) brightness(62%)`;
+          place(cover * 1.18);
+          ctx.restore();
+        }
+        place(Math.min(W / mw, H / mh));
+      }
     } else {
       drawMissingMedia(ctx, c, W, H);
     }
@@ -127,21 +162,22 @@ function drawClipVisual(ctx, c, sourceMs, W, H) {
 
 function drawSingleClipContent(ctx, c, localMs, W, H, forceOriginal = false) {
   ctx.save();
-  ctx.filter = buildCssFilter(c, forceOriginal);
+  const m = ctx.getTransform();
+  const pose = clipPose(c, localMs);
+  ctx.filter = buildCssFilter(c, forceOriginal, Math.hypot(m.a, m.b));
   // Multiply: a transition may already be fading this clip in.
-  ctx.globalAlpha *= c.opacity !== undefined ? c.opacity : 1;
+  ctx.globalAlpha *= pose.opacity;
 
-  const cx = W / 2 + (c.posX || 0) * (W / 2);
-  const cy = H / 2 + (c.posY || 0) * (H / 2);
+  const cx = W / 2 + pose.posX * (W / 2);
+  const cy = H / 2 + pose.posY * (H / 2);
   ctx.translate(cx, cy);
   if (c.flipH || c.flipV) {
     ctx.scale(c.flipH ? -1 : 1, c.flipV ? -1 : 1);
   }
-  if (c.rotation) {
-    ctx.rotate((c.rotation * Math.PI) / 180);
+  if (pose.rotation) {
+    ctx.rotate((pose.rotation * Math.PI) / 180);
   }
-  const sc = c.scale || 1;
-  ctx.scale(sc, sc);
+  ctx.scale(pose.scale, pose.scale);
   ctx.translate(-W / 2, -H / 2);
 
   const sourceMs = clipSourceMs(c, localMs);
@@ -166,14 +202,94 @@ function drawSingleClipContent(ctx, c, localMs, W, H, forceOriginal = false) {
   }
   ctx.restore();
 
-  if (!forceOriginal && c.filter === 'vignette') {
+  if (forceOriginal) return;
+  const dark = Math.max(c.filter === 'vignette' || c.filter === 'noir' ? 0.78 : c.filter === 'cinema' ? 0.45 : 0, c.vignette || 0);
+  if (dark > 0) {
     const rad = Math.max(W, H) * 0.65;
     const vg = ctx.createRadialGradient(W / 2, H / 2, rad * 0.25, W / 2, H / 2, rad);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.78)');
+    vg.addColorStop(1, `rgba(0,0,0,${dark})`);
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, W, H);
   }
+  const grain = Math.max(c.filter === 'film8mm' || c.filter === 'vhs' ? 0.35 : 0, c.grain || 0);
+  if (grain > 0) drawGrain(ctx, grain, localMs, W, H);
+}
+
+let grainTile = null;
+/** Film grain: the same speckled tile, moved to another place for every picture. */
+function drawGrain(ctx, amount, localMs, W, H) {
+  if (!grainTile) {
+    grainTile = document.createElement('canvas');
+    grainTile.width = grainTile.height = 128;
+    const g = grainTile.getContext('2d');
+    const img = g.createImageData(128, 128);
+    let seed = 20261221; // always the same speckles, so two exports of a project are the same
+    for (let i = 0; i < img.data.length; i += 4) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const v = seed >>> 24;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  }
+  const frame = Math.floor(localMs / 40);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.clip();
+  ctx.globalAlpha *= Math.min(1, amount) * 0.42;
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.translate(-((frame * 53) % 128), -((frame * 31) % 128));
+  ctx.fillStyle = ctx.createPattern(grainTile, 'repeat');
+  ctx.fillRect(0, 0, W + 128, H + 128);
+  ctx.restore();
+}
+
+/** Every way one clip can follow another. */
+const TRANSITIONS = ['none', 'fade', 'slide', 'slideUp', 'push', 'zoom', 'spin', 'wipe', 'iris', 'dip', 'flash', 'glitch'];
+
+/** Draws the clip that comes in over the one that goes out, `k` of the way through (0 to 1). */
+function drawTransition(ctx, tr, k, drawOut, drawIn, W, H) {
+  if (tr === 'dip' || tr === 'flash') {
+    // Through black or white: the old clip goes, then the new one comes.
+    (k < 0.5 ? drawOut : drawIn)();
+    ctx.save();
+    ctx.globalAlpha = 1 - Math.abs(k - 0.5) * 2;
+    ctx.fillStyle = tr === 'dip' ? '#000000' : '#FFFFFF';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+    return;
+  }
+  const ease = 1 - Math.pow(1 - k, 3);
+  ctx.save();
+  if (tr === 'push') ctx.translate(-ease * W, 0);
+  drawOut();
+  ctx.restore();
+  ctx.save();
+  if (tr === 'fade') ctx.globalAlpha = k;
+  else if (tr === 'slide' || tr === 'push') ctx.translate((1 - ease) * W, 0);
+  else if (tr === 'slideUp') ctx.translate(0, (1 - ease) * H);
+  else if (tr === 'zoom' || tr === 'spin') {
+    const sc = 0.65 + 0.35 * k;
+    ctx.translate(W / 2, H / 2);
+    if (tr === 'spin') ctx.rotate((1 - ease) * -Math.PI / 2);
+    ctx.scale(sc, sc);
+    ctx.translate(-W / 2, -H / 2);
+    ctx.globalAlpha = k;
+  } else if (tr === 'wipe') {
+    ctx.beginPath();
+    ctx.rect(0, 0, W * k, H);
+    ctx.clip();
+  } else if (tr === 'iris') {
+    ctx.beginPath();
+    ctx.arc(W / 2, H / 2, Math.max(0, Math.hypot(W, H) / 2 * ease), 0, Math.PI * 2);
+    ctx.clip();
+  } else if (tr === 'glitch') {
+    ctx.translate((Math.sin(k * 30) * (1 - k)) * 22, 0);
+  }
+  drawIn();
+  ctx.restore();
 }
 
 function drawTransformGizmo(ctx, x, y, w, h) {
@@ -199,6 +315,136 @@ function drawTransformGizmo(ctx, x, y, w, h) {
     ctx.stroke();
   });
   ctx.restore();
+}
+
+const TEXT_FONTS = {
+  sans: "'Heebo', 'Inter', sans-serif",
+  serif: "Georgia, 'Times New Roman', 'Frank Ruehl CLM', serif",
+  mono: "'JetBrains Mono', 'Courier New', monospace",
+  display: "Impact, 'Arial Narrow', 'Heebo', sans-serif"
+};
+const TEXT_ANIM_MS = 400;
+
+function textFont(tl, fontPx) {
+  return `${tl.font === 'serif' ? 700 : 800} ${fontPx}px ${TEXT_FONTS[tl.font] || TEXT_FONTS.sans}`;
+}
+
+/** The lines of a title and the box they take, in the renderer's own units. */
+function measureTextLayer(ctx, tl, H, text) {
+  const fontPx = Math.max(12, Math.round((tl.sizeSp || 30) * (H / 640)));
+  ctx.font = textFont(tl, fontPx);
+  const lines = String(text !== undefined ? text : tl.text).split('\n').slice(0, 8);
+  const lineH = fontPx * 1.25;
+  return { fontPx, lines, lineH, w: Math.max(...lines.map(l => ctx.measureText(l).width)), h: lineH * lines.length };
+}
+
+/** One title, at a moment inside it: its entrance, its exit, and its style. */
+function drawTextLayer(ctx, tl, localMs, W, H, selected) {
+  let alpha = 1, dy = 0, scale = 1;
+  let shownText = tl.text;
+  const animIn = tl.animIn || 'none';
+  if (animIn !== 'none' && animIn !== 'karaoke' && localMs < TEXT_ANIM_MS) {
+    const k = Math.max(0, localMs / TEXT_ANIM_MS);
+    if (animIn === 'fade') alpha = k;
+    else if (animIn === 'slide-up') { dy = (1 - k) * 45; alpha = k; }
+    else if (animIn === 'slide-down') { dy = -(1 - k) * 45; alpha = k; }
+    else if (animIn === 'zoom') { scale = 0.5 + 0.5 * k; alpha = k; }
+    else if (animIn === 'pop') { scale = k < 0.7 ? 0.3 + (k / 0.7) * 0.9 : 1.2 - ((k - 0.7) / 0.3) * 0.2; }
+    else if (animIn === 'bounce') { dy = -Math.abs(Math.cos(k * Math.PI * 2.5)) * (1 - k) * 70; alpha = Math.min(1, k * 3); }
+    else if (animIn === 'typewriter') {
+      shownText = tl.text.slice(0, Math.max(1, Math.floor(tl.text.length * k)));
+    }
+  }
+  const left = tl.durationMs - localMs;
+  const animOut = tl.animOut || 'none';
+  if (animOut !== 'none' && left < TEXT_ANIM_MS) {
+    const k = Math.max(0, left / TEXT_ANIM_MS);
+    alpha *= k;
+    if (animOut === 'slide-down') dy += (1 - k) * 45;
+    else if (animOut === 'zoom') scale *= 0.6 + 0.4 * k;
+  }
+
+  const box = measureTextLayer(ctx, tl, H, shownText);
+  const { fontPx, lines, lineH } = box;
+  const m = ctx.getTransform();
+  const px = Math.hypot(m.a, m.b); // shadows are measured in canvas pixels
+  ctx.save();
+  ctx.translate((tl.posX || 0.5) * W, (tl.posY || 0.5) * H + dy);
+  ctx.scale(scale, scale);
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+
+  if (tl.bgColor && tl.bgColor !== 'transparent') {
+    ctx.fillStyle = tl.bgColor;
+    ctx.beginPath();
+    ctx.roundRect(-box.w / 2 - 14, -box.h / 2 - 4, box.w + 28, box.h + 8, 10);
+    ctx.fill();
+  }
+  const color = tl.color || '#FFFFFF';
+  const drawLines = (fill) => {
+    lines.forEach((line, i) => {
+      const y = (i - (lines.length - 1) / 2) * lineH;
+      if (tl.stroke > 0) {
+        ctx.strokeStyle = tl.strokeColor || '#000000';
+        ctx.lineWidth = tl.stroke * (H / 640) * 2;
+        ctx.strokeText(line, 0, y);
+      }
+      ctx.fillStyle = fill;
+      ctx.fillText(line, 0, y);
+    });
+  };
+  if (tl.fx === 'shadow') {
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = fontPx * 0.18 * px;
+    ctx.shadowOffsetY = fontPx * 0.08 * px;
+  } else if (tl.fx === 'glow') {
+    ctx.shadowColor = color;
+    ctx.shadowBlur = fontPx * 0.5 * px;
+  }
+  if (animIn === 'karaoke') {
+    // Every word lights up in its turn; the ones still to come wait in white.
+    const words = tl.text.split(/\s+/).filter(Boolean);
+    const done = Math.min(1, Math.ceil((localMs + 1) / Math.max(1, tl.durationMs - TEXT_ANIM_MS) * words.length) / Math.max(1, words.length));
+    drawLines(color === '#FFFFFF' ? 'rgba(255,255,255,0.55)' : '#FFFFFF');
+    ctx.shadowColor = 'transparent';
+    const rtl = /[\u0590-\u08FF]/.test(tl.text);
+    let before = 0;
+    const total = lines.reduce((sum, l) => sum + l.length, 0) || 1;
+    lines.forEach((line, i) => {
+      // How much of this line has been said, by its share of the letters.
+      const part = Math.max(0, Math.min(1, (done * total - before) / Math.max(1, line.length)));
+      before += line.length;
+      const lw = ctx.measureText(line).width;
+      const shown = wordEdge(ctx, line, part) ;
+      if (shown <= 0) return;
+      const y = (i - (lines.length - 1) / 2) * lineH;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rtl ? lw / 2 - shown : -lw / 2, y - lineH / 2, shown, lineH);
+      ctx.clip();
+      ctx.fillStyle = color;
+      ctx.fillText(line, 0, y);
+      ctx.restore();
+    });
+  } else {
+    drawLines(color);
+  }
+  ctx.shadowColor = 'transparent';
+
+  if (selected) drawTransformGizmo(ctx, -box.w / 2 - 18, -box.h / 2 - 8, box.w + 36, box.h + 16);
+  ctx.restore();
+}
+
+/** Width of the words of a line that are lit when `part` of its letters are: whole words only. */
+function wordEdge(ctx, line, part) {
+  if (part >= 1) return ctx.measureText(line).width;
+  let end = 0;
+  const re = /\S+/g;
+  let word;
+  while ((word = re.exec(line)) && (word.index + word[0].length) / line.length <= part + 1e-6) end = word.index + word[0].length;
+  return end ? ctx.measureText(line.slice(0, end)).width : 0;
 }
 
 /** The size the renderer works in; exports draw the same picture larger. */
@@ -307,26 +553,9 @@ function renderPreviewFrame(opts) {
       const trMs = active.transitionMs || 600;
       if (prev) {
         // The outgoing clip goes on under the incoming one, so its movement doesn't stop at the cut.
-        drawSingleClipContent(ctx, prev, timeMs - prev.startMs, W, H);
-        const k = Math.max(0, Math.min(1, localMs / trMs));
-        ctx.save();
-        if (tr === 'fade') ctx.globalAlpha = k;
-        else if (tr === 'slide') ctx.translate((1 - k) * W, 0);
-        else if (tr === 'zoom') {
-          const sc = 0.65 + 0.35 * k;
-          ctx.translate(W / 2, H / 2);
-          ctx.scale(sc, sc);
-          ctx.translate(-W / 2, -H / 2);
-          ctx.globalAlpha = k;
-        } else if (tr === 'wipe') {
-          ctx.beginPath();
-          ctx.rect(0, 0, W * k, H);
-          ctx.clip();
-        } else if (tr === 'glitch') {
-          ctx.translate((Math.sin(k * 30) * (1 - k)) * 22, 0);
-        }
-        drawSingleClipContent(ctx, active, localMs, W, H);
-        ctx.restore();
+        drawTransition(ctx, tr, Math.max(0, Math.min(1, localMs / trMs)),
+          () => drawSingleClipContent(ctx, prev, timeMs - prev.startMs, W, H),
+          () => drawSingleClipContent(ctx, active, localMs, W, H), W, H);
       } else {
         drawSingleClipContent(ctx, active, localMs, W, H);
       }
@@ -443,48 +672,7 @@ function renderPreviewFrame(opts) {
   if (!state.trackMuted.text) {
     (p.textLayers || []).forEach(tl => {
       if (!tl.text || timeMs < tl.startMs || timeMs >= tl.startMs + tl.durationMs) return;
-      const localMs = timeMs - tl.startMs;
-      let alpha = 1, dy = 0, scale = 1;
-      let shownText = tl.text;
-      const animDur = 400;
-      if (tl.animIn && tl.animIn !== 'none' && localMs < animDur) {
-        const k = Math.max(0, localMs / animDur);
-        if (tl.animIn === 'fade') alpha = k;
-        else if (tl.animIn === 'slide-up') { dy = (1 - k) * 45; alpha = k; }
-        else if (tl.animIn === 'slide-down') { dy = -(1 - k) * 45; alpha = k; }
-        else if (tl.animIn === 'zoom') { scale = 0.5 + 0.5 * k; alpha = k; }
-        else if (tl.animIn === 'pop') { scale = k < 0.7 ? 0.3 + (k / 0.7) * 0.9 : 1.2 - ((k - 0.7) / 0.3) * 0.2; }
-        else if (tl.animIn === 'typewriter') {
-          shownText = tl.text.slice(0, Math.max(1, Math.floor(tl.text.length * k)));
-        }
-      }
-      const fontPx = Math.max(12, Math.round((tl.sizeSp || 30) * (H / 640)));
-      ctx.save();
-      const tx = (tl.posX || 0.5) * W;
-      const ty = (tl.posY || 0.5) * H + dy;
-      ctx.translate(tx, ty);
-      ctx.scale(scale, scale);
-      ctx.globalAlpha = alpha;
-      ctx.font = `800 ${fontPx}px 'Heebo', 'Inter', sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-
-      const metrics = ctx.measureText(shownText);
-      const tw = metrics.width;
-      const th = fontPx * 1.25;
-      if (tl.bgColor && tl.bgColor !== 'transparent') {
-        ctx.fillStyle = tl.bgColor;
-        ctx.beginPath();
-        ctx.roundRect(-tw / 2 - 14, -th / 2 - 4, tw + 28, th + 8, 10);
-        ctx.fill();
-      }
-      ctx.fillStyle = tl.color || '#FFFFFF';
-      ctx.fillText(shownText, 0, 0);
-
-      if (!clean && state.selectedType === 'text' && state.selectedId === tl.id) {
-        drawTransformGizmo(ctx, -tw / 2 - 18, -th / 2 - 8, tw + 36, th + 16);
-      }
-      ctx.restore();
+      drawTextLayer(ctx, tl, timeMs - tl.startMs, W, H, !clean && state.selectedType === 'text' && state.selectedId === tl.id);
     });
   }
 

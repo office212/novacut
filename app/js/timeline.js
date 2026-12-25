@@ -149,7 +149,12 @@ function renderTimeline() {
     ctx.fill();
     ctx.save();
     ctx.clip();
-    if (type === 'audio') drawWaveform(ctx, item, x, w, top, h, scrollX, scrollX + W);
+    if (type === 'audio') {
+      drawWaveform(ctx, item, x, w, top, h, scrollX, scrollX + W);
+      drawFades(ctx, item, x, w, top, h);
+    } else if (type === 'clip') {
+      drawClipStrip(ctx, item, x, w, top, h, scrollX + HEADER_W, scrollX + W);
+    }
     // Keep the name readable when the start of a long clip is scrolled away.
     const tx = Math.min(Math.max(x + 10, scrollX + HEADER_W + 8), x + w - 24);
     ctx.fillStyle = '#FFFFFF';
@@ -181,6 +186,20 @@ function renderTimeline() {
     const filter = c.filter && c.filter !== 'none' ? ` • ${t('filter_' + c.filter)}` : '';
     drawItem(c, 'clip', 33, 52, c.pip ? col.pip : col.clip[idx % 2], (c.pip ? 'PIP · ' : '') + (c.name || 'Clip'),
       `${(c.durationMs / 1000).toFixed(1)}s • ${c.speed || 1}x${filter}`);
+    // Keyframes: a small diamond at each one.
+    (c.keyframes || []).forEach((k) => {
+      const kx = timeToX(c.startMs + Math.min(k.t, c.durationMs));
+      if (!visible(kx, 1)) return;
+      ctx.save();
+      ctx.translate(Math.max(timeToX(c.startMs) + 6, Math.min(timeToX(c.startMs + c.durationMs) - 6, kx)), 33 + 52 - 8);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#FF7A1A';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.strokeRect(-3, -3, 6, 6);
+      ctx.restore();
+    });
   });
   (p.clips || []).forEach((c) => {
     if (c.pip || !c.transitionIn || c.transitionIn === 'none' || !(c.startMs > 0)) return;
@@ -247,11 +266,155 @@ function renderTimeline() {
   });
 }
 
+/** The slopes of a sound that fades in or out. */
+function drawFades(ctx, a, x, w, top, h) {
+  const px = (ms) => Math.min(w, (ms / 1000) * state.pxPerSec);
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  if (a.fadeInMs > 0) {
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x + px(a.fadeInMs), top);
+    ctx.lineTo(x, top + h);
+    ctx.fill();
+  }
+  if (a.fadeOutMs > 0) {
+    ctx.beginPath();
+    ctx.moveTo(x + w, top);
+    ctx.lineTo(x + w - px(a.fadeOutMs), top);
+    ctx.lineTo(x + w, top + h);
+    ctx.fill();
+  }
+}
+
+/********************************************************************
+ * FILMSTRIP: small pictures of every clip along the video lane
+ ********************************************************************/
+const THUMB_H = 96;
+const clipThumbs = new Map();   // key -> canvas
+const thumbJobs = [];           // video pictures still to make: { key, sec, id }
+const thumbVideos = new Map();  // media key -> a player used only for these pictures
+let thumbBusy = false;
+let thumbRedraw = 0;
+
+function thumbCanvas(w, h, paint) {
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(w));
+  cv.height = Math.max(1, Math.round(h));
+  paint(cv.getContext('2d'), cv.width, cv.height);
+  return cv;
+}
+
+function redrawTimelineSoon() {
+  if (thumbRedraw || state.view !== 'editor') return;
+  thumbRedraw = requestAnimationFrame(() => { thumbRedraw = 0; renderTimeline(); });
+}
+
+async function makeVideoThumbs() {
+  if (thumbBusy) return;
+  thumbBusy = true;
+  while (thumbJobs.length) {
+    const job = thumbJobs.shift();
+    try {
+      let v = thumbVideos.get(job.key);
+      if (!v) {
+        const url = await mediaUrl(job.key);
+        if (!url) continue;
+        v = document.createElement('video');
+        v.muted = true;
+        v.playsInline = true;
+        v.preload = 'auto';
+        await loadElement(v, 'loadeddata', url);
+        thumbVideos.set(job.key, v);
+        if (thumbVideos.size > 3) {
+          const [oldKey, old] = thumbVideos.entries().next().value;
+          thumbVideos.delete(oldKey);
+          old.removeAttribute('src');
+          old.load();
+        }
+      }
+      if (Math.abs(v.currentTime - job.sec) > 0.01) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 1500);
+          v.onseeked = () => { clearTimeout(timer); resolve(); };
+          v.currentTime = job.sec;
+        });
+      }
+      if (!v.videoWidth) continue;
+      clipThumbs.set(job.id, thumbCanvas(THUMB_H * v.videoWidth / v.videoHeight, THUMB_H, (ctx, w, h) => ctx.drawImage(v, 0, 0, w, h)));
+      redrawTimelineSoon();
+    } catch (e) {
+      // A file that can't be opened simply has no pictures.
+    }
+  }
+  thumbBusy = false;
+}
+
+/** A small picture of a clip at a moment of its source, or null while it is being made. */
+function clipThumb(c, sourceMs) {
+  if (clipThumbs.size > 600) clipThumbs.clear();
+  if (c.type === 'image') {
+    const id = 'img:' + c.imgKey;
+    if (!clipThumbs.has(id)) {
+      const img = clipImage(c);
+      if (!img) return null;
+      clipThumbs.set(id, thumbCanvas(THUMB_H * img.naturalWidth / img.naturalHeight, THUMB_H, (ctx, w, h) => ctx.drawImage(img, 0, 0, w, h)));
+    }
+    return clipThumbs.get(id);
+  }
+  if (c.type === 'video') {
+    const key = mediaKeyOf(c);
+    // At most 120 pictures of a file, however long it is.
+    const step = Math.max(1, Math.ceil(sourceLengthMs(c) / 1000 / 120));
+    const sec = Math.floor(sourceMs / 1000 / step) * step;
+    const id = `vid:${key}:${sec}`;
+    if (clipThumbs.has(id)) return clipThumbs.get(id);
+    if (key && !missingMedia.has(key) && !exportInProgress && !thumbJobs.some(j => j.id === id)) {
+      thumbJobs.push({ key, sec: sec + 0.05, id });
+      makeVideoThumbs();
+    }
+    return clipThumbs.get(`vid:${key}:0`) || null;
+  }
+  if (c.type === 'color') return null;
+  const preset = c.scenePreset || 'neonCity';
+  const id = `scene:${preset}:${Math.floor(sourceMs / 700)}`;
+  if (!clipThumbs.has(id)) {
+    clipThumbs.set(id, thumbCanvas(THUMB_H * 0.75, THUMB_H, (ctx, w, h) => drawProceduralScene(ctx, preset, Math.floor(sourceMs / 700) * 700, w, h)));
+  }
+  return clipThumbs.get(id);
+}
+
+/** Fills a clip on the timeline with its pictures, darker at the top where its name goes. */
+function drawClipStrip(ctx, c, x, w, top, h, fromX, toX) {
+  if (c.type === 'color') {
+    ctx.fillStyle = c.src || '#6366F1';
+    ctx.fillRect(x, top, w, h);
+  } else {
+    const p = activeProject();
+    const tileW = Math.max(26, Math.round(h * p.outW / p.outH));
+    for (let i = Math.max(0, Math.floor((fromX - x) / tileW)); x + i * tileW < Math.min(x + w, toX); i++) {
+      const localMs = Math.min(c.durationMs, ((i + 0.5) * tileW / state.pxPerSec) * 1000);
+      const thumb = clipThumb(c, clipSourceMs(c, localMs));
+      if (!thumb) continue;
+      // Cut the middle out of the picture, in the shape of the tile.
+      const k = Math.max(tileW / thumb.width, h / thumb.height);
+      const sw = tileW / k;
+      const sh = h / k;
+      ctx.drawImage(thumb, (thumb.width - sw) / 2, (thumb.height - sh) / 2, sw, sh, x + i * tileW, top, tileW, h);
+    }
+  }
+  const shade = ctx.createLinearGradient(0, top, 0, top + h);
+  shade.addColorStop(0, 'rgba(0,0,0,0.72)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.3)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(x, top, w, h);
+}
+
 /** The real waveform for imported sounds; the built-in ones show their beat. */
 function drawWaveform(ctx, a, x, w, top, h, fromX, toX) {
   ctx.fillStyle = 'rgba(255,255,255,0.34)';
-  const peaks = a.type === 'file' ? peaksOf(a.mediaKey) : null;
-  if (a.type === 'file' && !peaks) return;
+  const key = soundKeyOf(a);
+  const peaks = key ? (soundBuffer(a) ? peaksOf(key) : null) : null;
+  if (key && !peaks) return;
   const first = Math.max(0, Math.floor((fromX - x) / 4));
   for (let i = first; x + i * 4 < Math.min(x + w, toX); i++) {
     const ms = (i * 4 / state.pxPerSec) * 1000;

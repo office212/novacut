@@ -22,6 +22,8 @@ function splitSelectedClip() {
   second.id = uid();
   second.name = (c.name || 'Clip') + ' (2)';
   // Each part keeps its own piece of the file, and the cut itself is seamless.
+  sliceKeyframes(second, local, full);
+  sliceKeyframes(c, 0, local);
   trimSource(second, 'start', local);
   second.startMs = c.startMs + local;
   second.durationMs = full - local;

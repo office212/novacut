@@ -17,6 +17,7 @@ let modalReturnFocus = null;
 
 function closeModal() {
   if (exportInProgress) return; // only Cancel stops an export
+  stopSoundPreview();
   const bd = document.getElementById('modalBackdrop');
   bd.classList.add('hidden');
   bd.classList.remove('flex');
