@@ -93,12 +93,12 @@ function createDefaultProjects() {
     ],
     audioTracks: [
       {
-        id: 'a1', type: 'music', mood: 'upbeat', name: 'Future Bass 120BPM',
+        id: 'a1', type: 'music', genre: 'synthwave', name: 'Synthwave',
         startMs: 0, durationMs: 11000, srcOffsetMs: 0, volume: 0.85, muted: false, fadeInMs: 500, fadeOutMs: 800
       },
       {
-        id: 'a2', type: 'sfx', sfxType: 'whoosh', name: 'Whoosh Transition',
-        startMs: 3500, durationMs: 950, srcOffsetMs: 0, volume: 1.0, muted: false, fadeInMs: 0, fadeOutMs: 0
+        id: 'a2', type: 'sfx', sfx: 'whoosh', name: 'Whoosh',
+        startMs: 3300, durationMs: 700, srcOffsetMs: 0, volume: 1.0, muted: false, fadeInMs: 0, fadeOutMs: 0
       }
     ],
     markers: [3600, 7600]
@@ -139,7 +139,7 @@ function createDefaultProjects() {
     shapes: [],
     audioTracks: [
       {
-        id: 'a201', type: 'music', mood: 'calm', name: 'Ambient Piano Pad',
+        id: 'a201', type: 'music', genre: 'piano', name: 'Piano Moments',
         startMs: 0, durationMs: 9000, srcOffsetMs: 0, volume: 0.8, muted: false, fadeInMs: 400, fadeOutMs: 600
       }
     ],
@@ -180,8 +180,11 @@ function loadState() {
 }
 
 const NUMBER_FIELDS = ['srcStartMs', 'sourceDurationMs', 'speed', 'volume', 'scale', 'rotation', 'posX', 'posY', 'brightness', 'contrast',
-  'saturation', 'warmth', 'opacity', 'transitionMs', 'pipCorner', 'sizeSp', 'size', 'strokeWidth'];
-const TEXT_FIELDS = ['name', 'type', 'text', 'filter', 'shape', 'mood', 'src', 'scenePreset', 'transitionIn', 'animIn', 'splitMode', 'color', 'bgColor', 'imgKey', 'mediaKey'];
+  'saturation', 'warmth', 'opacity', 'transitionMs', 'pipCorner', 'sizeSp', 'size', 'strokeWidth', 'hue', 'blur', 'vignette', 'grain', 'stroke',
+  'fadeInMs', 'fadeOutMs'];
+const TEXT_FIELDS = ['name', 'type', 'text', 'filter', 'shape', 'mood', 'src', 'scenePreset', 'transitionIn', 'animIn', 'animOut', 'splitMode', 'color',
+  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx'];
+const COLOR_FIELDS = ['color', 'bgColor', 'strokeColor'];
 
 /**
  * Makes saved or imported data safe to use. A project file can come from anyone, and its values end
@@ -198,6 +201,11 @@ function normalizeProject(raw) {
     TEXT_FIELDS.forEach((k) => { if (k in item && typeof item[k] !== 'string') delete item[k]; });
     if ('imgData' in item && !/^data:image\/[\w+.-]+;base64,/.test(item.imgData)) delete item.imgData;
     if (!(item.speed > 0)) delete item.speed;
+    COLOR_FIELDS.forEach((k) => { if (k in item && !/^(#[0-9a-f]{3,8}|transparent)$/i.test(item[k])) delete item[k]; });
+    if ('keyframes' in item) {
+      item.keyframes = cleanKeyframes(item.keyframes);
+      if (!item.keyframes) delete item.keyframes;
+    }
     return item;
   });
   const p = raw || {};

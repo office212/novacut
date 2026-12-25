@@ -1,6 +1,9 @@
 /********************************************************************
  * 6. ONE-CLICK CREATIVE STUDIO SHELF (NO MODAL FRICTION!)
  ********************************************************************/
+let soundTab = 'music'; // what the audio shelf shows: 'music' or 'sfx'
+let musicCat = 'all';
+
 function renderShelf() {
   const body = document.getElementById('shelfBody');
   if (!body) return;
@@ -23,9 +26,15 @@ function renderShelf() {
     upBtn.addEventListener('click', () => document.getElementById('fileInputMedia').click());
     body.appendChild(upBtn);
 
+    const magicBtn = document.createElement('button');
+    magicBtn.id = 'btnMagicEdit';
+    magicBtn.className = 'magic-btn w-full py-2.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5';
+    magicBtn.innerHTML = `${icon('wand-sparkles')}<span>${t('magicEdit')}</span>`;
+    magicBtn.addEventListener('click', openMagicModal);
+    body.appendChild(magicBtn);
+
     const lbl = document.createElement('div');
-    lbl.className = 'text-[11px] font-extrabold pt-1';
-    lbl.style.color = 'var(--text-2)';
+    lbl.className = 'sec-label';
     lbl.textContent = t('builtInScenes');
     body.appendChild(lbl);
 
@@ -112,16 +121,47 @@ function renderShelf() {
           posX: 0.5, posY: 0.88, sizeSp: 25, color: '#FFD60A', bgColor: '#000000',
           font: 'sans', animIn: 'typewriter', animOut: 'fade'
         })
+      },
+      {
+        label: t('addSubtitle'),
+        sub: t('outline'),
+        create: () => captionLayer(state.timeMs, 2600, t('newCaption'))
+      },
+      {
+        label: t('addKaraoke'),
+        sub: t('choice_karaoke'),
+        create: () => ({
+          id: uid(), text: t('newKaraoke'),
+          startMs: state.timeMs, durationMs: 3200,
+          posX: 0.5, posY: 0.8, sizeSp: 30, color: '#FFD60A', bgColor: 'transparent',
+          font: 'display', stroke: 2.5, fx: 'shadow', animIn: 'karaoke', animOut: 'fade'
+        })
+      },
+      {
+        label: t('addGlow'),
+        sub: t('fx_glow'),
+        create: () => ({
+          id: uid(), text: t('newBadge'),
+          startMs: state.timeMs, durationMs: 3000,
+          posX: 0.5, posY: 0.5, sizeSp: 44, color: '#22D3EE', bgColor: 'transparent',
+          font: 'sans', fx: 'glow', animIn: 'bounce', animOut: 'zoom'
+        })
       }
     ];
 
     presets.forEach(pr => {
       const b = document.createElement('button');
       b.className = 'chip-btn w-full p-2.5 rounded-xl text-start flex items-center justify-between';
+      const look = pr.create();
+      const outline = look.stroke ? '-webkit-text-stroke: 1px #000; paint-order: stroke fill;' : '';
+      const glow = look.fx === 'glow' ? `text-shadow: 0 0 10px ${look.color};` : look.fx === 'shadow' ? 'text-shadow: 0 2px 4px rgba(0,0,0,.8);' : '';
       b.innerHTML = `
-        <div>
-          <div class="text-xs font-extrabold">${pr.label}</div>
-          <div class="text-[10px]" style="color: var(--text-2);">${pr.sub}</div>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="text-chip" style="color: ${look.color}; background: ${look.bgColor === 'transparent' ? '#3F3F46' : look.bgColor}; font-family: ${TEXT_FONTS[look.font] || TEXT_FONTS.sans}; ${outline} ${glow}">Aa</span>
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold truncate">${pr.label}</div>
+            <div class="text-[10px] truncate" style="color: var(--text-2);">${pr.sub}</div>
+          </div>
         </div>
         <span class="text-sm font-black text-accent">+</span>
       `;
@@ -137,6 +177,13 @@ function renderShelf() {
       });
       body.appendChild(b);
     });
+
+    const srtBtn = document.createElement('button');
+    srtBtn.id = 'btnImportCaptions';
+    srtBtn.className = 'chip-btn w-full py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5';
+    srtBtn.innerHTML = `${icon('captions')}<span>${t('importCaptions')}</span>`;
+    srtBtn.addEventListener('click', () => document.getElementById('fileInputCaptions').click());
+    body.appendChild(srtBtn);
   } else if (state.activeShelf === 'stickers') {
     const shapes = [
       { shape: 'circle', label: t('shape_circle'), col: '#FF6B35' },
@@ -167,7 +214,7 @@ function renderShelf() {
     });
     body.appendChild(sGrid);
 
-    const emojis = ['🔥', '✨', '🚀', '💯', '🎯', '⭐', '💎', '🎉', '👑', '⚡', '❤️', '🎬'];
+    const emojis = ['🔥', '✨', '🚀', '💯', '🎯', '⭐', '💎', '🎉', '👑', '⚡', '❤️', '🎬', '😂', '😍', '👏', '👍', '🙏', '💪', '🎵', '📍', '✅', '❌', '➡️', '💬'];
     const eGrid = document.createElement('div');
     eGrid.className = 'grid grid-cols-4 gap-1.5 pt-1';
     emojis.forEach(em => {
@@ -198,39 +245,94 @@ function renderShelf() {
     upAudioBtn.addEventListener('click', () => document.getElementById('fileInputMedia').click());
     body.appendChild(upAudioBtn);
 
-    const items = [
-      { type: 'music', mood: 'upbeat', label: t('addMusicUpbeat'), dur: 10000 },
-      { type: 'music', mood: 'calm', label: t('addMusicCalm'), dur: 10000 },
-      { type: 'music', mood: 'dramatic', label: t('addMusicDramatic'), dur: 10000 },
-      { type: 'sfx', mood: 'upbeat', label: t('addSfxPop'), dur: 1100 },
-      { type: 'sfx', mood: 'calm', label: t('addSfxDing'), dur: 1300 },
-      { type: 'sfx', mood: 'dramatic', label: t('addSfxWhoosh'), dur: 1100 }
-    ];
-    items.forEach(it => {
-      const b = document.createElement('button');
-      b.className = 'chip-btn w-full py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-between';
-      b.innerHTML = `<span>${it.label}</span><span class="text-accent font-black">+</span>`;
-      b.addEventListener('click', () => {
-        pushUndo();
-        const a = {
-          id: uid(), type: it.type, mood: it.mood,
-          name: it.label,
-          startMs: it.type === 'sfx' ? state.timeMs : 0,
-          durationMs: it.dur, volume: 0.9, muted: false
-        };
-        p.audioTracks.push(a);
-        state.selectedType = 'audio';
-        state.selectedId = a.id;
-        playSynthTone(it.type === 'sfx' ? 587.3 : 440, 0.22, 'sine', 0.08);
-        saveProjects();
-        refreshEditorUI();
-        showToast(a.name + ' ✓');
+    if (canRecordVoice()) {
+      const recBtn = document.createElement('button');
+      recBtn.id = 'btnVoiceOver';
+      recBtn.className = `${voiceRecording ? 'rec-btn recording' : 'chip-btn'} w-full py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5`;
+      recBtn.innerHTML = `${voiceRecording ? '<span class="rec-dot"></span>' : icon('mic')}<span>${t(voiceRecording ? 'stopRecording' : 'recordVoice')}</span>`;
+      recBtn.addEventListener('click', () => (voiceRecording ? stopVoiceOver() : startVoiceOver()));
+      body.appendChild(recBtn);
+    }
+
+    // The library: tracks and effects that NovaCut makes itself, so they are free to use anywhere.
+    const tabs = document.createElement('div');
+    tabs.className = 'seg';
+    tabs.innerHTML = ['music', 'sfx'].map(k => `<button data-sound-tab="${k}" class="${soundTab === k ? 'active' : ''}">${icon(k === 'music' ? 'music' : 'audio-lines')}<span>${t(k === 'music' ? 'libMusic' : 'libEffects')}</span></button>`).join('');
+    tabs.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { soundTab = b.dataset.soundTab; renderShelf(); }));
+    body.appendChild(tabs);
+
+    const soundRow = (key, title, sub, colors, onAdd) => {
+      const on = soundPreview && soundPreview.key === key;
+      const row = document.createElement('div');
+      row.className = 'track-row' + (on ? ' playing' : '');
+      row.dataset.sound = key;
+      row.style.setProperty('--a', colors[0]);
+      row.style.setProperty('--b', colors[1]);
+      row.innerHTML = `
+        <button class="track-cover" data-sound-play aria-label="${esc(t(on ? 'stopListening' : 'listen'))} ${esc(title)}">
+          ${on && !soundPreview.src ? `<span class="spin">${icon('loader-circle')}</span>` : icon(on ? 'pause' : 'play')}
+          ${on && soundPreview.src ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}
+        </button>
+        <span class="track-text"><b>${esc(title)}</b><small>${esc(sub)}</small></span>
+        <button class="track-add" data-sound-add aria-label="${esc(t('addToTimeline'))} ${esc(title)}" title="${esc(t('addToTimeline'))}">${icon('plus')}</button>
+      `;
+      row.querySelector('[data-sound-play]').addEventListener('click', () => {
+        const started = toggleSoundPreview(key);
+        renderShelf();
+        started.then(() => { if (state.activeShelf === 'audio') renderShelf(); });
       });
-      body.appendChild(b);
-    });
+      row.querySelector('[data-sound-add]').addEventListener('click', onAdd);
+      return row;
+    };
+    const addSound = (a) => {
+      pushUndo();
+      stopSoundPreview();
+      p.audioTracks.push(a);
+      state.selectedType = 'audio';
+      state.selectedId = a.id;
+      soundBuffer(a); // starts making it, so it is ready when Play is pressed
+      saveProjects();
+      refreshEditorUI();
+      renderShelf();
+      showToast(a.name + ' ✓');
+    };
+
+    if (soundTab === 'music') {
+      const cats = document.createElement('div');
+      cats.className = 'cat-row';
+      cats.innerHTML = MUSIC_CATEGORIES.map(c => `<button data-music-cat="${c}" class="${musicCat === c ? 'active' : ''}">${t('musicCat_' + c)}</button>`).join('');
+      cats.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { musicCat = b.dataset.musicCat; renderShelf(); }));
+      body.appendChild(cats);
+      const list = document.createElement('div');
+      list.className = 'track-list';
+      MUSIC_TRACKS.filter(tr => musicCat === 'all' || tr.cat === musicCat).forEach((tr) => {
+        list.appendChild(soundRow(`${BUILT_IN}music:${tr.id}`, tr.name, `${t('musicCat_' + tr.cat)} · \u2066${tr.bpm} BPM\u2069`, tr.colors, () => {
+          const hasVideo = (p.clips || []).length > 0;
+          addSound({
+            id: uid(), type: 'music', genre: tr.id, name: tr.name, startMs: 0,
+            durationMs: hasVideo ? videoDurationMs(p) : Math.round(MUSIC_BARS * 4 * 60000 / tr.bpm),
+            volume: 0.85, muted: false, fadeInMs: 0, fadeOutMs: 800
+          });
+        }));
+      });
+      body.appendChild(list);
+    } else {
+      const list = document.createElement('div');
+      list.className = 'track-list';
+      SFX_LIST.forEach((fx) => {
+        list.appendChild(soundRow(`${BUILT_IN}sfx:${fx.id}`, t('sfx_' + fx.id), (fx.ms / 1000).toFixed(1) + ' ' + t('secondsShort'), ['#3F3F46', '#18181B'], () => {
+          addSound({ id: uid(), type: 'sfx', sfx: fx.id, name: t('sfx_' + fx.id), startMs: Math.round(state.timeMs), durationMs: fx.ms, volume: 0.9, muted: false });
+        }));
+      });
+      body.appendChild(list);
+    }
+    const note = document.createElement('p');
+    note.className = 'text-[10px] muted leading-relaxed';
+    note.textContent = t('libLicense');
+    body.appendChild(note);
 
     const fitBtn = document.createElement('button');
-    fitBtn.className = 'brand-grad w-full py-2.5 rounded-xl text-xs font-black mt-1';
+    fitBtn.className = 'chip-btn w-full py-2.5 rounded-xl text-xs font-extrabold mt-1';
     fitBtn.textContent = t('fitVideoToAudio');
     fitBtn.addEventListener('click', () => {
       if (!p.clips.length || !p.audioTracks.length) return;
@@ -249,37 +351,19 @@ function renderShelf() {
     });
     body.appendChild(fitBtn);
   } else if (state.activeShelf === 'filters') {
-    const filters = [
-      { id: 'none', name: t('filter_none'), grad: 'from-slate-600 to-slate-800' },
-      { id: 'vivid', name: t('filter_vivid'), grad: 'from-indigo-500 to-pink-500' },
-      { id: 'warm', name: t('filter_warm'), grad: 'from-amber-500 to-orange-700' },
-      { id: 'cool', name: t('filter_cool'), grad: 'from-cyan-500 to-blue-800' },
-      { id: 'bw', name: t('filter_bw'), grad: 'from-zinc-400 to-zinc-900' },
-      { id: 'sepia', name: t('filter_sepia'), grad: 'from-yellow-700 to-amber-950' },
-      { id: 'vignette', name: t('filter_vignette'), grad: 'from-indigo-900 to-black' },
-      { id: 'vhs', name: t('filter_vhs'), grad: 'from-fuchsia-600 to-cyan-600' },
-      { id: 'film8mm', name: t('filter_film8mm'), grad: 'from-orange-700 to-stone-900' }
-    ];
-    const fGrid = document.createElement('div');
-    fGrid.className = 'grid grid-cols-2 gap-1.5';
-    filters.forEach(f => {
-      const b = document.createElement('button');
-      b.className = `bg-gradient-to-r ${f.grad} p-2.5 rounded-xl text-white text-xs font-extrabold text-start shadow hover:scale-[1.02] transition border border-white/15`;
-      b.textContent = f.name;
-      b.addEventListener('click', () => {
-        const target = state.selectedType === 'clip' ? getSelectedObject() : (p.clips || [])[0];
-        if (!target) return;
+    const target = (state.selectedType === 'clip' && getSelectedObject()) || (p.clips || [])[0];
+    if (target) {
+      addLookTiles(body, target, (id) => {
         pushUndo();
-        target.filter = f.id;
+        target.filter = id;
         state.selectedType = 'clip';
         state.selectedId = target.id;
         saveProjects();
         refreshEditorUI();
-        showToast(f.name);
-      });
-      fGrid.appendChild(b);
-    });
-    body.appendChild(fGrid);
+        renderShelf();
+        showToast(t('filter_' + id));
+      }).classList.add('cols-2');
+    }
   } else if (state.activeShelf === 'brand') {
     const wrap = document.createElement('div');
     wrap.className = 'space-y-2';

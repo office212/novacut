@@ -79,6 +79,37 @@ function clipVolume(item, fallback) {
   return item.muted ? 0 : (item.volume !== undefined ? item.volume : fallback);
 }
 
+const DUCK_LEVEL = 0.25;  // how much of the music is left under a video that is heard
+const DUCK_RAMP_MS = 350;
+
+/** Is a video with sound playing at this moment? */
+function videoHeardNear(p, timeMs) {
+  let near = Infinity; // ms to the nearest video that is heard; 0 inside one
+  (p.clips || []).forEach((c) => {
+    if (c.type !== 'video' || c.freezeFrame || c.reversed || clipVolume(c, 1) <= 0) return;
+    const d = timeMs < c.startMs ? c.startMs - timeMs : timeMs > c.startMs + c.durationMs ? timeMs - c.startMs - c.durationMs : 0;
+    if (d < near) near = d;
+  });
+  return near;
+}
+
+/**
+ * How loud a sound of the audio lane is at a moment: its volume, its fades at both ends, and, if
+ * asked for, lowered while a video speaks. Playback and export both ask here, so they sound the same.
+ */
+function audioGainAt(p, a, timeMs) {
+  let gain = clipVolume(a, 0.9);
+  const local = timeMs - a.startMs;
+  const left = a.startMs + (a.durationMs || 5000) - timeMs;
+  if (a.fadeInMs > 0 && local < a.fadeInMs) gain *= Math.max(0, local / a.fadeInMs);
+  if (a.fadeOutMs > 0 && left < a.fadeOutMs) gain *= Math.max(0, left / a.fadeOutMs);
+  if (a.duck && !state.trackMuted.video) {
+    const near = videoHeardNear(p, timeMs);
+    if (near < DUCK_RAMP_MS) gain *= DUCK_LEVEL + (1 - DUCK_LEVEL) * (near / DUCK_RAMP_MS);
+  }
+  return gain;
+}
+
 /** Plays the videos under the playhead at the right place, speed and volume, and pauses the others. */
 function syncVideoAudio(p, timeMs) {
   if (!p || !p.clips) return;
@@ -119,6 +150,7 @@ function syncVideoAudio(p, timeMs) {
 }
 
 function stopActiveAudioSources() {
+  stopSoundPreview();
   activeAudioSources.forEach((entry) => {
     try { entry.src.stop(); } catch (e) {}
     try { entry.src.disconnect(); } catch (e) {}
@@ -168,7 +200,7 @@ function peaksOf(mediaKey) {
 const SYNTH_BEAT_MS = 480;
 const SYNTH_NOTE_SEC = 0.32;
 const synthWave = (a) => a.type === 'sfx' ? 'triangle' : 'sine';
-const synthVolume = (a) => 0.04 * (a.volume || 1);
+const synthVolume = (gain) => 0.04 * gain;
 function synthNote(a, beat) {
   const notes = a.mood === 'dramatic' ? [110, 146.8, 164.8, 130.8]
               : a.mood === 'calm' ? [261.6, 329.6, 392.0, 523.2]
@@ -222,9 +254,9 @@ function triggerPlaybackAudioTick(p, timeMs) {
     activeAudioSources.clear();
     return;
   }
-  // Handle real imported audio files (continuous AudioBufferSourceNode)
+  // Files, built-in tracks and effects: one buffer each, played from where the playhead is
   p.audioTracks.forEach(a => {
-    if (a.type !== 'file' || !a.mediaKey) return;
+    if (!soundKeyOf(a)) return;
     const end = a.startMs + (a.durationMs || 5000);
     const inRange = !a.muted && timeMs >= a.startMs && timeMs < end;
     const active = activeAudioSources.get(a.id);
@@ -236,18 +268,16 @@ function triggerPlaybackAudioTick(p, timeMs) {
       return;
     }
     if (!active) {
-      const buf = uploadedAudioBuffers[a.mediaKey];
-      if (!buf) {
-        hydrateAudioBuffer(a.mediaKey);
-        return;
-      }
+      const buf = soundBuffer(a);
+      if (!buf) return;
       try {
         ensureAudioCtx();
         if (!audioCtx) return;
         const src = audioCtx.createBufferSource();
         src.buffer = buf;
+        src.loop = true; // a sound shorter than its place on the timeline repeats, as it does in the export
         const gain = audioCtx.createGain();
-        gain.gain.value = a.volume !== undefined ? a.volume : 0.9;
+        gain.gain.value = audioGainAt(p, a, timeMs);
         src.connect(gain);
         gain.connect(mixer.input);
         const offsetSec = Math.max(0, ((a.srcStartMs || 0) + timeMs - a.startMs) / 1000);
@@ -257,7 +287,7 @@ function triggerPlaybackAudioTick(p, timeMs) {
         activeAudioSources.set(a.id, { src, gain });
       } catch (e) {}
     } else if (active.gain) {
-      active.gain.gain.value = a.volume !== undefined ? a.volume : 0.9;
+      active.gain.gain.value = audioGainAt(p, a, timeMs);
     }
   });
 
@@ -265,10 +295,128 @@ function triggerPlaybackAudioTick(p, timeMs) {
   if (beatIndex === lastBeepBeat) return;
   lastBeepBeat = beatIndex;
   p.audioTracks.forEach(a => {
-    if (a.muted || a.type === 'file') return;
+    if (a.muted || soundKeyOf(a)) return; // only the simple tones of older projects are played note by note
     const end = a.startMs + (a.durationMs || 5000);
     if (timeMs >= a.startMs && timeMs <= end) {
-      playSynthTone(synthNote(a, beatIndex), SYNTH_NOTE_SEC, synthWave(a), synthVolume(a));
+      playSynthTone(synthNote(a, beatIndex), SYNTH_NOTE_SEC, synthWave(a), synthVolume(audioGainAt(p, a, timeMs)));
     }
   });
+}
+
+/********************************************************************
+ * BEATS: finds where the music hits, so cuts can land on it
+ ********************************************************************/
+/** Moments (ms) in a sound where it suddenly gets louder, at most a few a second. */
+function detectBeats(buffer) {
+  const data = buffer.getChannelData(0);
+  const hop = Math.round(buffer.sampleRate * 0.0116); // about 86 steps a second
+  const steps = Math.floor(data.length / hop);
+  const energy = new Float32Array(steps);
+  for (let i = 0; i < steps; i++) {
+    let sum = 0;
+    for (let j = i * hop, end = j + hop; j < end; j += 2) sum += data[j] * data[j];
+    energy[i] = Math.sqrt(sum / (hop / 2));
+  }
+  // How much louder each step is than the one before it.
+  const rise = new Float32Array(steps);
+  for (let i = 1; i < steps; i++) rise[i] = Math.max(0, energy[i] - energy[i - 1]);
+  const around = 43; // half a second each way
+  const gap = Math.round(0.26 * buffer.sampleRate / hop);
+  const beats = [];
+  let lastStep = -gap;
+  let windowSum = 0;
+  for (let i = 0; i < Math.min(steps, around); i++) windowSum += rise[i];
+  for (let i = 0; i < steps; i++) {
+    if (i + around < steps) windowSum += rise[i + around];
+    if (i - around - 1 >= 0) windowSum -= rise[i - around - 1];
+    const count = Math.min(steps - 1, i + around) - Math.max(0, i - around) + 1;
+    const usual = windowSum / count;
+    const isPeak = rise[i] > usual * 2.2 + 0.004 && rise[i] >= rise[i - 1] && rise[i] >= (rise[i + 1] || 0);
+    if (isPeak && i - lastStep >= gap) {
+      beats.push(Math.round(i * hop / buffer.sampleRate * 1000));
+      lastStep = i;
+    }
+  }
+  return beats;
+}
+
+/** The beats of a sound on the audio lane, as moments of the project. Null while its file is still loading. */
+function beatsOfTrack(a) {
+  const end = a.startMs + (a.durationMs || 5000);
+  if (a.type !== 'file') {
+    // Built-in music has a beat that is known: mark every second one.
+    const every = (a.genre ? musicBeatMs(a.genre) : SYNTH_BEAT_MS) * 2;
+    const out = [];
+    for (let ms = a.startMs; ms < end - 1; ms += every) out.push(Math.round(ms));
+    return a.type === 'music' ? out : [a.startMs];
+  }
+  const buffer = soundBuffer(a);
+  if (!buffer) return null;
+  const from = a.srcStartMs || 0;
+  return detectBeats(buffer).map(ms => ms - from + a.startMs).filter(ms => ms >= a.startMs && ms < end);
+}
+
+/** Adds markers on the beats of a sound. Returns how many were added, or -1 if the sound isn't loaded yet. */
+function markBeats(p, a) {
+  const beats = beatsOfTrack(a);
+  if (!beats) return -1;
+  const markers = (p.markers || []).slice();
+  let added = 0;
+  beats.forEach((ms) => {
+    if (markers.some(m => Math.abs(m - ms) < 60)) return;
+    markers.push(ms);
+    added++;
+  });
+  p.markers = markers.sort((x, y) => x - y).slice(0, 600);
+  return added;
+}
+
+/********************************************************************
+ * VOICE-OVER: records the microphone while the project plays
+ ********************************************************************/
+let voiceRecording = null; // { recorder, stream, startMs, cancelled }
+
+function canRecordVoice() {
+  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined');
+}
+
+async function startVoiceOver() {
+  if (voiceRecording || !canRecordVoice()) return;
+  const p = activeProject();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (e) {
+    showToast(t('micDenied'));
+    return;
+  }
+  const recorder = new MediaRecorder(stream);
+  const chunks = [];
+  const rec = { recorder, stream, startMs: Math.round(state.timeMs), projectId: p.id };
+  if (rec.startMs >= videoDurationMs(p) - 200) rec.startMs = state.timeMs = 0;
+  recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  recorder.onstop = async () => {
+    stream.getTracks().forEach(tr => tr.stop());
+    voiceRecording = null;
+    renderShelf();
+    const type = (recorder.mimeType || 'audio/webm').replace(/^video\//, 'audio/');
+    const file = new File(chunks, `${t('voiceOver')}.${type.includes('mp4') ? 'm4a' : 'webm'}`, { type });
+    if (!file.size || activeProject().id !== rec.projectId) return;
+    await importMediaFiles([file], { startMs: rec.startMs, name: t('voiceOver') });
+  };
+  voiceRecording = rec;
+  recorder.start(250);
+  // The project plays along, so the words land where they belong.
+  state.playing = true;
+  state.lastFrameTs = performance.now();
+  ensureAudioCtx();
+  refreshEditorUI();
+  renderShelf();
+}
+
+function stopVoiceOver() {
+  if (!voiceRecording) return;
+  pausePlayback();
+  if (voiceRecording.recorder.state !== 'inactive') voiceRecording.recorder.stop();
+  refreshEditorUI();
 }

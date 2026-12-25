@@ -10,7 +10,9 @@ const names = ['film', 'type', 'shapes', 'music', 'palette', 'star', 'layout-gri
   'moon', 'globe', 'settings', 'upload', 'x', 'download', 'pencil', 'check', 'arrow-left', 'arrow-right', 'ratio', 'sparkles', 'rotate-cw',
   'flip-horizontal-2', 'flip-vertical-2', 'sliders-horizontal', 'move', 'gauge', 'volume-2', 'volume-x', 'crosshair', 'rewind', 'snowflake',
   'picture-in-picture-2', 'pipette', 'save', 'folder-open', 'zap', 'captions', 'smartphone', 'monitor', 'square',
-  'rectangle-vertical', 'blend', 'wand-sparkles', 'rotate-ccw', 'circle', 'move-right'];
+  'rectangle-vertical', 'blend', 'wand-sparkles', 'rotate-ccw', 'circle', 'move-right', 'diamond', 'spline', 'zoom-in', 'zoom-out', 'arrow-up',
+  'ban', 'audio-lines', 'activity', 'mic', 'clapperboard', 'feather', 'heart',
+  'plane', 'party-popper', 'building-2', 'radio', 'dices', 'loader-circle'];
 const icons = {};
 for (const name of names) {
   const svg = readFileSync(join(root, 'node_modules/lucide-static/icons', `${name}.svg`), 'utf8');

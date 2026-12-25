@@ -97,6 +97,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!p) return;
     const dur = videoDurationMs(p);
     if (!state.playing && state.timeMs >= dur) state.timeMs = 0;
+    if (voiceRecording) { stopVoiceOver(); return; }
     if (state.playing) pausePlayback();
     else state.playing = true;
     state.lastFrameTs = performance.now();
@@ -165,6 +166,14 @@ window.addEventListener('DOMContentLoaded', () => {
     importMediaFiles(files);
   });
 
+  document.getElementById('fileInputCaptions').addEventListener('change', async (e) => {
+    const file = (e.target.files || [])[0];
+    e.target.value = '';
+    if (!file) return;
+    const count = await importCaptionFile(file).catch(() => 0);
+    showToast(count ? t('captionsImported').replace('{n}', count) : t('notCaptions'));
+  });
+
   // Direct On-Canvas Manipulation + Magnetic Center Snap Guides + Split-Compare Drag
   const prevCanvas = document.getElementById('previewCanvas');
   let previewDrag = null;
@@ -183,7 +192,9 @@ window.addEventListener('DOMContentLoaded', () => {
     for (let i = (p.textLayers || []).length - 1; i >= 0; i--) {
       const tl = p.textLayers[i];
       if (state.timeMs >= tl.startMs && state.timeMs <= tl.startMs + tl.durationMs) {
-        if (Math.abs(vx - tl.posX) < 0.24 && Math.abs(vy - tl.posY) < 0.14) {
+        const size = previewSize(p);
+        const box = measureTextLayer(prevCanvas.getContext('2d'), tl, size.h);
+        if (Math.abs(vx - tl.posX) < Math.max(0.1, (box.w / 2 + 18) / size.w) && Math.abs(vy - tl.posY) < Math.max(0.06, (box.h / 2 + 10) / size.h)) {
           state.selectedType = 'text';
           state.selectedId = tl.id;
           previewDrag = { mode: 'layer', target: tl, undoPushed: false };
@@ -309,7 +320,10 @@ window.addEventListener('DOMContentLoaded', () => {
       triggerPlaybackAudioTick(p, state.timeMs);
       if (state.timeMs >= dur) {
         stopActiveAudioSources();
-        if (state.loopPlayback) {
+        if (voiceRecording) {
+          state.timeMs = dur;
+          stopVoiceOver();
+        } else if (state.loopPlayback) {
           state.timeMs = 0;
           lastBeepBeat = -1;
         } else {

@@ -104,9 +104,10 @@ function renderInspector() {
   }
 }
 
+/** A slider. `opts.live` gives the value to show again when the playhead has moved (keyframed values). */
 function addSliderControl(parent, label, min, max, step, value, defaultVal, unit, onChange) {
   const wrap = document.createElement('div');
-  wrap.className = 'space-y-1';
+  wrap.className = 'slider-row';
   wrap.innerHTML = `
     <div class="flex items-center justify-between text-xs">
       <span class="font-bold">${label}</span>
@@ -116,10 +117,13 @@ function addSliderControl(parent, label, min, max, step, value, defaultVal, unit
   `;
   const input = wrap.querySelector('input');
   const valSpan = wrap.querySelector('[data-val]');
+  const paint = () => input.style.setProperty('--fill', `${((input.value - min) / (max - min)) * 100}%`);
+  paint();
   let undoArmed = true; // one undo step per slider gesture
   input.addEventListener('input', () => {
     if (undoArmed) { pushUndo(); undoArmed = false; }
     valSpan.textContent = `${input.value}${unit}`;
+    paint();
     onChange(parseFloat(input.value));
   });
   input.addEventListener('change', () => { undoArmed = true; });
@@ -127,15 +131,130 @@ function addSliderControl(parent, label, min, max, step, value, defaultVal, unit
     pushUndo();
     input.value = defaultVal;
     valSpan.textContent = `${defaultVal}${unit}`;
+    paint();
     onChange(parseFloat(defaultVal));
     undoArmed = true;
     showToast(t('resetDone'));
   });
   parent.appendChild(wrap);
+  return wrap;
+}
+
+function addSectionLabel(parent, text) {
+  const el = document.createElement('div');
+  el.className = 'sec-label';
+  el.textContent = text;
+  parent.appendChild(el);
+  return el;
+}
+
+/** A row of choices of which one is on. `choices` are [value, label] pairs. */
+function addSegmented(parent, choices, current, onPick) {
+  const row = document.createElement('div');
+  row.className = 'seg';
+  row.style.gridTemplateColumns = `repeat(${choices.length}, minmax(0, 1fr))`;
+  choices.forEach(([value, label]) => {
+    const b = document.createElement('button');
+    b.className = value === current ? 'active' : '';
+    b.textContent = label;
+    b.addEventListener('click', () => onPick(value));
+    row.appendChild(b);
+  });
+  parent.appendChild(row);
+  return row;
+}
+
+/** Applies a change as one undo step, saves, and draws everything again. */
+function commitEdit(change) {
+  pushUndo();
+  change();
+  saveProjects();
+  refreshEditorUI();
+}
+
+let lookThumbTimer = 0;
+/**
+ * Tiles that show the clip under the playhead in every look. They are drawn a moment after the panel,
+ * so dragging the playhead stays smooth.
+ */
+function addLookTiles(parent, c, onPick) {
+  const grid = document.createElement('div');
+  grid.className = 'tile-grid';
+  const p = activeProject();
+  const { w: W, h: H } = previewSize(p);
+  const tiles = LOOK_IDS.map((id) => {
+    const b = document.createElement('button');
+    b.className = `tile ${(c.filter || 'none') === id ? 'active' : ''}`;
+    b.dataset.look = id;
+    b.innerHTML = `<canvas width="112" height="112"></canvas><span>${t('filter_' + id)}</span>`;
+    b.addEventListener('click', () => onPick(id));
+    grid.appendChild(b);
+    return { id, canvas: b.firstChild };
+  });
+  parent.appendChild(grid);
+  const draw = () => {
+    if (!grid.isConnected) return;
+    const localMs = clipLocalMs(c);
+    tiles.forEach(({ id, canvas }) => {
+      const ctx = canvas.getContext('2d');
+      const k = canvas.width / Math.min(W, H);
+      ctx.setTransform(k, 0, 0, k, (canvas.width - W * k) / 2, (canvas.height - H * k) / 2);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, H);
+      drawSingleClipContent(ctx, Object.assign({}, c, { filter: id, keyframes: undefined, posX: 0, posY: 0, scale: 1, opacity: 1, chromaKey: false }), localMs, W, H);
+    });
+  };
+  clearTimeout(lookThumbTimer);
+  lookThumbTimer = setTimeout(draw, state.playing ? 400 : 60);
+  return grid;
+}
+
+/** Tiles that show each transition half way through, and play it under the pointer. */
+function addTransitionTiles(parent, current, onPick) {
+  const grid = document.createElement('div');
+  grid.className = 'tile-grid small';
+  TRANSITIONS.forEach((tr) => {
+    const b = document.createElement('button');
+    b.className = `tile ${current === tr ? 'active' : ''}`;
+    b.dataset.transition = tr;
+    b.innerHTML = `<canvas width="96" height="64"></canvas><span>${t('choice_' + tr)}</span>`;
+    const canvas = b.firstChild;
+    const ctx = canvas.getContext('2d');
+    const draw = (k) => {
+      const W = 96, H = 64;
+      const fill = (a, b2) => () => {
+        const g = ctx.createLinearGradient(0, 0, W, H);
+        g.addColorStop(0, a);
+        g.addColorStop(1, b2);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      };
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      if (tr === 'none') { fill('#FF9A4A', '#FF5A1A')(); return; }
+      drawTransition(ctx, tr, k, fill('#3F3F46', '#27272A'), fill('#FF9A4A', '#FF5A1A'), W, H);
+    };
+    draw(0.5);
+    let raf = 0;
+    b.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'mouse' || tr === 'none' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const start = performance.now();
+      const step = (now) => {
+        draw(Math.min(1, ((now - start) % 1300) / 900));
+        raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+    });
+    b.addEventListener('pointerleave', () => { cancelAnimationFrame(raf); draw(0.5); });
+    b.addEventListener('click', () => { cancelAnimationFrame(raf); onPick(tr); });
+    grid.appendChild(b);
+  });
+  parent.appendChild(grid);
 }
 
 function renderClipInspectorTab(body, c, p) {
   const tab = state.activeClipTab;
+  const redraw = () => { saveProjects(); renderPreviewFrame(); };
   if (tab === 'trim') {
     const longest = maxClipDurationMs(c) / 1000;
     const max = isFinite(longest) ? Math.max(0.5, Math.floor(longest * 10) / 10) : Math.max(15, Math.ceil(c.durationMs / 1000));
@@ -158,6 +277,11 @@ function renderClipInspectorTab(body, c, p) {
     btnRow.querySelector('[data-act="dup"]').addEventListener('click', duplicateSelectedItem);
     body.appendChild(btnRow);
   } else if (tab === 'transform') {
+    if (c.type === 'image' || c.type === 'video') {
+      addSectionLabel(body, t('fitLabel'));
+      addSegmented(body, [['fill', t('fit_fill')], ['blur', t('fit_blur')], ['fit', t('fit_fit')]], c.fit || 'fill',
+        (v) => commitEdit(() => { c.fit = v; }));
+    }
     const row = document.createElement('div');
     row.className = 'flex flex-wrap gap-1.5 pb-1';
     row.innerHTML = `
@@ -165,63 +289,62 @@ function renderClipInspectorTab(body, c, p) {
       <button data-fh class="chip-btn flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold ${c.flipH ? 'active' : ''}">${icon('flip-horizontal-2')}${t('flipH')}</button>
       <button data-fv class="chip-btn flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold ${c.flipV ? 'active' : ''}">${icon('flip-vertical-2')}${t('flipV')}</button>
     `;
-    row.querySelector('[data-rot]').addEventListener('click', () => {
-      pushUndo();
-      c.rotation = ((c.rotation || 0) + 90) % 360;
-      saveProjects();
-      refreshEditorUI();
-    });
-    row.querySelector('[data-fh]').addEventListener('click', () => {
-      pushUndo();
-      c.flipH = !c.flipH;
-      saveProjects();
-      refreshEditorUI();
-    });
-    row.querySelector('[data-fv]').addEventListener('click', () => {
-      pushUndo();
-      c.flipV = !c.flipV;
-      saveProjects();
-      refreshEditorUI();
-    });
+    row.querySelector('[data-rot]').addEventListener('click', () => commitEdit(() => {
+      const turn = (o) => { o.rotation = ((o.rotation || 0) + 90) % 360; };
+      turn(c);
+      (c.keyframes || []).forEach(turn);
+    }));
+    row.querySelector('[data-fh]').addEventListener('click', () => commitEdit(() => { c.flipH = !c.flipH; }));
+    row.querySelector('[data-fv]').addEventListener('click', () => commitEdit(() => { c.flipV = !c.flipV; }));
     body.appendChild(row);
 
-    addSliderControl(body, t('zoomScale'), 50, 250, 5, Math.round((c.scale || 1) * 100), 100, '%', (v) => {
-      c.scale = v / 100;
-      saveProjects();
-      renderPreviewFrame();
+    const pose = clipPose(c, clipLocalMs(c));
+    const moved = () => { redraw(); renderTimeline(); };
+    addSliderControl(body, t('zoomScale'), 50, 250, 5, Math.round(pose.scale * 100), 100, '%', (v) => { setPoseValue(c, 'scale', v / 100); moved(); });
+    addSliderControl(body, t('posX'), -100, 100, 1, Math.round(pose.posX * 100), 0, '', (v) => { setPoseValue(c, 'posX', v / 100); moved(); });
+    addSliderControl(body, t('posY'), -100, 100, 1, Math.round(pose.posY * 100), 0, '', (v) => { setPoseValue(c, 'posY', v / 100); moved(); });
+    addSliderControl(body, t('rotation'), -180, 180, 1, Math.round(pose.rotation > 180 ? pose.rotation - 360 : pose.rotation), 0, '°', (v) => { setPoseValue(c, 'rotation', v); moved(); });
+
+    // Keyframes
+    addSectionLabel(body, t('motionLabel'));
+    const here = keyframeNear(c, clipLocalMs(c));
+    const count = (c.keyframes || []).length;
+    const keyRow = document.createElement('div');
+    keyRow.className = 'grid grid-cols-2 gap-1.5';
+    keyRow.innerHTML = `
+      <button data-key class="chip-btn key-btn ${here ? 'active' : ''} py-2 px-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5">${icon('diamond')}${t(here ? 'removeKeyframe' : 'addKeyframe')}</button>
+      <button data-ease class="chip-btn ${c.keyEase === 'smooth' ? 'active' : ''} py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5" ${count ? '' : 'disabled'}>${icon('spline')}${t('smoothMotion')}</button>
+    `;
+    keyRow.querySelector('[data-key]').addEventListener('click', () => commitEdit(() => {
+      if (here) removeKeyframe(c, here); else addKeyframe(c);
+    }));
+    keyRow.querySelector('[data-ease]').addEventListener('click', () => commitEdit(() => { c.keyEase = c.keyEase === 'smooth' ? 'linear' : 'smooth'; }));
+    body.appendChild(keyRow);
+    const hint = document.createElement('p');
+    hint.className = 'text-[11px] muted leading-snug';
+    hint.textContent = count ? t('keyframeCount').replace('{n}', count) : t('keyframeHint');
+    body.appendChild(hint);
+
+    const presets = document.createElement('div');
+    presets.className = 'grid grid-cols-3 gap-1.5';
+    [['zoomIn', 'zoom-in'], ['zoomOut', 'zoom-out'], ['panLeft', 'arrow-left'], ['panRight', 'arrow-right'], ['panUp', 'arrow-up'], ['none', 'ban']].forEach(([name, ic]) => {
+      const b = document.createElement('button');
+      b.className = 'chip-btn py-2 px-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1';
+      b.dataset.motion = name;
+      b.innerHTML = icon(ic) + `<span class="truncate">${t('motion_' + name)}</span>`;
+      b.addEventListener('click', () => commitEdit(() => applyMotionPreset(c, name)));
+      presets.appendChild(b);
     });
+    body.appendChild(presets);
+
+    addSectionLabel(body, t('soundLabel'));
     addSliderControl(body, t('clipVol'), 0, 150, 5, c.muted ? 0 : Math.round((c.volume !== undefined ? c.volume : 1) * 100), 100, '%', (v) => {
       c.volume = v / 100;
       c.muted = (v === 0);
       saveProjects();
     });
   } else if (tab === 'filter') {
-    const filters = [
-      { id: 'none', name: t('filter_none') },
-      { id: 'vivid', name: t('filter_vivid') },
-      { id: 'warm', name: t('filter_warm') },
-      { id: 'cool', name: t('filter_cool') },
-      { id: 'bw', name: t('filter_bw') },
-      { id: 'sepia', name: t('filter_sepia') },
-      { id: 'vignette', name: t('filter_vignette') },
-      { id: 'vhs', name: t('filter_vhs') },
-      { id: 'film8mm', name: t('filter_film8mm') }
-    ];
-    const grid = document.createElement('div');
-    grid.className = 'grid grid-cols-3 gap-1.5';
-    filters.forEach(f => {
-      const b = document.createElement('button');
-      b.className = `chip-btn py-2 px-2 rounded-xl text-[11px] font-extrabold ${(c.filter || 'none') === f.id ? 'active' : ''}`;
-      b.textContent = f.name;
-      b.addEventListener('click', () => {
-        pushUndo();
-        c.filter = f.id;
-        saveProjects();
-        refreshEditorUI();
-      });
-      grid.appendChild(b);
-    });
-    body.appendChild(grid);
+    addLookTiles(body, c, (id) => commitEdit(() => { c.filter = id; }));
 
     const applyAllBtn = document.createElement('button');
     applyAllBtn.className = 'chip-btn w-full py-2 rounded-xl text-xs font-extrabold mt-2';
@@ -235,62 +358,54 @@ function renderClipInspectorTab(body, c, p) {
     });
     body.appendChild(applyAllBtn);
   } else if (tab === 'adjust') {
-    addSliderControl(body, t('brightness'), -100, 100, 2, Math.round((c.brightness || 0) * 100), 0, '', (v) => {
-      c.brightness = v / 100;
-      saveProjects();
-      renderPreviewFrame();
-    });
-    addSliderControl(body, t('contrast'), 0, 200, 2, Math.round((c.contrast !== undefined ? c.contrast : 1) * 100), 100, '%', (v) => {
-      c.contrast = v / 100;
-      saveProjects();
-      renderPreviewFrame();
-    });
-    addSliderControl(body, t('saturation'), 0, 200, 2, Math.round((c.saturation !== undefined ? c.saturation : 1) * 100), 100, '%', (v) => {
-      c.saturation = v / 100;
-      saveProjects();
-      renderPreviewFrame();
-    });
-    addSliderControl(body, t('warmth'), -100, 100, 2, Math.round((c.warmth || 0) * 100), 0, '', (v) => {
-      c.warmth = v / 100;
-      saveProjects();
-      renderPreviewFrame();
-    });
-    addSliderControl(body, t('opacity'), 10, 100, 2, Math.round((c.opacity !== undefined ? c.opacity : 1) * 100), 100, '%', (v) => {
-      c.opacity = v / 100;
-      saveProjects();
-      renderPreviewFrame();
+    const slider = (label, key, min, max, scale, fallback, unit) =>
+      addSliderControl(body, t(label), min, max, key === 'blur' ? 0.5 : 2, Math.round((c[key] !== undefined ? c[key] : fallback) * scale * 10) / 10, fallback * scale, unit, (v) => {
+        c[key] = v / scale;
+        redraw();
+      });
+    addSectionLabel(body, t('lightLabel'));
+    slider('brightness', 'brightness', -100, 100, 100, 0, '');
+    slider('contrast', 'contrast', 0, 200, 100, 1, '%');
+    addSectionLabel(body, t('colorLabel'));
+    slider('saturation', 'saturation', 0, 200, 100, 1, '%');
+    slider('warmth', 'warmth', -100, 100, 100, 0, '');
+    slider('hue', 'hue', -180, 180, 1, 0, '°');
+    addSectionLabel(body, t('finishLabel'));
+    slider('blurAmount', 'blur', 0, 12, 1, 0, '');
+    slider('vignetteAmount', 'vignette', 0, 100, 100, 0, '%');
+    slider('grainAmount', 'grain', 0, 100, 100, 0, '%');
+    const pose = clipPose(c, clipLocalMs(c));
+    addSliderControl(body, t('opacity'), 0, 100, 2, Math.round(pose.opacity * 100), 100, '%', (v) => {
+      setPoseValue(c, 'opacity', v / 100);
+      redraw();
+      renderTimeline();
     });
     const rst = document.createElement('button');
     rst.className = 'chip-btn w-full py-1.5 rounded-xl text-xs font-extrabold';
     rst.textContent = t('reset');
-    rst.addEventListener('click', () => {
-      pushUndo();
-      c.brightness = 0; c.contrast = 1; c.saturation = 1; c.warmth = 0; c.opacity = 1;
-      saveProjects();
-      refreshEditorUI();
-    });
+    rst.addEventListener('click', () => commitEdit(() => {
+      Object.assign(c, { brightness: 0, contrast: 1, saturation: 1, warmth: 0, hue: 0, blur: 0, vignette: 0, grain: 0, opacity: 1 });
+      (c.keyframes || []).forEach((k) => { k.opacity = 1; });
+    }));
     body.appendChild(rst);
   } else if (tab === 'transition') {
-    const trs = ['none', 'fade', 'slide', 'zoom', 'wipe', 'glitch'];
-    const grid = document.createElement('div');
-    grid.className = 'grid grid-cols-3 gap-1.5';
-    trs.forEach(tr => {
-      const b = document.createElement('button');
-      b.className = `chip-btn py-2 rounded-xl text-xs font-extrabold ${(c.transitionIn || 'none') === tr ? 'active' : ''}`;
-      b.textContent = t('choice_' + tr);
-      b.addEventListener('click', () => {
-        pushUndo();
-        c.transitionIn = tr;
-        saveProjects();
-        refreshEditorUI();
-      });
-      grid.appendChild(b);
-    });
-    body.appendChild(grid);
+    addTransitionTiles(body, c.transitionIn || 'none', (tr) => commitEdit(() => { c.transitionIn = tr; }));
     addSliderControl(body, t('transitionDur'), 200, 1800, 50, c.transitionMs || 600, 600, 'ms', (v) => {
       c.transitionMs = v;
       saveProjects();
     });
+    const allBtn = document.createElement('button');
+    allBtn.className = 'chip-btn w-full py-2 rounded-xl text-xs font-extrabold';
+    allBtn.textContent = t('applyTransitionAll');
+    allBtn.addEventListener('click', () => {
+      commitEdit(() => (p.clips || []).forEach((cl) => {
+        if (cl.pip || !(cl.startMs > 0)) return;
+        cl.transitionIn = c.transitionIn || 'none';
+        cl.transitionMs = c.transitionMs || 600;
+      }));
+      showToast(t('applyTransitionAll') + ' ✓');
+    });
+    body.appendChild(allBtn);
   } else if (tab === 'speed') {
     const speeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0];
     const grid = document.createElement('div');
@@ -301,10 +416,12 @@ function renderClipInspectorTab(body, c, p) {
       b.textContent = sp + 'x';
       b.addEventListener('click', () => {
         pushUndo();
+        const before = c.durationMs;
         if (c.type === 'video') {
           // Keep the same part of the file: twice the speed takes half the time.
           c.durationMs = Math.max(MIN_ITEM_MS, Math.min(Math.round(c.durationMs * (c.speed || 1) / sp), maxClipDurationMs(Object.assign({}, c, { speed: sp }))));
         }
+        (c.keyframes || []).forEach((k) => { k.t = Math.round(k.t * c.durationMs / before); });
         c.speed = sp;
         relayoutMainClips(p);
         saveProjects();
@@ -337,36 +454,63 @@ function renderClipInspectorTab(body, c, p) {
     });
     body.appendChild(fxRow);
 
-    const spTitle = document.createElement('div');
-    spTitle.className = 'text-xs font-bold pt-1';
-    spTitle.textContent = t('splitScreen');
-    body.appendChild(spTitle);
-
-    const spRow = document.createElement('div');
-    spRow.className = 'grid grid-cols-5 gap-1';
-    ['none', 'left', 'right', 'top', 'bottom'].forEach(sm => {
-      const b = document.createElement('button');
-      b.className = `chip-btn py-1.5 rounded-lg text-[11px] font-bold ${(c.splitMode || 'none') === sm ? 'active' : ''}`;
-      b.textContent = t('choice_' + sm);
-      b.addEventListener('click', () => {
-        pushUndo();
-        c.splitMode = sm;
-        if (sm !== 'none') c.pip = false;
-        saveProjects();
-        refreshEditorUI();
+    if (c.pip) {
+      addSectionLabel(body, t('pipCornerLabel'));
+      const corners = document.createElement('div');
+      corners.className = 'corner-pick';
+      [3, 2, 1, 0].forEach((corner) => {
+        const b = document.createElement('button');
+        b.className = (c.pipCorner || 0) === corner ? 'active' : '';
+        b.setAttribute('aria-label', `${t('pipCornerLabel')} ${4 - corner}`);
+        b.addEventListener('click', () => commitEdit(() => { c.pipCorner = corner; }));
+        corners.appendChild(b);
       });
-      spRow.appendChild(b);
-    });
-    body.appendChild(spRow);
+      body.appendChild(corners);
+    }
+
+    addSectionLabel(body, t('splitScreen'));
+    addSegmented(body, ['none', 'left', 'right', 'top', 'bottom'].map(sm => [sm, t('choice_' + sm)]), c.splitMode || 'none', (sm) => commitEdit(() => {
+      c.splitMode = sm;
+      if (sm !== 'none') c.pip = false;
+    }));
   }
 }
 
+/** Swatches of ready colors and one for any color. `none` adds a swatch for no color at all. */
+function addColorRow(parent, colors, current, onPick, none) {
+  const row = document.createElement('div');
+  row.className = 'flex items-center flex-wrap gap-1.5';
+  if (none) {
+    const b = document.createElement('button');
+    b.className = `swatch swatch-none rounded-full ${current === 'transparent' || !current ? 'active' : ''}`;
+    b.setAttribute('aria-label', t('choice_none'));
+    b.addEventListener('click', () => onPick('transparent'));
+    row.appendChild(b);
+  }
+  colors.forEach((col) => {
+    const sw = document.createElement('button');
+    sw.className = `swatch rounded-full ${current === col ? 'active' : ''}`;
+    sw.style.backgroundColor = col;
+    sw.setAttribute('aria-label', col);
+    sw.addEventListener('click', () => onPick(col));
+    row.appendChild(sw);
+  });
+  const any = document.createElement('label');
+  any.className = `swatch swatch-any rounded-full ${current && current !== 'transparent' && !colors.includes(current) ? 'active' : ''}`;
+  any.innerHTML = `<input type="color" value="${/^#[0-9a-f]{6}$/i.test(current || '') ? current : '#ff7a1a'}" aria-label="${t('customColor')}" />`;
+  any.title = t('customColor');
+  any.firstChild.addEventListener('change', (e) => onPick(e.target.value.toUpperCase()));
+  row.appendChild(any);
+  parent.appendChild(row);
+}
+
 function renderTextInspector(body, tl, p) {
-  const input = document.createElement('input');
-  input.type = 'text';
+  const input = document.createElement('textarea');
+  input.rows = 2;
   input.value = tl.text || '';
   input.placeholder = t('textContent');
-  input.className = 'surface-input w-full px-3 py-2 rounded-xl text-xs font-bold outline-none';
+  input.setAttribute('aria-label', t('textContent'));
+  input.className = 'surface-input w-full px-3 py-2 rounded-xl text-xs font-bold outline-none resize-none';
   let undoSaved = false; // one undo step per edit, not per letter
   input.addEventListener('focus', () => { undoSaved = false; });
   input.addEventListener('input', () => {
@@ -378,80 +522,51 @@ function renderTextInspector(body, tl, p) {
   });
   body.appendChild(input);
 
-  addSliderControl(body, t('textSize'), 14, 72, 1, tl.sizeSp || 32, 32, 'sp', (v) => {
+  addSegmented(body, ['sans', 'serif', 'mono', 'display'].map(f => [f, t('font_' + f)]), tl.font || 'sans', (f) => commitEdit(() => { tl.font = f; }));
+
+  addSliderControl(body, t('textSize'), 14, 96, 1, tl.sizeSp || 32, 32, 'sp', (v) => {
     tl.sizeSp = v;
     saveProjects();
     renderPreviewFrame();
   });
 
-  const colors = ['#FFFFFF', '#FFD60A', '#FF6B35', '#6366F1', '#10B981', '#EF4444'];
-  const cRow = document.createElement('div');
-  cRow.className = 'flex items-center justify-between pt-1';
-  const swGroup = document.createElement('div');
-  swGroup.className = 'flex items-center gap-1.5';
-  colors.forEach(col => {
-    const sw = document.createElement('button');
-    sw.className = `swatch rounded-full border-2 ${tl.color === col ? 'border-orange-500 scale-110' : 'border-slate-500'}`;
-    sw.style.backgroundColor = col;
-      sw.setAttribute('aria-label', col);
-    sw.addEventListener('click', () => {
-      pushUndo();
-      tl.color = col;
-      saveProjects();
-      refreshEditorUI();
-    });
-    swGroup.appendChild(sw);
-  });
-  cRow.appendChild(swGroup);
+  addSectionLabel(body, t('textColorLabel'));
+  addColorRow(body, ['#FFFFFF', '#FFD60A', '#FF6B35', '#6366F1', '#10B981', '#EF4444', '#000000'], tl.color || '#FFFFFF', (col) => commitEdit(() => { tl.color = col; }));
+  addSectionLabel(body, t('textBgLabel'));
+  addColorRow(body, ['#000000', '#FFFFFF', '#6366F1', '#FF6B35', '#0F172A'], tl.bgColor || 'transparent', (col) => commitEdit(() => { tl.bgColor = col; }), true);
 
-  const centerBtn = document.createElement('button');
-  centerBtn.className = 'chip-btn px-2.5 py-1 rounded-lg text-[11px] font-bold';
-  centerBtn.textContent = t('centerLayer');
-  centerBtn.addEventListener('click', () => {
-    pushUndo();
-    tl.posX = 0.5;
-    tl.posY = 0.5;
+  addSectionLabel(body, t('textStyleLabel'));
+  addSegmented(body, ['none', 'shadow', 'glow'].map(f => [f, t('fx_' + f)]), tl.fx || 'none', (f) => commitEdit(() => { tl.fx = f; }));
+  addSliderControl(body, t('outline'), 0, 6, 0.5, tl.stroke || 0, 0, '', (v) => {
+    tl.stroke = v;
     saveProjects();
     renderPreviewFrame();
   });
-  cRow.appendChild(centerBtn);
-  body.appendChild(cRow);
 
-  const anims = ['none', 'fade', 'slide-up', 'zoom', 'pop', 'typewriter'];
+  addSectionLabel(body, t('animInLabel'));
   const aGrid = document.createElement('div');
-  aGrid.className = 'grid grid-cols-3 gap-1.5 pt-1';
-  anims.forEach(an => {
+  aGrid.className = 'grid grid-cols-4 gap-1.5';
+  ['none', 'fade', 'slide-up', 'zoom', 'pop', 'bounce', 'typewriter', 'karaoke'].forEach(an => {
     const b = document.createElement('button');
-    b.className = `chip-btn py-1.5 rounded-lg text-[11px] font-bold ${(tl.animIn || 'none') === an ? 'active' : ''}`;
+    b.className = `chip-btn py-1.5 px-1 rounded-lg text-[11px] font-bold truncate ${(tl.animIn || 'none') === an ? 'active' : ''}`;
+    b.dataset.anim = an;
     b.textContent = t('choice_' + an);
-    b.addEventListener('click', () => {
-      pushUndo();
-      tl.animIn = an;
-      saveProjects();
-      refreshEditorUI();
-    });
+    b.addEventListener('click', () => commitEdit(() => { tl.animIn = an; }));
     aGrid.appendChild(b);
   });
   body.appendChild(aGrid);
+  addSectionLabel(body, t('animOutLabel'));
+  addSegmented(body, ['none', 'fade', 'slide-down', 'zoom'].map(an => [an, t('choice_' + an)]), tl.animOut || 'none', (an) => commitEdit(() => { tl.animOut = an; }));
+
+  const centerBtn = document.createElement('button');
+  centerBtn.className = 'chip-btn w-full py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5';
+  centerBtn.innerHTML = icon('crosshair') + t('centerLayer');
+  centerBtn.addEventListener('click', () => commitEdit(() => { tl.posX = 0.5; tl.posY = 0.5; }));
+  body.appendChild(centerBtn);
 }
 
 function renderShapeInspector(body, s, p) {
-  const types = ['arrow', 'circle', 'rect', 'line'];
-  const tRow = document.createElement('div');
-  tRow.className = 'grid grid-cols-4 gap-1.5';
-  types.forEach(tp => {
-    const b = document.createElement('button');
-    b.className = `chip-btn py-1.5 rounded-xl text-xs font-bold ${s.shape === tp ? 'active' : ''}`;
-    b.textContent = t('shape_' + tp);
-    b.addEventListener('click', () => {
-      pushUndo();
-      s.shape = tp;
-      saveProjects();
-      refreshEditorUI();
-    });
-    tRow.appendChild(b);
-  });
-  body.appendChild(tRow);
+  addSegmented(body, ['arrow', 'circle', 'rect', 'line'].map(tp => [tp, t('shape_' + tp)]), s.shape, (tp) => commitEdit(() => { s.shape = tp; }));
 
   addSliderControl(body, t('shapeSize'), 10, 65, 1, Math.round((s.size || 0.25) * 100), 25, '%', (v) => {
     s.size = v / 100;
@@ -464,24 +579,16 @@ function renderShapeInspector(body, s, p) {
     saveProjects();
     renderPreviewFrame();
   });
-
-  const colors = ['#6366F1', '#FF6B35', '#EF4444', '#10B981', '#FFD60A', '#FFFFFF'];
-  const cRow = document.createElement('div');
-  cRow.className = 'flex items-center gap-2 pt-1';
-  colors.forEach(col => {
-    const sw = document.createElement('button');
-    sw.className = `swatch rounded-full border-2 ${s.color === col ? 'border-orange-500 scale-110' : 'border-slate-500'}`;
-    sw.style.backgroundColor = col;
-      sw.setAttribute('aria-label', col);
-    sw.addEventListener('click', () => {
-      pushUndo();
-      s.color = col;
-      saveProjects();
-      refreshEditorUI();
-    });
-    cRow.appendChild(sw);
+  addSliderControl(body, t('strokeWidth'), 1, 16, 1, s.strokeWidth || 5, 5, '', (v) => {
+    s.strokeWidth = v;
+    saveProjects();
+    renderPreviewFrame();
   });
-  body.appendChild(cRow);
+  if (s.shape === 'circle' || s.shape === 'rect') {
+    addSegmented(body, [['no', t('shapeOutline')], ['yes', t('shapeFilled')]], s.filled ? 'yes' : 'no', (v) => commitEdit(() => { s.filled = v === 'yes'; }));
+  }
+
+  addColorRow(body, ['#6366F1', '#FF6B35', '#EF4444', '#10B981', '#FFD60A', '#FFFFFF'], s.color, (col) => commitEdit(() => { s.color = col; }));
 }
 
 function renderAudioInspector(body, a, p) {
@@ -496,14 +603,29 @@ function renderAudioInspector(body, a, p) {
     saveProjects();
     renderTimeline();
   });
-  const muteBtn = document.createElement('button');
-  muteBtn.className = `chip-btn w-full py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${a.muted ? 'active' : ''}`;
-  muteBtn.innerHTML = icon(a.muted ? 'volume-2' : 'volume-x') + t(a.muted ? 'unmute' : 'mute');
-  muteBtn.addEventListener('click', () => {
-    pushUndo();
-    a.muted = !a.muted;
+  addSectionLabel(body, t('fadesLabel'));
+  const fade = (label, key) => addSliderControl(body, t(label), 0, 5, 0.1, ((a[key] || 0) / 1000).toFixed(1), 0, 's', (v) => {
+    a[key] = Math.round(v * 1000);
     saveProjects();
-    refreshEditorUI();
+    renderTimeline();
   });
-  body.appendChild(muteBtn);
+  fade('fadeIn', 'fadeInMs');
+  fade('fadeOut', 'fadeOutMs');
+
+  const row = document.createElement('div');
+  row.className = 'grid grid-cols-2 gap-1.5 pt-1';
+  row.innerHTML = `
+    <button data-duck class="chip-btn py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${a.duck ? 'active' : ''}" title="${t('duckHint')}">${icon('audio-lines')}<span class="truncate">${t('duck')}</span></button>
+    <button data-beats class="chip-btn py-2 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5">${icon('activity')}<span class="truncate">${t('markBeats')}</span></button>
+    <button data-mute class="chip-btn col-span-2 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 ${a.muted ? 'active' : ''}">${icon(a.muted ? 'volume-2' : 'volume-x')}${t(a.muted ? 'unmute' : 'mute')}</button>
+  `;
+  row.querySelector('[data-duck]').addEventListener('click', () => commitEdit(() => { a.duck = !a.duck; }));
+  row.querySelector('[data-beats]').addEventListener('click', () => {
+    if (!beatsOfTrack(a)) { showToast(t('stillLoading')); return; }
+    let added = 0;
+    commitEdit(() => { added = markBeats(p, a); });
+    showToast(t('beatsMarked').replace('{n}', added));
+  });
+  row.querySelector('[data-mute]').addEventListener('click', () => commitEdit(() => { a.muted = !a.muted; }));
+  body.appendChild(row);
 }

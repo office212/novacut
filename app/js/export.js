@@ -98,7 +98,7 @@ function pickRecordingFormat(wantMp4, hasAudio) {
  * The clock only runs while the tab is visible: browsers stop drawing hidden tabs, which used to
  * leave a frozen picture in the file.
  */
-async function recordProject(p, shortSide, wantMp4, { signal, onProgress, onHidden }) {
+async function recordProject(p, shortSide, wantMp4, { signal, onProgress, onHidden, fps }) {
   await loadProjectMedia(p);
   if (signal.aborted) return null;
 
@@ -114,7 +114,7 @@ async function recordProject(p, shortSide, wantMp4, { signal, onProgress, onHidd
   canvas.height = work.height;
   const recCtx = canvas.getContext('2d');
   recCtx.drawImage(work, 0, 0);
-  const stream = canvas.captureStream(30);
+  const stream = canvas.captureStream(fps === 60 ? 60 : 30);
   const totalDur = videoDurationMs(p);
 
   // Record the soundtrack only when the audio engine is really running; a stalled
@@ -206,6 +206,7 @@ function openExportModal() {
       <div id="exportOptions" class="space-y-2">
         <div class="grid grid-cols-3 gap-2">${option('q', '720p', '720p')}${option('q', '1080p', '1080p', true)}${option('q', '4K', '4K')}</div>
         <div class="grid grid-cols-2 gap-2">${option('fmt', 'webm', t('formatAuto'), true)}${option('fmt', 'mp4', t('formatMp4'), false, !supportsMp4)}</div>
+        <div class="grid grid-cols-2 gap-2">${option('fps', '30', '30 fps', true)}${option('fps', '60', '60 fps')}</div>
       </div>
       <div id="exportProgWrap" class="hidden space-y-1.5 pt-2" role="status">
         <div class="flex justify-between text-xs font-bold">
@@ -219,11 +220,15 @@ function openExportModal() {
       <div class="space-y-2 pt-2">
         <button id="btnRunExport" class="brand-grad w-full py-3.5 rounded-2xl text-sm font-extrabold flex items-center justify-center gap-2">${icon('film')}${t('startExportVideoBtn')}</button>
         <button id="btnCancelExport" class="hidden chip-btn w-full py-3 rounded-2xl text-sm font-bold">${t('cancelExport')}</button>
+        <div id="exportExtras" class="grid grid-cols-2 gap-2">
+          <button id="btnRunSoundExport" class="chip-btn py-2.5 px-2 rounded-2xl text-xs font-bold flex items-center justify-center gap-2">${icon('music')}<span class="truncate">${t('exportSound')}</span></button>
+          <button id="btnRunSrtExport" class="chip-btn py-2.5 px-2 rounded-2xl text-xs font-bold flex items-center justify-center gap-2">${icon('captions')}<span class="truncate">${t('exportSrt')}</span></button>
+        </div>
         <button id="btnRunJsonExport" class="chip-btn w-full py-2.5 rounded-2xl text-xs font-bold flex items-center justify-center gap-2">${icon('save')}${t('startExportJsonBtn')}</button>
       </div>
     `;
     const $ = (sel) => body.querySelector(sel);
-    ['q', 'fmt'].forEach((kind) => {
+    ['q', 'fmt', 'fps'].forEach((kind) => {
       body.querySelectorAll(`.${kind}-btn`).forEach((b) => b.addEventListener('click', () => {
         body.querySelectorAll(`.${kind}-btn`).forEach(x => x.classList.toggle('active', x === b));
       }));
@@ -237,6 +242,27 @@ function openExportModal() {
         showToast(missing ? t('backupMissing') : t('backupSaved'));
       } finally {
         $('#btnRunJsonExport').disabled = false;
+      }
+    });
+
+    $('#btnRunSrtExport').addEventListener('click', () => {
+      const srt = buildSrt(p);
+      if (!srt) { showToast(t('noTitles')); return; }
+      downloadBlob(new Blob([srt], { type: 'application/x-subrip' }), `${safeFileName(p.name)}.srt`);
+      showToast(t('srtSaved'));
+    });
+    $('#btnRunSoundExport').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        const wav = await renderSoundOnly(p);
+        if (wav) downloadBlob(wav, `${safeFileName(p.name)}.wav`);
+        showToast(t(wav ? 'soundSaved' : 'noSound'));
+      } catch (err) {
+        console.warn('NovaCut: sound export failed', err);
+        showToast(t('exportFailed'));
+      } finally {
+        btn.disabled = false;
       }
     });
 
@@ -255,7 +281,7 @@ function openExportModal() {
         cancelExport = busy ? () => controller.abort() : null;
         $('#exportProgWrap').classList.toggle('hidden', !busy);
         $('#btnCancelExport').classList.toggle('hidden', !busy);
-        ['#exportOptions', '#btnRunExport', '#btnRunJsonExport'].forEach(s => $(s).classList.toggle('hidden', busy));
+        ['#exportOptions', '#btnRunExport', '#btnRunJsonExport', '#exportExtras'].forEach(s => $(s).classList.toggle('hidden', busy));
         document.getElementById('btnModalClose').classList.toggle('hidden', busy);
       };
       setBusy(true);
@@ -263,6 +289,7 @@ function openExportModal() {
       try {
         const video = await makeVideo(p, quality === '4K' ? 2160 : quality === '720p' ? 720 : 1080, wantMp4, {
           signal: controller.signal,
+          fps: Number($('.fps-btn.active').dataset.fps),
           onProgress: (k) => {
             $('#exportBar').style.width = `${k * 100}%`;
             $('#exportPctLbl').textContent = `${Math.round(k * 100)}%`;
