@@ -21,6 +21,7 @@ A large step for the web editor, in the browser and in its Android app (NovaCut 
 - **Web: more ways out:** 60 frames a second, and the soundtrack alone as a WAV file.
 - Web: the timeline shows real frames of every clip, the fades of sounds and the keyframes.
 - Web: 24 stickers instead of 12, and title presets for subtitles, karaoke and neon.
+- The landing page has a button that leads to the Android apps (APK) of the latest release.
 
 ### Changed
 - **Web: a new look for the tools.** Sliders that show their value, rows of choices, color swatches, picture tiles for looks and transitions, and softer dialogs. The colors stay black, white and orange.
