@@ -377,7 +377,8 @@ function markBeats(p, a) {
 let voiceRecording = null; // { recorder, stream, startMs, cancelled }
 
 function canRecordVoice() {
-  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined');
+  // The Android app asks for no microphone permission, so recording is for browsers only.
+  return !isNativeApp() && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined');
 }
 
 async function startVoiceOver() {

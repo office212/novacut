@@ -5,7 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-A large step for the web editor. The Android app (NovaCut Pro) is not changed by any of this.
+## [96.3.0] - 2026-12-26
+
+A large step for the web editor, in the browser and in its Android app (NovaCut Web). NovaCut Pro, the native Android app, is not changed apart from its version number.
 
 ### Added
 - **Web: Magic Edit.** Pick one of eight styles (Energetic, Cinematic, Calm, Memories, Travel, Party, Urban, Retro) and the editor makes the first cut. It looks at every recording to find the parts where the most happens, takes several parts of long recordings, cuts on the beat of the style's track with a rhythm that changes from clip to clip, and adds movement, transitions, a look, music, a sound on the cuts and a title. You can ask for 15, 30 or 60 seconds, listen to a style's track before choosing, and ask for another take of the same style. One Undo brings the project back.
@@ -15,7 +17,7 @@ A large step for the web editor. The Android app (NovaCut Pro) is not changed by
 - **Web: more color tools:** hue, blur, vignette and film grain, and three ways to fit a clip in the frame (fill, fit, or fit with a blurred background).
 - **Web: titles** with several lines, four typefaces, an outline, a shadow or a glow, nine entrances with a word-by-word karaoke one, and exits.
 - **Web: subtitles.** Import an SRT or WebVTT file as titles on the timeline, and export the titles as an SRT file.
-- **Web: sound tools:** fade in and fade out, lowering the music while a video speaks, markers on the beats of a song, and voice-over recording from the microphone.
+- **Web: sound tools:** fade in and fade out, lowering the music while a video speaks, markers on the beats of a song, and voice-over recording from the microphone (in a browser; the NovaCut Web app for Android asks for no microphone permission, so it has no recording).
 - **Web: more ways out:** 60 frames a second, and the soundtrack alone as a WAV file.
 - Web: the timeline shows real frames of every clip, the fades of sounds and the keyframes.
 - Web: 24 stickers instead of 12, and title presets for subtitles, karaoke and neon.
@@ -182,7 +184,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.2.3...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.3.0...HEAD
+[96.3.0]: https://github.com/office212/novacut/compare/v96.2.3...v96.3.0
 [96.2.3]: https://github.com/office212/novacut/compare/v96.2.2...v96.2.3
 [96.2.2]: https://github.com/office212/novacut/compare/v96.2.1...v96.2.2
 [96.2.1]: https://github.com/office212/novacut/compare/v96.2.0...v96.2.1
