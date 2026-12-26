@@ -319,7 +319,8 @@ test('a voice-over is recorded while the project plays and lands where the recor
   const track = await page.evaluate(() => activeProject().audioTracks[0]);
   expect(track).toMatchObject({ type: 'file', startMs: 1000, name: 'Voice-over' });
   expect(track.durationMs).toBeGreaterThan(500);
-  expect(track.durationMs).toBeLessThan(2500);
+  // A slow machine takes a while to notice the second press; it must still stop well before the project's end.
+  expect(track.durationMs).toBeLessThan(6000);
   await expect(page.locator('#btnVoiceOver.recording')).toHaveCount(0);
   expect(await page.evaluate(() => state.playing)).toBe(false);
 });

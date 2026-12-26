@@ -42,8 +42,8 @@
 
 בעמוד [הגרסה האחרונה](https://github.com/office212/novacut/releases/latest) יש שני קובצי APK לאנדרואיד:
 
-- **האפליקציה המלאה,** <code dir="ltr">NovaCut-Pro-….apk</code>: נכתבה במיוחד לאנדרואיד, עם "עריכת קסם", הקלטת קריינות וייצוא MP4.
-- **עורך הדפדפן כאפליקציה,** <code dir="ltr">NovaCut-Web-….apk</code>.
+- **עורך הדפדפן כאפליקציה,** <code dir="ltr">NovaCut-Web-….apk</code>: כל הכלים החדשים, ובהם עריכת קסם בשמונה סגנונות, ספריית המוזיקה וקיפריימים.
+- **האפליקציה המקורית לאנדרואיד,** <code dir="ltr">NovaCut-Pro-….apk</code>: קטנה ומהירה, עם עריכת קסם בארבעה סגנונות, הקלטת קריינות וייצוא MP4. הכלים החדשים של עורך הדפדפן עדיין לא נמצאים בה.
 
 </div>
 
@@ -65,6 +65,16 @@ The promo on screen began as three screen recordings. This is the video NovaCut 
 An image on this page can't play sound. The real file can: it has the music and both sound effects from the audio lane.
 
 <br clear="both">
+
+## Or let it make the first cut
+
+**Magic Edit** turns a few photos and videos into a finished cut. Pick one of eight styles: Energetic, Cinematic, Calm, Memories, Travel, Party, Urban or Retro.
+
+- **It finds the parts worth keeping.** Every recording is looked at for the moments that are sharp, well lit and moving, and a long recording gives several of them.
+- **It cuts on the beat** of the style's own track, with a rhythm that changes from clip to clip, and adds movement, transitions, a look, a sound on the cuts and a title.
+- **You stay in charge.** Ask for 15, 30 or 60 seconds, listen to a style's track before choosing, or ask for another take. What it leaves is a normal project, and one Undo brings yours back.
+
+**Music is included.** The audio shelf has 30 tracks, from lo-fi and house to trap, reggaeton and film scores, and 12 sound effects. The editor's own synthesizer makes them in your browser, so nothing is downloaded and they are free to use in any video, commercial ones too.
 
 ## Inside the editor
 
@@ -125,9 +135,9 @@ The video is made in your browser, on your own computer. An [automated test](tes
   <img src="docs/assets/phone-editor.webp" alt="The same project in a phone's browser: the picture, the playback buttons and the timeline on one screen, and the tools in a bar at the bottom" width="20%">
 </p>
 
-## On Android, it can make the first cut for you
+## On Android, two apps
 
-NovaCut Pro is a separate app, written for Android. Give its *Magic Edit* a few photos and videos and pick a style: Energetic, Cinematic, Calm or Memories. It builds a video with cuts, transitions, a color look and music, and leaves you with a normal project in which everything can still be changed.
+**NovaCut Web** is the browser editor as an Android app, with everything described above except voice-over recording. **NovaCut Pro** is a separate app, written for Android: it is small, exports MP4 with the phone's own encoder, and has a Magic Edit of its own in four styles, voice-over and text-to-speech. The newest tools of the web editor (keyframes, the music library, the eight Magic Edit styles) are not in it yet. Both are on the releases page.
 
 <p align="center">
   <img src="assets/landing/home.jpg" alt="NovaCut Pro home screen: a New project button, the Magic Edit styles Energetic, Cinematic and Calm, and recent projects" width="30%">
@@ -145,7 +155,7 @@ NovaCut Pro is a separate app, written for Android. Give its *Magic Edit* a few 
 | **Magic Edit** | Yes, eight styles | Yes, four styles |
 | **Music library** | 30 tracks and 12 effects | Three tunes |
 | **Keyframes** | Yes | No |
-| **Voice-over** | Yes | Yes |
+| **Voice-over** | In a browser, not in its Android app | Yes |
 | **Text-to-speech** | No | Yes |
 | **Sound-only and SRT subtitle export** | Yes | Yes |
 | **Your own photos, videos and music** | Yes | Yes |
