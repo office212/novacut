@@ -24,6 +24,46 @@ function parseCaptions(source) {
   return out.slice(0, 1000);
 }
 
+const CAPTION_MS = 2500;
+
+/** Captions typed one after another: each begins where the one before it ends. */
+function openCaptionsModal() {
+  pausePlayback();
+  refreshEditorUI();
+  let next = Math.round(state.timeMs);
+  openModal(t('typeCaptions'), (body) => {
+    const form = document.createElement('form');
+    form.className = 'grid gap-4';
+    const input = addField(form, 'captionLine', t('textContent'), '');
+    input.placeholder = t('newCaption');
+    input.autocomplete = 'off';
+    input.dataset.first = '';
+    const at = document.createElement('p');
+    at.className = 'hint';
+    at.id = 'captionAt';
+    at.setAttribute('role', 'status');
+    const showTime = () => { at.innerHTML = t('appearsAt').replace('{time}', `<span class="mono" dir="ltr">${fmtTimeShort(next)}</span>`); };
+    showTime();
+    form.append(at, makeButton('btn primary block large', icon('plus') + t('addToTimeline'), () => {}));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      input.value = '';
+      input.focus();
+      if (!text) return;
+      const layer = captionLayer(next, CAPTION_MS, text);
+      commitEdit(() => {
+        activeProject().textLayers.push(layer);
+        state.selectedType = 'text';
+        state.selectedId = layer.id;
+      });
+      next += layer.durationMs;
+      showTime();
+    });
+    body.appendChild(form);
+  });
+}
+
 function captionLayer(startMs, durationMs, text) {
   return {
     id: uid(), text, startMs, durationMs: Math.max(MIN_ITEM_MS, durationMs), caption: true,

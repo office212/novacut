@@ -43,7 +43,7 @@
 בעמוד [הגרסה האחרונה](https://github.com/office212/novacut/releases/latest) יש שני קובצי APK לאנדרואיד:
 
 - **עורך הדפדפן כאפליקציה,** <code dir="ltr">NovaCut-Web-….apk</code>: כל הכלים החדשים, ובהם עריכת קסם בשמונה סגנונות, ספריית המוזיקה וקיפריימים.
-- **האפליקציה המקורית לאנדרואיד,** <code dir="ltr">NovaCut-Pro-….apk</code>: קטנה ומהירה, עם עריכת קסם בארבעה סגנונות, הקלטת קריינות וייצוא MP4. הכלים החדשים של עורך הדפדפן עדיין לא נמצאים בה.
+- **האפליקציה המקורית לאנדרואיד,** <code dir="ltr">NovaCut-Pro-….apk</code>: קטנה ומהירה, עם אותם הכלים ואותו העיצוב כמו בעורך הדפדפן, ועם ייצוא MP4 והקראת טקסט. פרויקט שנשמר באחד נפתח גם בשני.
 
 </div>
 
@@ -143,14 +143,19 @@ The video is made in your browser, on your own computer. An [automated test](tes
 
 ## On Android, two apps
 
-**NovaCut Web** is the browser editor as an Android app, with everything described above. It asks for the microphone only when you record a voice-over. **NovaCut Pro** is a separate app, written for Android: it is small, exports MP4 with the phone's own encoder, and has a Magic Edit of its own in four styles, voice-over and text-to-speech. The newest tools of the web editor (keyframes, the music library, the eight Magic Edit styles) are not in it yet. Both are on the releases page.
+<p align="center">
+  <img src="docs/assets/web-and-android.webp" alt="Four phone screens in two pairs: the projects screen and the editor, each first in a phone's browser and then in NovaCut Pro. The two of a pair look the same" width="92%">
+  <br><sub>The projects and the editor, each in the browser (left) and in NovaCut Pro (right).</sub>
+</p>
+
+**NovaCut Web** is the browser editor as an Android app, with everything described above. It asks for the microphone only when you record a voice-over. **NovaCut Pro** is a separate app, written for Android. It has the same design as the web editor, down to the icons and the names of the buttons. It also has the same tools: Magic Edit in eight styles, the music library, keyframes, looks, titles and subtitles, and it makes the same picture and the same sound. It is small, exports MP4 with the phone's own encoder, and can read a text aloud. A project saved in one can be opened in the other: use *Download Project Backup* in the export dialog, and *Import* on the projects screen. Both are on the releases page.
 
 <p align="center">
-  <img src="assets/landing/home.jpg" alt="NovaCut Pro home screen: a New project button, the Magic Edit styles Energetic, Cinematic and Calm, and recent projects" width="30%">
+  <img src="assets/landing/home.jpg" alt="NovaCut Pro home screen: a New Project button, four formats to start from, and the projects with their pictures" width="30%">
   &nbsp;
-  <img src="assets/landing/editor.jpg" alt="NovaCut Pro editor: the video above a timeline of real frames, with split, trim, speed, filter and adjust tools" width="30%">
+  <img src="assets/landing/editor.jpg" alt="NovaCut Pro editor: the video, the playback and editing buttons, and a timeline with rows for video, text, shapes and audio" width="30%">
   &nbsp;
-  <img src="assets/landing/export.jpg" alt="NovaCut Pro export: format, quality from 720p to 4K with the expected file size, sound only, and SRT captions" width="30%">
+  <img src="assets/landing/export.jpg" alt="NovaCut Pro export: quality from 720p to 4K, format, frame rate, the expected file size, sound only, subtitles and a backup" width="30%">
 </p>
 
 <p align="center"><a href="https://github.com/office212/novacut/releases/latest"><b>Download NovaCut Pro</b></a> · 0.8 MB · Android 8 or later · no internet permission</p>
@@ -158,15 +163,11 @@ The video is made in your browser, on your own computer. An [automated test](tes
 | | NovaCut Web | NovaCut Pro |
 | --- | --- | --- |
 | **Runs in** | A browser | Android 8 or later |
-| **Magic Edit** | Yes, eight styles | Yes, four styles |
-| **Music library** | 30 tracks and 12 effects | Three tunes |
-| **Keyframes** | Yes | No |
-| **Voice-over** | Yes | Yes |
-| **Text-to-speech** | No | Yes |
-| **Sound-only and SRT subtitle export** | Yes | Yes |
-| **Your own photos, videos and music** | Yes | Yes |
-| **Green screen** | Yes | Yes |
+| **Magic Edit, music library, keyframes, looks, titles** | Yes | The same |
+| **Projects of the other one** | Opens them | Opens them |
+| **Text-to-speech** | No: browsers don't let a page keep the voice | Yes, with the phone's voices |
 | **Video file** | WebM, or MP4 where the browser can make it | MP4 |
+| **Sound-only file** | WAV | M4A |
 | **Offline** | After the first visit | Always |
 | **Speaks** | Hebrew, English, Spanish, French, German | The same five |
 
@@ -283,7 +284,7 @@ Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.c
 | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Undo |
 | <kbd>Ctrl</kbd> + <kbd>Y</kbd>, or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> | Redo |
 | <kbd>Esc</kbd> | Close a dialog |
-| Double-click a slider | Back to its default |
+| Double-click a slider, or click the number beside its name | Back to its default |
 
 On a Mac, <kbd>⌘</kbd> works in place of <kbd>Ctrl</kbd>.
 
@@ -362,7 +363,7 @@ app/
 ├── index.html            ← the page
 ├── css/                  ← editor.css, and tailwind.css (generated)
 ├── js/                   ← the editor: media, state, audio, renderer, timeline, export…
-├── fonts/                ← Inter, Heebo, JetBrains Mono (variable woff2, OFL-1.1)
+├── fonts/                ← Inter, Heebo, JetBrains Mono, and two for titles: Frank Ruhl Libre and Anton (woff2, OFL-1.1)
 ├── icons/                ← PWA and favicon icons
 ├── manifest.webmanifest  ← install metadata
 └── sw.js                 ← offline cache (file list and version are generated)
@@ -399,7 +400,7 @@ When a new `version` in `package.json` lands on `main`, the [Release workflow](.
 
 Bug reports, translations, fixes and ideas are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md) or [open an issue](https://github.com/office212/novacut/issues/new/choose). There is a [Code of Conduct](CODE_OF_CONDUCT.md), and security problems go [in private](SECURITY.md).
 
-**Still open on the roadmap:** the new web tools (keyframes, the music library, the new Magic Edit styles) in the Android app, and a Google Play listing.
+**Still open on the roadmap:** a Google Play listing.
 
 <details>
 <summary>Done so far</summary>
@@ -411,10 +412,11 @@ Bug reports, translations, fixes and ideas are welcome: start with [CONTRIBUTING
 - [x] Web: import videos and music, chroma key, MP4 export where the browser supports it
 - [x] Web: exports faster than real time
 - [x] Web: Magic Edit, a music library, keyframes, subtitles and voice-over recording
+- [x] The same tools in the browser and in NovaCut Pro, and projects that open in both
 
 </details>
 
-**License:** [MIT](LICENSE) © 2026 CC DESIGN. The bundled fonts are under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro uses the [Rubik](android-native/FONT-LICENSE-Rubik.txt) typeface (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC). The web editor uses [Lucide](app/icons/LUCIDE-LICENSE.txt) too, and [Mediabunny](app/vendor/MEDIABUNNY-LICENSE.txt) (MPL 2.0) to export video.
+**License:** [MIT](LICENSE) © 2026 CC DESIGN. The bundled fonts are under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro uses the [Heebo](android-native/FONT-LICENSE-Heebo.txt), [JetBrains Mono](android-native/FONT-LICENSE-JetBrainsMono.txt), [Frank Ruhl Libre](android-native/FONT-LICENSE-FrankRuhlLibre.txt) and [Anton](android-native/FONT-LICENSE-Anton.txt) typefaces (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC). The web editor uses [Lucide](app/icons/LUCIDE-LICENSE.txt) too, and [Mediabunny](app/vendor/MEDIABUNNY-LICENSE.txt) (MPL 2.0) to export video.
 
 ---
 

@@ -1,107 +1,109 @@
 /********************************************************************
  * 11. MODALS (SETTINGS + SHORTCUTS + REAL WEBM VIDEO EXPORT)
  ********************************************************************/
+let modalReturnFocus = null;
+
+/** Opens a dialog, or replaces what the open one shows. */
 function openModal(title, renderFn) {
-  const bd = document.getElementById('modalBackdrop');
+  const backdrop = document.getElementById('modalBackdrop');
   document.getElementById('modalTitle').textContent = title;
   const body = document.getElementById('modalBody');
   body.innerHTML = '';
   renderFn(body);
-  modalReturnFocus = document.activeElement;
-  bd.classList.remove('hidden');
-  bd.classList.add('flex');
-  document.getElementById('btnModalClose').focus();
+  if (backdrop.classList.contains('hidden')) modalReturnFocus = document.activeElement;
+  backdrop.classList.remove('hidden');
+  setPageInert(true);
+  (body.querySelector('[data-first]') || document.getElementById('modalDialog')).focus();
 }
 
-let modalReturnFocus = null;
+/** While a dialog is open, nothing behind it can be reached with the keyboard or a screen reader. */
+function setPageInert(inert) {
+  document.querySelectorAll('body > header, body > main').forEach((el) => { el.inert = inert; });
+}
 
 function closeModal() {
   if (exportInProgress) return; // only Cancel stops an export
   stopSoundPreview();
-  const bd = document.getElementById('modalBackdrop');
-  bd.classList.add('hidden');
-  bd.classList.remove('flex');
-  if (modalReturnFocus && modalReturnFocus.focus) modalReturnFocus.focus();
+  document.getElementById('modalBackdrop').classList.add('hidden');
+  setPageInert(false);
+  // The panel with the button that opened the dialog may have been drawn again since.
+  const back = modalReturnFocus && (modalReturnFocus.isConnected ? modalReturnFocus : document.getElementById(modalReturnFocus.id));
+  if (back) back.focus();
   modalReturnFocus = null;
 }
 
 function showToast(msg) {
   const box = document.getElementById('toastBox');
   box.textContent = msg;
-  box.style.opacity = '1';
+  box.classList.add('show');
   clearTimeout(box._timer);
-  box._timer = setTimeout(() => { box.style.opacity = '0'; }, 2200);
+  box._timer = setTimeout(() => box.classList.remove('show'), 2600);
 }
 
-function openLanguageModal() {
-  openModal(t('language'), (body) => {
-    const langs = [
-      { code: 'he', label: 'עברית' },
-      { code: 'en', label: 'English' },
-      { code: 'es', label: 'Español' },
-      { code: 'fr', label: 'Français' },
-      { code: 'de', label: 'Deutsch' }
-    ];
-    langs.forEach(l => {
-      const btn = document.createElement('button');
-      btn.className = `chip-btn w-full py-3 px-4 rounded-2xl text-sm font-extrabold flex items-center justify-between ${state.lang === l.code ? 'active' : ''}`;
-      btn.innerHTML = `<span>${l.label}</span><span>${state.lang === l.code ? '✓' : ''}</span>`;
-      btn.addEventListener('click', () => {
-        state.lang = l.code;
-        applyThemeAndLocale();
-        closeModal();
-        showToast(l.label);
-      });
-      body.appendChild(btn);
+const LANGUAGES = { he: 'עברית', en: 'English', es: 'Español', fr: 'Français', de: 'Deutsch' };
+
+/** A dialog with one button per choice. `choices` are { html, on, pick }. */
+function openChoiceModal(title, choices) {
+  openModal(title, (body) => {
+    const list = document.createElement('div');
+    list.className = 'stack';
+    choices.forEach(({ html, on, pick }) => {
+      const b = makeButton('btn pick-row', `<span>${html}</span>${on ? icon('check') : ''}`, () => { pick(); closeModal(); });
+      if (on) b.dataset.first = '';
+      list.appendChild(setOn(b, on));
     });
+    body.appendChild(list);
   });
 }
 
-function openSettingsModal() {
-  openModal(t('settingsTitle'), (body) => {
-    const themeSec = document.createElement('div');
-    themeSec.className = 'space-y-2';
-    themeSec.innerHTML = `
-      <div class="text-xs font-extrabold" style="color: var(--text-2);">${t('appearance')}</div>
-      <div class="grid grid-cols-2 gap-2">
-        <button data-tm="dark" class="chip-btn py-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 ${state.theme === 'dark' ? 'active' : ''}">${icon('moon')}${t('dark')}</button>
-        <button data-tm="light" class="chip-btn py-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 ${state.theme === 'light' ? 'active' : ''}">${icon('sun')}${t('light')}</button>
-      </div>
-    `;
-    themeSec.querySelector('[data-tm="dark"]').addEventListener('click', () => {
-      state.theme = 'dark';
+function openLanguageModal() {
+  openChoiceModal(t('language'), Object.keys(LANGUAGES).map(code => ({
+    html: `<span lang="${code}">${LANGUAGES[code]}</span>`,
+    on: state.lang === code,
+    pick: () => {
+      state.lang = code;
       applyThemeAndLocale();
-      openSettingsModal();
-    });
-    themeSec.querySelector('[data-tm="light"]').addEventListener('click', () => {
-      state.theme = 'light';
-      applyThemeAndLocale();
-      openSettingsModal();
-    });
-    body.appendChild(themeSec);
+      showToast(LANGUAGES[code]);
+    }
+  })));
+}
 
-    // Keyboard Shortcuts Cheat Sheet
-    const kbdSec = document.createElement('div');
-    kbdSec.className = 'space-y-1.5 pt-3 border-t';
-    kbdSec.style.borderColor = 'var(--line)';
-    kbdSec.innerHTML = `
-      <div class="text-xs font-extrabold" style="color: var(--text-2);">${t('shortcuts')}</div>
-      <div class="grid grid-cols-2 gap-1.5 text-xs">
-        <div class="surface-alt p-2 rounded-xl flex justify-between"><span>${t('playPause')}</span><span class="kbd-pill">Space</span></div>
-        <div class="surface-alt p-2 rounded-xl flex justify-between"><span>${t('split')}</span><span class="kbd-pill">S</span></div>
-        <div class="surface-alt p-2 rounded-xl flex justify-between"><span>${t('duplicate')}</span><span class="kbd-pill">D</span></div>
-        <div class="surface-alt p-2 rounded-xl flex justify-between"><span>${t('delete')}</span><span class="kbd-pill">Del</span></div>
-        <div class="surface-alt p-2 rounded-xl flex justify-between"><span>${t('undoBtn')} / ${t('redoBtn')}</span><span class="kbd-pill">Ctrl+Z / Y</span></div>
-        <div class="surface-alt p-2 rounded-xl flex justify-between"><span>${t('marker')}</span><span class="kbd-pill">M</span></div>
-      </div>
-    `;
-    body.appendChild(kbdSec);
+function openRatioModal() {
+  const p = activeProject();
+  if (!p) return;
+  openChoiceModal(t('ratioBtn'), FORMATS.map(([w, h, where]) => ({
+    html: `<span class="ratio-slot"><span class="ratio-shape" style="--ratio: ${w} / ${h}"></span></span><b class="mono" dir="ltr">${ratioString(w, h)}</b><small dir="ltr">${where}</small>`,
+    on: p.outW === w && p.outH === h,
+    pick: () => {
+      if (p.outW === w && p.outH === h) return;
+      commitEdit(() => { p.outW = w; p.outH = h; });
+      showToast(ratioString(w, h));
+    }
+  })));
+}
+
+function openSettingsModal() {
+  openModal(t('settingsBtn'), (body) => {
+    const theme = addSegmented(addGroup(body, t('appearance')), [['dark', `${icon('moon')}${t('dark')}`], ['light', `${icon('sun')}${t('light')}`]], state.theme, (name) => {
+      state.theme = name;
+      applyThemeAndLocale();
+      theme.querySelectorAll('button').forEach(b => setOn(b, b.dataset.value === name));
+    });
+    addGroup(body, t('language')).appendChild(
+      makeButton('btn pick-row', `<span>${LANGUAGES[state.lang]}</span>${icon('globe')}`, openLanguageModal));
+
+    const facts = (label, rows) => {
+      const list = document.createElement('dl');
+      list.className = 'facts';
+      list.innerHTML = rows.map(([name, value]) => `<div><dt>${name}</dt>${value}</div>`).join('');
+      addGroup(body, label).appendChild(list);
+    };
+    facts(t('shortcuts'), [
+      [t('playPause'), ['Space']], [t('stepKeys'), ['←', '→']], [t('split'), ['S']], [t('duplicate'), ['D']], [t('delete'), ['Del']],
+      [t('marker'), ['M']], [t('undoBtn'), ['Ctrl+Z']], [t('redoBtn'), ['Ctrl+Y']]
+    ].map(([name, keys]) => [name, `<dd dir="ltr">${keys.map(k => `<kbd>${k}</kbd>`).join(' ')}</dd>`]));
 
     // Browser capability check (real checks, nothing hard-coded)
-    const diagSec = document.createElement('div');
-    diagSec.className = 'space-y-1.5 pt-3 border-t';
-    diagSec.style.borderColor = 'var(--line)';
-    diagSec.innerHTML = `<div class="text-xs font-extrabold" style="color: var(--text-2);">${t('browserCheck')}</div>`;
     let storageKb = 0;
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -111,48 +113,45 @@ function openSettingsModal() {
     } catch (e) {}
     const canRecord = typeof MediaRecorder !== 'undefined' && !!HTMLCanvasElement.prototype.captureStream;
     const swActive = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
-    [
+    facts(t('browserCheck'), [
       [t('checkExport'), canRecord],
       [t('checkMedia'), MediaDB.supported()],
       [t('checkAudio'), !!(window.AudioContext || window.webkitAudioContext)],
-      [t('checkOffline'), isNativeApp() || swActive],
-      [t('checkSaved'), true, `${Math.round(storageKb)} KB`]
-    ].forEach(([k, ok, v]) => {
-      const r = document.createElement('div');
-      r.className = 'surface-alt px-3 py-2 rounded-xl flex justify-between text-xs font-bold';
-      r.innerHTML = `<span>${k}</span><span class="${ok ? 'text-emerald-400' : 'text-rose-400'} mono">${v || (ok ? '✓' : t('notAvailable'))}</span>`;
-      diagSec.appendChild(r);
-    });
-    body.appendChild(diagSec);
+      [t('checkOffline'), isNativeApp() || swActive]
+    ].map(([name, ok]) => [name, `<dd class="${ok ? 'ok' : 'bad'}">${t(ok ? 'available' : 'notAvailable')}</dd>`])
+      .concat([[t('checkSaved'), `<dd class="mono" dir="ltr">${Math.round(storageKb)} KB</dd>`]]));
 
-    // About
-    const aboutSec = document.createElement('div');
-    aboutSec.className = 'pt-3 border-t text-xs font-bold space-y-1';
-    aboutSec.style.borderColor = 'var(--line)';
-    aboutSec.innerHTML = `
-      <div>NovaCut Pro <span class="mono text-accent">v${APP_VERSION}</span> · MIT License · © CC DESIGN</div>
-      <a class="text-accent" href="https://github.com/office212/novacut" target="_blank" rel="noopener">github.com/office212/novacut</a>
-    `;
-    body.appendChild(aboutSec);
+    const about = document.createElement('p');
+    about.className = 'hint';
+    about.innerHTML = `NovaCut Pro <span class="mono" dir="ltr">v${APP_VERSION}</span> · MIT License · © CC DESIGN<br />
+      <a class="text-accent underline" href="https://github.com/office212/novacut" target="_blank" rel="noopener" dir="ltr">github.com/office212/novacut</a>`;
+    body.appendChild(about);
   });
 }
 
 function openRenameProjectModal(p) {
   openModal(t('rename'), (body) => {
-    body.innerHTML = `
-      <input id="renInput" type="text" value="${esc(p.name)}" class="surface-input w-full px-3.5 py-2.5 rounded-xl text-sm font-bold outline-none" />
-      <button id="btnRenSave" class="brand-grad w-full py-3 rounded-2xl text-xs font-extrabold mt-2">✓</button>
-    `;
-    body.querySelector('#btnRenSave').addEventListener('click', () => {
-      const val = body.querySelector('#renInput').value.trim();
-      if (val) {
-        p.name = val;
-        saveProjects();
-        renderHomeProjects();
-        closeModal();
-      }
+    const form = document.createElement('form');
+    form.className = 'grid gap-4';
+    const input = addField(form, 'renInput', t('projectNameLabel'), p.name);
+    input.dataset.first = '';
+    input.required = true;
+    const save = makeButton('btn primary block large', t('saveBtn'), () => {});
+    save.id = 'btnRenSave';
+    form.appendChild(save);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) return;
+      p.name = name;
+      saveProjects();
+      closeModal();
+      renderHomeProjects();
+      document.querySelector(`[data-open="${CSS.escape(p.id)}"]`).focus();
     });
+    body.appendChild(form);
   });
+  document.getElementById('renInput').select();
 }
 
 function createNewProjectWithRatio(w, h) {
@@ -163,16 +162,7 @@ function createNewProjectWithRatio(w, h) {
     outW: w,
     outH: h,
     fps: 30,
-    clips: [
-      {
-        id: uid(), type: 'scene', scenePreset: 'neonCity', name: 'Scene 1',
-        startMs: 0, durationMs: 4000, srcStartMs: 0, speed: 1.0, volume: 1.0, muted: false,
-        scale: 1.0, rotation: 0, posX: 0, posY: 0, flipH: false, flipV: false,
-        brightness: 0, contrast: 1.0, saturation: 1.0, warmth: 0, opacity: 1.0,
-        filter: 'none', transitionIn: 'none', transitionMs: 600,
-        reversed: false, freezeFrame: false, chromaKey: false, pip: false, splitMode: 'none', pipCorner: 0
-      }
-    ],
+    clips: [starterScene()],
     textLayers: [],
     shapes: [],
     audioTracks: [],

@@ -31,7 +31,8 @@ const state = {
   brand: {
     name: 'NovaCut Studio',
     phone: '050-1234567',
-    website: 'www.novacut.pro'
+    website: 'www.novacut.pro',
+    logoKey: '' // the media key of the logo
   }
 };
 
@@ -166,10 +167,7 @@ function loadState() {
         state.loadedCleanly = valid.length === parsed.length && valid.length > 0;
       }
     }
-    const savedBrand = JSON.parse(localStorage.getItem('novacut_brand') || 'null');
-    if (savedBrand && typeof savedBrand === 'object') {
-      ['name', 'phone', 'website'].forEach(k => { if (typeof savedBrand[k] === 'string') state.brand[k] = savedBrand[k]; });
-    }
+    readBrand();
   } catch (e) {
     console.warn('NovaCut: could not read saved data', e);
   }
@@ -177,6 +175,13 @@ function loadState() {
     state.projects = createDefaultProjects();
   }
   state.activeProjectId = state.projects[0].id;
+}
+
+/** The brand as it was saved last, by this tab or by another one. */
+function readBrand() {
+  const saved = JSON.parse(localStorage.getItem('novacut_brand') || 'null');
+  if (!saved || typeof saved !== 'object') return;
+  ['name', 'phone', 'website', 'logoKey'].forEach(k => { if (typeof saved[k] === 'string') state.brand[k] = saved[k]; });
 }
 
 const NUMBER_FIELDS = ['srcStartMs', 'sourceDurationMs', 'speed', 'volume', 'scale', 'rotation', 'posX', 'posY', 'brightness', 'contrast',
@@ -292,6 +297,13 @@ function pushUndo() {
   state.undoStack.push(JSON.stringify(p));
   if (state.undoStack.length > 40) state.undoStack.shift();
   state.redoStack = [];
+  showUndo();
+}
+
+/** Undo and redo are dim while there is nothing to bring back. */
+function showUndo() {
+  document.getElementById('btnUndo').setAttribute('aria-disabled', String(!state.undoStack.length));
+  document.getElementById('btnRedo').setAttribute('aria-disabled', String(!state.redoStack.length));
 }
 
 function undo() {

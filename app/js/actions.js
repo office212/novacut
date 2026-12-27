@@ -4,6 +4,10 @@
 function splitSelectedClip() {
   const p = activeProject();
   if (!p) return;
+  if (state.selectedType === 'audio' && getSelectedObject()) {
+    splitSound(p, getSelectedObject());
+    return;
+  }
   let c = state.selectedType === 'clip' ? getSelectedObject() : null;
   if (!c) {
     c = (p.clips || []).find(cl => !cl.pip && state.timeMs > cl.startMs + 200 && state.timeMs < cl.startMs + cl.durationMs - 200);
@@ -37,6 +41,27 @@ function splitSelectedClip() {
   state.selectedId = second.id;
   saveProjects();
   refreshEditorUI();
+  showToast(t('split') + ' ✓');
+}
+
+/** Cuts a sound at the playhead, or in the middle if the playhead isn't inside it. Each part keeps its own piece of the file. */
+function splitSound(p, a) {
+  const length = a.durationMs || 5000;
+  if (length < 1000) {
+    showToast(t('cannotSplit'));
+    return;
+  }
+  const local = Math.round(state.timeMs - a.startMs);
+  const cut = local <= 200 || local >= length - 200 ? Math.round(length / 2) : local;
+  const second = Object.assign(JSON.parse(JSON.stringify(a)), {
+    id: uid(), startMs: a.startMs + cut, durationMs: length - cut, srcStartMs: (a.srcStartMs || 0) + cut, fadeInMs: 0
+  });
+  commitEdit(() => {
+    a.durationMs = cut;
+    a.fadeOutMs = 0;
+    p.audioTracks.splice(p.audioTracks.indexOf(a) + 1, 0, second);
+    state.selectedId = second.id;
+  });
   showToast(t('split') + ' ✓');
 }
 

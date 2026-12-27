@@ -20,12 +20,19 @@ public class ShapeLayer {
     /** rotation degrees */
     public float rotation;
     public int color = 0xFF6366F1;
-    public float strokeWidth = 8f;
+    /** In units of a picture that is 360 wide. */
+    public float strokeWidth = 5f;
     /** true = filled, false = outline only */
     public boolean filled;
 
     public long endMs() {
         return startMs + durationMs;
+    }
+
+    public ShapeLayer copy() {
+        ShapeLayer s = fromJson(toJson());
+        s.id = UUID.randomUUID().toString();
+        return s;
     }
 
     public JSONObject toJson() {
@@ -59,7 +66,7 @@ public class ShapeLayer {
         s.size = (float) o.optDouble("size", 0.2);
         s.rotation = (float) o.optDouble("rotation", 0);
         s.color = o.optInt("color", 0xFF6366F1);
-        s.strokeWidth = (float) o.optDouble("strokeWidth", 8);
+        s.strokeWidth = (float) o.optDouble("strokeWidth", 5);
         s.filled = o.optBoolean("filled", false);
         return s;
     }

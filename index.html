@@ -26,25 +26,28 @@
     <title>NovaCut Pro - Studio Video Editor | CC DESIGN</title>
     <link href="assets/fonts/fonts.css" rel="stylesheet" />
     <style>
+      /* The same black, white and orange as the editor (app/css/editor.css). */
       :root {
-        --bg: #08080d;
-        --bg-2: #0d0d14;
-        --surface: #12121b;
-        --surface-2: #171724;
-        --line: rgba(255, 255, 255, 0.08);
-        --line-strong: rgba(255, 255, 255, 0.14);
-        --text: #f5f4f0;
-        --muted: #a7a5b5;
-        --faint: #6e6c7e;
+        color-scheme: dark;
+        --bg: #08080a;
+        --surface: #111114;
+        --surface-2: #1d1d22;
+        --line: #26262c;
+        --line-strong: #3d3d47;
+        --text: #f6f6f8;
+        --muted: #a7a7b2;
         --accent: #ff7a1a;
-        --accent-2: #ffa53d;
+        --accent-hover: #ff9142;
+        --accent-text: #ff9a52;
         --accent-ink: #1a0e02;
-        --radius-card: 20px;
+        --r-md: 8px;
+        --r-lg: 12px;
+        --r-xl: 18px;
         --font-display: "Sora", "Heebo", system-ui, sans-serif;
         --font-body: "Manrope", "Heebo", system-ui, sans-serif;
       }
       * { box-sizing: border-box; }
-      html { scroll-behavior: smooth; }
+      html { scroll-behavior: smooth; scroll-padding-top: 68px; }
       body {
         margin: 0;
         background: var(--bg);
@@ -58,26 +61,21 @@
       ::selection { background: var(--accent); color: var(--accent-ink); }
       a { color: inherit; }
       img { display: block; max-width: 100%; }
+      :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; border-radius: 4px; }
       .wrap { width: min(1180px, 100% - 48px); margin-inline: auto; }
 
       /* ---------- Nav ---------- */
       .nav {
         position: sticky; top: 0; z-index: 50;
-        backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-        background: rgba(8, 8, 13, 0.78);
+        background: var(--surface);
         border-bottom: 1px solid var(--line);
       }
       .nav-inner { display: flex; align-items: center; gap: 28px; height: 68px; }
       .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; font-family: var(--font-display); font-weight: 700; font-size: 19px; letter-spacing: -0.01em; white-space: nowrap; }
-      .brand-icon {
-        width: 38px; height: 38px; flex: none; aspect-ratio: 1 / 1; object-fit: cover;
-        border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.14);
-        background: #0b0e13; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-      }
-      .brand-icon--footer { width: 36px; height: 36px; border-radius: 10px; }
-      .brand small { display: block; font-family: var(--font-body); font-weight: 600; font-size: 11px; color: var(--faint); letter-spacing: 0.08em; text-transform: uppercase; line-height: 1.1; }
+      .brand-icon { width: 36px; height: 36px; flex: none; border-radius: var(--r-md); }
+      .brand small { display: block; font-family: var(--font-body); font-weight: 500; font-size: 13px; color: var(--muted); letter-spacing: 0; line-height: 1.2; }
       .nav-links { display: flex; gap: 26px; margin-inline-start: 8px; }
-      .nav-links a { text-decoration: none; color: var(--muted); font-weight: 600; font-size: 15px; }
+      .nav-links a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: 15px; }
       .nav-links a:hover { color: var(--text); }
       .nav-end { margin-inline-start: auto; display: flex; align-items: center; gap: 12px; }
 
@@ -85,152 +83,98 @@
       .lang { position: relative; }
       .lang-btn {
         display: inline-flex; align-items: center; gap: 8px;
-        background: var(--surface); color: var(--text);
-        border: 1px solid var(--line-strong); border-radius: 999px;
-        padding: 8px 14px; font: 600 14px var(--font-body); cursor: pointer;
+        min-height: 44px; background: transparent; color: var(--text);
+        border: 1px solid transparent; border-radius: var(--r-md);
+        padding: 8px 12px; font: 600 14px var(--font-body); cursor: pointer;
       }
-      .lang-btn:hover { border-color: var(--accent); }
-      .lang-btn svg { width: 16px; height: 16px; stroke: var(--accent-2); }
+      .lang-btn:hover, .lang.open .lang-btn { background: var(--surface-2); }
+      .lang-btn svg { width: 18px; height: 18px; stroke: currentColor; }
       .lang-btn .chev { width: 12px; height: 12px; stroke: var(--muted); transition: transform .2s; }
       .lang.open .lang-btn .chev { transform: rotate(180deg); }
       .lang-menu {
         position: absolute; top: calc(100% + 8px); inset-inline-end: 0; min-width: 190px;
-        background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 14px;
+        background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--r-lg);
         padding: 6px; display: none; box-shadow: 0 24px 60px rgba(0,0,0,.55); z-index: 60;
       }
       .lang.open .lang-menu { display: block; }
       .lang-menu button {
         display: flex; align-items: center; justify-content: space-between; gap: 16px;
         width: 100%; text-align: start; background: none; border: 0; cursor: pointer;
-        color: var(--text); font: 600 15px var(--font-body); padding: 10px 12px; border-radius: 9px;
+        min-height: 44px; color: var(--text); font: 600 15px var(--font-body); padding: 8px 12px; border-radius: var(--r-md);
       }
-      .lang-menu button:hover { background: rgba(255,255,255,.06); }
-      .lang-menu button .code { color: var(--faint); font-size: 12px; font-weight: 700; letter-spacing: .06em; }
-      .lang-menu button[aria-checked="true"] { color: var(--accent-2); }
-      .lang-menu button[aria-checked="true"] .code { color: var(--accent); }
+      .lang-menu button:hover { background: var(--line-strong); }
+      .lang-menu .code { color: var(--muted); font-size: 13px; }
+      .lang-menu button[aria-current="true"], .lang-menu button[aria-current="true"] .code { color: var(--accent-text); }
 
-      .btn-play {
-        display: inline-flex; align-items: center; gap: 11px; text-decoration: none;
-        background: var(--text); color: #0b0b10; border-radius: 12px; padding: 9px 16px 9px 13px;
-        font-family: var(--font-body); line-height: 1.15; transition: transform .15s ease, background .15s ease;
+      .btn-play, .btn-ghost {
+        display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; padding: 8px 16px;
+        border: 1px solid transparent; border-radius: var(--r-md); text-decoration: none; font-weight: 700; font-size: 16px; line-height: 1.2;
+        transition: background-color .12s ease, border-color .12s ease;
       }
-      .btn-play:hover { background: #fff; transform: translateY(-1px); }
-      .btn-play svg { width: 22px; height: 22px; flex: none; }
-      .btn-play .small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #55555f; }
-      .btn-play .big { display: block; font-size: 16.5px; font-weight: 800; letter-spacing: -0.01em; }
+      .btn-play { background: var(--surface-2); color: var(--text); }
+      .btn-play:hover { background: var(--line-strong); }
+      .btn-play svg { width: 18px; height: 18px; flex: none; }
       .btn-play.solid { background: var(--accent); color: var(--accent-ink); }
-      .btn-play.solid .small { color: rgba(26,14,2,.65); }
-      .btn-play.solid:hover { background: var(--accent-2); }
-      .btn-play.large { padding: 13px 22px 13px 17px; border-radius: 14px; }
-      .btn-play.large svg { width: 27px; height: 27px; }
-      .btn-play.large .big { font-size: 19px; }
+      .btn-play.solid:hover { background: var(--accent-hover); }
+      .btn-ghost { border-color: var(--line-strong); color: var(--text); }
+      .btn-ghost:hover { background: var(--surface-2); }
+      .btn-ghost svg { width: 18px; height: 18px; stroke: currentColor; flex: none; }
+      .large { min-height: 52px; padding-inline: 22px; }
 
       /* ---------- Hero ---------- */
-      .hero { position: relative; padding: 84px 0 30px; overflow: hidden; }
-      .hero::before {
-        content: ""; position: absolute; inset: -320px -10% auto; height: 720px; pointer-events: none;
-        background: radial-gradient(closest-side, rgba(255,122,26,.20), rgba(255,122,26,.05) 55%, transparent 75%);
-      }
-      .hero-grid { position: relative; display: grid; grid-template-columns: 1.05fr .95fr; gap: 40px; align-items: center; }
-      .hero-badge {
-        display: inline-flex; align-items: center; gap: 8px;
-        border: 1px solid rgba(255,122,26,.45); color: var(--accent-2);
-        background: rgba(255,122,26,.08); border-radius: 999px; padding: 6px 14px;
-        font-size: 13px; font-weight: 700; letter-spacing: .02em;
-      }
-      .hero-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-      .hero-app { display: flex; align-items: center; gap: 18px; margin-bottom: 28px; }
-      .app-icon-hero {
-        width: 92px; height: 92px; flex: none; aspect-ratio: 1 / 1; object-fit: cover;
-        border-radius: 24px; border: 1px solid rgba(255, 255, 255, 0.14);
-        background: #0b0e13;
-        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55), 0 10px 32px rgba(255, 122, 26, 0.14);
-      }
-      .hero-app-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+      .hero { padding: 64px 0 30px; }
+      .hero-head { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 56px; align-items: end; margin-bottom: 48px; }
       h1 {
         font-family: var(--font-display); font-weight: 800; letter-spacing: -0.03em;
-        font-size: clamp(52px, 7.2vw, 88px); line-height: 1.02; margin: 0 0 6px;
+        font-size: clamp(48px, 7vw, 84px); line-height: 1.02; margin: 0 0 14px;
       }
       h1 .pro { color: var(--accent); }
-      .hero-sub { font-family: var(--font-display); font-size: clamp(20px, 2.6vw, 27px); font-weight: 600; color: var(--muted); margin: 0 0 18px; letter-spacing: -0.01em; }
-      .hero-tagline { font-size: clamp(19px, 2.3vw, 23px); font-weight: 700; line-height: 1.45; margin: 0 0 14px; max-width: 34ch; }
-      .hero-desc { color: var(--muted); margin: 0 0 30px; max-width: 52ch; }
-      .hero-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
-      .btn-ghost {
-        display: inline-flex; align-items: center; gap: 9px; text-decoration: none;
-        border: 1px solid var(--line-strong); color: var(--text); border-radius: 14px;
-        padding: 13px 20px; font-weight: 700; font-size: 16px;
-      }
-      .btn-ghost:hover { border-color: var(--accent); color: var(--accent-2); }
-      .btn-ghost svg { width: 17px; height: 17px; stroke: currentColor; }
-      .hero-note { margin-top: 16px; color: var(--faint); font-size: 14px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
-      .hero-note svg { width: 15px; height: 15px; stroke: var(--accent); flex: none; }
+      .hero-tagline { font-family: var(--font-display); font-size: clamp(20px, 2.3vw, 26px); font-weight: 600; line-height: 1.35; margin: 0; text-wrap: balance; }
+      .hero-sub { color: var(--muted); font-weight: 600; margin: 0 0 10px; }
+      .hero-desc { color: var(--muted); margin: 0 0 24px; max-width: 56ch; }
+      .hero-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+      .hero-note { margin: 16px 0 0; color: var(--muted); font-size: 14px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+      .hero-note svg { width: 16px; height: 16px; stroke: var(--accent-text); flex: none; }
 
-      .hero-visual { position: relative; display: flex; justify-content: center; }
-      .phone {
-        width: min(300px, 72vw); border-radius: 42px; background: #000;
-        border: 1px solid #2b2b38; padding: 9px;
-        box-shadow: 0 40px 90px rgba(0,0,0,.6), 0 0 0 6px #101018, 0 0 90px rgba(255,122,26,.14);
-      }
-      .phone img { border-radius: 34px; width: 100%; height: auto; }
-      .phone.back {
-        position: absolute; inset-inline-end: 2%; top: 46px; width: min(252px, 58vw);
-        transform: rotate(5deg); opacity: .9; box-shadow: 0 30px 70px rgba(0,0,0,.55);
-        z-index: -1;
-      }
-      [dir="rtl"] .phone.back { transform: rotate(-5deg); }
-      .chip-float {
-        position: absolute; display: flex; align-items: center; gap: 9px;
-        background: rgba(18,18,27,.92); border: 1px solid var(--line-strong); border-radius: 14px;
-        padding: 10px 14px; font-weight: 700; font-size: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.5);
-      }
-      .chip-float svg { width: 18px; height: 18px; stroke: var(--accent); flex: none; }
-      .chip-float small { display: block; color: var(--faint); font-size: 12px; font-weight: 600; }
-      .chip-a { top: 8%; inset-inline-start: 0; }
-      .chip-b { bottom: 10%; inset-inline-end: 0; }
+      /* The web editor, with the Android app in front of it */
+      .hero-visual { position: relative; padding-inline-end: 9%; padding-bottom: 32px; }
+      .screen { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: var(--r-lg); }
+      .phone { border-radius: 24px; background: #000; border: 1px solid var(--line-strong); padding: 7px; }
+      .phone img { border-radius: 17px; width: 100%; height: auto; }
+      .hero-visual .phone { position: absolute; inset-inline-end: 0; bottom: 0; width: 20%; box-shadow: 0 24px 64px rgba(0, 0, 0, .7); }
 
       /* ---------- Stats ---------- */
       .stats { padding: 56px 0 8px; }
       .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
-      .stat { border-top: 2px solid var(--accent); padding-top: 16px; }
+      .stat { border-top: 1px solid var(--line-strong); padding-top: 16px; }
       .stat .num { font-family: var(--font-display); font-size: clamp(34px, 4vw, 46px); font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
       .stat .lbl { color: var(--muted); font-weight: 600; font-size: 15px; margin-top: 7px; }
 
       /* ---------- Sections ---------- */
       section { padding: 84px 0; }
       .sec-head { max-width: 640px; margin-bottom: 44px; }
-      .sec-head h2 { font-family: var(--font-display); font-size: clamp(30px, 4.4vw, 44px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.12; margin: 0 0 12px; }
+      .sec-head h2, .privacy-intro h2 { font-family: var(--font-display); font-size: clamp(30px, 4.4vw, 44px); font-weight: 700; letter-spacing: -0.025em; line-height: 1.12; margin: 0 0 12px; }
       .sec-head p { color: var(--muted); margin: 0; font-size: 18px; }
-      .kicker { color: var(--accent); font-weight: 800; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 14px; display: block; }
-
       .features-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
       .feature {
-        background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
-        padding: 28px 26px; transition: border-color .2s ease, transform .2s ease;
+        background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 24px;
       }
-      .feature:hover { border-color: rgba(255,122,26,.5); transform: translateY(-3px); }
-      .feature .icon {
-        width: 48px; height: 48px; border-radius: 13px; display: grid; place-items: center;
-        background: rgba(255,122,26,.12); border: 1px solid rgba(255,122,26,.3); margin-bottom: 18px;
-      }
-      .feature .icon svg { width: 24px; height: 24px; stroke: var(--accent-2); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .feature .icon svg { display: block; width: 26px; height: 26px; margin-bottom: 16px; stroke: var(--accent-text); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
       .feature h3 { font-family: var(--font-display); font-size: 19px; font-weight: 700; margin: 0 0 8px; letter-spacing: -0.01em; }
       .feature p { color: var(--muted); margin: 0; font-size: 15.5px; line-height: 1.55; }
 
       /* ---------- Screenshots ---------- */
-      #screenshots { background: var(--bg-2); border-block: 1px solid var(--line); }
+      #screenshots { background: var(--surface); border-block: 1px solid var(--line); }
       .shots-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px; align-items: start; }
       .shot { margin: 0; }
-      .shot .phone { width: 100%; box-shadow: 0 24px 50px rgba(0,0,0,.5), 0 0 0 5px #101018; }
       .shot figcaption { text-align: center; color: var(--muted); font-weight: 600; font-size: 14.5px; margin-top: 16px; line-height: 1.45; }
-      .shot:nth-child(even) { margin-top: 26px; }
 
       /* ---------- Privacy ---------- */
       .privacy-grid { display: grid; grid-template-columns: .85fr 1.15fr; gap: 54px; align-items: start; }
       .privacy-intro p { color: var(--muted); font-size: 18px; }
       .privacy-badge {
         display: flex; gap: 14px; align-items: flex-start; background: var(--surface);
-        border: 1px solid var(--line); border-radius: var(--radius-card); padding: 20px; margin-top: 26px;
+        border: 1px solid var(--line); border-radius: var(--r-lg); padding: 20px; margin-top: 26px;
       }
       .privacy-badge svg { width: 26px; height: 26px; stroke: var(--accent); flex: none; margin-top: 2px; }
       .privacy-badge strong { display: block; font-family: var(--font-display); font-size: 16px; }
@@ -240,40 +184,37 @@
       .policy-item h3 { font-family: var(--font-display); font-size: 17.5px; margin: 0 0 6px; display: flex; align-items: center; gap: 10px; }
       .policy-item h3::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--accent); flex: none; }
       .policy-item p { color: var(--muted); margin: 0; font-size: 16px; }
-      .policy-item a { color: var(--accent-2); font-weight: 700; text-decoration: none; }
+      .policy-item a { color: var(--accent-text); font-weight: 700; text-decoration: none; }
       .policy-item a:hover { text-decoration: underline; }
-      .updated { color: var(--faint); font-size: 14px; font-weight: 600; margin-top: 22px; }
+      .updated { color: var(--muted); font-size: 14px; font-weight: 600; margin-top: 22px; }
 
       /* ---------- CTA + footer ---------- */
+      section.cta { padding-top: 0; }
       .cta-band {
-        background: var(--surface); border: 1px solid var(--line); border-radius: 28px;
-        padding: 52px 48px; display: flex; align-items: center; justify-content: space-between; gap: 30px; flex-wrap: wrap;
-        position: relative; overflow: hidden;
+        background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl);
+        padding: 48px; display: flex; align-items: center; justify-content: space-between; gap: 30px; flex-wrap: wrap;
       }
-      .cta-band::after { content: ""; position: absolute; inset-inline-end: -120px; top: -160px; width: 380px; height: 380px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,122,26,.28), transparent); pointer-events: none; }
       .cta-band h2 { font-family: var(--font-display); font-size: clamp(26px, 3.6vw, 36px); letter-spacing: -0.02em; margin: 0 0 8px; }
       .cta-band p { color: var(--muted); margin: 0; }
       footer { border-top: 1px solid var(--line); padding: 34px 0 42px; }
       footer nav { flex-wrap: wrap; }
       .foot { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
-      .foot .copy { color: var(--faint); font-size: 14.5px; font-weight: 600; }
-      .foot nav { margin-inline-start: auto; display: flex; gap: 22px; }
-      .foot nav a { color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14.5px; }
-      .foot nav a:hover { color: var(--accent-2); }
+      .foot .copy { color: var(--muted); font-size: 14.5px; font-weight: 600; }
+      .foot nav { margin-inline-start: auto; display: flex; gap: 0 22px; }
+      .foot nav a { display: inline-flex; align-items: center; min-height: 40px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: 14.5px; }
+      .foot nav a:hover { color: var(--accent-text); }
 
       #langCode { display: none; }
 
       /* ---------- Responsive ---------- */
       @media (max-width: 1020px) {
         .shots-grid { grid-template-columns: repeat(3, 1fr); }
-        .shot:nth-child(even) { margin-top: 0; }
         .features-grid { grid-template-columns: repeat(2, 1fr); }
       }
       @media (max-width: 860px) {
         .nav-links { display: none; }
-        .hero { padding-top: 52px; }
-        .hero-grid { grid-template-columns: 1fr; gap: 56px; }
-        .hero-visual { order: 2; }
+        .hero { padding-top: 40px; }
+        .hero-head { grid-template-columns: 1fr; margin-bottom: 36px; }
         .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 26px 18px; }
         .privacy-grid { grid-template-columns: 1fr; gap: 30px; }
         section { padding: 60px 0; }
@@ -285,21 +226,23 @@
         .brand { font-size: 16.5px; gap: 9px; }
         #langCurrent { display: none; }
         #langCode { display: inline; font-weight: 800; letter-spacing: .04em; }
-        .lang-btn { padding: 8px 11px; }
+        .lang-btn { padding: 8px 10px; }
         .btn-play.nav-play > span { display: none; }
-        .btn-play.nav-play { padding: 10px 12px; border-radius: 11px; }
+        .btn-play.nav-play { width: 44px; padding: 0; }
       }
       @media (max-width: 560px) {
-        .hero-app { gap: 14px; margin-bottom: 22px; }
-        .hero-app .hero-badge { font-size: 12.5px; line-height: 1.35; padding: 6px 11px; }
-        .app-icon-hero { width: 76px; height: 76px; border-radius: 20px; }
-        .brand-icon { width: 34px; height: 34px; border-radius: 9px; }
+        .hero-cta > * { flex: 1 1 100%; }
+        /* The editor would be too small to read here: the phone app takes its place in front. */
+        .hero-visual { padding: 0; display: flex; justify-content: center; }
+        .hero-visual .screen { display: none; }
+        .hero-visual .phone { position: static; width: min(270px, 76vw); }
         .features-grid { grid-template-columns: 1fr; }
         .shots-grid { grid-template-columns: repeat(2, 1fr); gap: 16px; }
         .brand small { display: none; }
-        .btn-play.nav-play .small { display: none; }
-        .btn-play.nav-play { padding: 10px 13px; }
-        .chip-float { padding: 8px 11px; font-size: 13px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        * { transition: none !important; }
       }
     </style>
   </head>
@@ -318,22 +261,22 @@
         </nav>
         <div class="nav-end">
           <div class="lang" id="langBox">
-            <button class="lang-btn" id="langBtn" aria-haspopup="listbox" aria-expanded="false">
+            <button class="lang-btn" id="langBtn" aria-expanded="false" aria-controls="langMenu">
               <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>
               <span id="langCurrent">English</span><span id="langCode">EN</span>
               <svg class="chev" viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
             </button>
-            <div class="lang-menu" role="listbox" aria-label="Language" id="langMenu">
-              <button role="option" data-lang="en" aria-checked="true">English <span class="code">EN</span></button>
-              <button role="option" data-lang="he" aria-checked="false">עברית <span class="code">HE</span></button>
-              <button role="option" data-lang="es" aria-checked="false">Español <span class="code">ES</span></button>
-              <button role="option" data-lang="fr" aria-checked="false">Français <span class="code">FR</span></button>
-              <button role="option" data-lang="de" aria-checked="false">Deutsch <span class="code">DE</span></button>
+            <div class="lang-menu" id="langMenu">
+              <button data-lang="en" lang="en" aria-current="true">English <span class="code">EN</span></button>
+              <button data-lang="he" lang="he" aria-current="false">עברית <span class="code">HE</span></button>
+              <button data-lang="es" lang="es" aria-current="false">Español <span class="code">ES</span></button>
+              <button data-lang="fr" lang="fr" aria-current="false">Français <span class="code">FR</span></button>
+              <button data-lang="de" lang="de" aria-current="false">Deutsch <span class="code">DE</span></button>
             </div>
           </div>
           <a class="btn-play nav-play" href="app/" data-i18n-aria="playAria" aria-label="Try NovaCut Pro now">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3.9v16.2c0 .6.7 1 1.2.6l8-8.1c.3-.3.3-.8 0-1.1l-8-8.1C5.7 2.9 5 3.3 5 3.9z"/></svg>
-            <span class="big" data-i18n="playBig">Try now</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4.2v15.6c0 .8.9 1.3 1.5.8l11.2-7.8c.6-.4.6-1.2 0-1.6L8.5 3.4C7.9 2.9 7 3.4 7 4.2z"/></svg>
+            <span data-i18n="playBig">Try now</span>
           </a>
         </div>
       </div>
@@ -342,22 +285,18 @@
     <main id="top">
       <!-- ============ HERO ============ -->
       <div class="hero">
-        <div class="wrap hero-grid">
+        <div class="wrap hero-head">
           <div>
-            <div class="hero-app">
-              <img class="app-icon-hero" src="app/icons/icon-512.png" width="512" height="512" alt="NovaCut Pro app icon" fetchpriority="high" decoding="async" />
-              <div class="hero-app-meta">
-                <span class="hero-badge"><span class="dot"></span><span data-i18n="heroBadge">Studio Video Editor · Android &amp; Web</span></span>
-              </div>
-            </div>
             <h1>NovaCut <span class="pro">Pro</span></h1>
-            <p class="hero-sub" data-i18n="brandSub2">Studio Video Editor</p>
             <p class="hero-tagline" data-i18n="tagline">Multi-track timeline, pro filters, transitions and 4K export</p>
+          </div>
+          <div>
+            <p class="hero-sub" data-i18n="heroBadge">Studio Video Editor · Android &amp; Web</p>
             <p class="hero-desc" data-i18n="heroDesc">A complete editing studio in your pocket. Cut, layer, caption and export polished videos for YouTube, TikTok and Reels, with every edit processed right on your device.</p>
             <div class="hero-cta">
               <a class="btn-play solid large" href="app/" data-i18n-aria="playAria" aria-label="Try NovaCut Pro now">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1a0e02" d="M5 3.9v16.2c0 .6.7 1 1.2.6l8-8.1c.3-.3.3-.8 0-1.1l-8-8.1C5.7 2.9 5 3.3 5 3.9z" opacity=".9"/><path fill="#1a0e02" d="M13.4 11.7L6 3.6l10 6.8z" opacity=".55"/><path fill="#1a0e02" d="M13.4 12.3L6 20.4l10-6.8z" opacity=".35"/><path fill="#1a0e02" d="M16 10.4l3.4 1.9c.5.3.5.9 0 1.2L16 15.4z" opacity=".75"/></svg>
-                <span class="big" data-i18n="playBig">Try now</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4.2v15.6c0 .8.9 1.3 1.5.8l11.2-7.8c.6-.4.6-1.2 0-1.6L8.5 3.4C7.9 2.9 7 3.4 7 4.2z"/></svg>
+                <span data-i18n="playBig">Try now</span>
               </a>
               <a class="btn-ghost" href="#screenshots">
                 <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3.2"/><path d="M3 9h3M18 9h3M3 15h3M18 15h3"/></svg>
@@ -373,18 +312,10 @@
               <span data-i18n="heroNote">No account required · Your edits never leave your device</span>
             </p>
           </div>
-          <div class="hero-visual" aria-hidden="true">
-            <div class="phone back"><img src="assets/landing/export.jpg" width="540" height="1171" alt="" loading="lazy" /></div>
-            <div class="phone"><img src="assets/landing/editor.jpg" width="540" height="1171" alt="" /></div>
-            <div class="chip-float chip-a">
-              <svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 4v16M16 4v16"/></svg>
-              <span>4K<small data-i18n="chipExport">Ultra HD export</small></span>
-            </div>
-            <div class="chip-float chip-b">
-              <svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
-              <span>100%<small data-i18n="chipPrivate">Private, on-device</small></span>
-            </div>
-          </div>
+        </div>
+        <div class="wrap hero-visual">
+          <img class="screen" id="heroScreen" src="assets/landing/web-editor.webp" width="1600" height="1000" data-i18n-alt="heroAlt" alt="The NovaCut editor in a browser: the library, the video, looks to pick from, and the timeline" fetchpriority="high" />
+          <div class="phone"><img src="assets/landing/editor.jpg" width="540" height="1171" alt="" /></div>
         </div>
 
         <div class="wrap stats">
@@ -401,7 +332,6 @@
       <section id="features">
         <div class="wrap">
           <div class="sec-head reveal">
-            <span class="kicker" data-i18n="featKicker">Features</span>
             <h2 data-i18n="featTitle">Everything you need to finish the cut</h2>
             <p data-i18n="featSub">Professional tools that stay out of your way, so the video is done in minutes, not hours.</p>
           </div>
@@ -444,17 +374,16 @@
       <section id="screenshots">
         <div class="wrap">
           <div class="sec-head reveal">
-            <span class="kicker" data-i18n="shotKicker">Screenshots</span>
             <h2 data-i18n="shotTitle">See NovaCut in action</h2>
             <p data-i18n="shotSub">Real screens from the app, from first tap to finished export.</p>
           </div>
           <div class="shots-grid">
             <figure class="shot reveal">
-              <div class="phone"><img src="assets/landing/home.jpg" width="540" height="1171" alt="NovaCut Pro home screen with New project, Magic Edit styles and recent projects" loading="lazy" /></div>
+              <div class="phone"><img src="assets/landing/home.jpg" width="540" height="1171" alt="NovaCut Pro home screen with New Project, four formats and the projects with their pictures" loading="lazy" /></div>
               <figcaption data-i18n="cap1">Start a new project in seconds</figcaption>
             </figure>
             <figure class="shot reveal">
-              <div class="phone"><img src="assets/landing/format.jpg" width="540" height="1171" alt="Format sheet with 9:16, 1:1, 4:5 and 16:9 and three ways to fill the frame" loading="lazy" /></div>
+              <div class="phone"><img src="assets/landing/format.jpg" width="540" height="1171" alt="The list of formats: 9:16, 16:9, 1:1 and 4:5" loading="lazy" /></div>
               <figcaption data-i18n="cap2">Pick your format: 9:16, 16:9 or 1:1</figcaption>
             </figure>
             <figure class="shot reveal">
@@ -462,12 +391,12 @@
               <figcaption data-i18n="cap3">The multi-track timeline editor</figcaption>
             </figure>
             <figure class="shot reveal">
-              <div class="phone"><img src="assets/landing/export.jpg" width="540" height="1171" alt="Export sheet with format, quality up to 4K, audio only and SRT captions" loading="lazy" /></div>
+              <div class="phone"><img src="assets/landing/export.jpg" width="540" height="1171" alt="The export dialog with quality up to 4K, format, frame rate, sound only and subtitles" loading="lazy" /></div>
               <figcaption data-i18n="cap4">Export presets for every platform</figcaption>
             </figure>
             <figure class="shot reveal">
-              <div class="phone"><img src="assets/landing/settings.jpg" width="540" height="1171" alt="Settings screen with language options and My Branding Kit" loading="lazy" /></div>
-              <figcaption data-i18n="cap5">Languages and your own branding kit</figcaption>
+              <div class="phone"><img src="assets/landing/brand.jpg" width="540" height="1171" alt="The branding kit in the editor: a name, a handle, a website and a logo" loading="lazy" /></div>
+              <figcaption data-i18n="cap5">Your own branding kit</figcaption>
             </figure>
           </div>
         </div>
@@ -477,8 +406,7 @@
       <section id="privacy">
         <div class="wrap privacy-grid">
           <div class="privacy-intro reveal">
-            <span class="kicker" data-i18n="privKicker">Privacy</span>
-            <h2 style="font-family:var(--font-display);font-size:clamp(30px,4.4vw,44px);letter-spacing:-0.025em;line-height:1.12;margin:0 0 14px" data-i18n="privTitle">Privacy Policy</h2>
+            <h2 data-i18n="privTitle">Privacy Policy</h2>
             <p data-i18n="privIntro">NovaCut Pro is developed by CC DESIGN. This policy explains, in plain language, how the app treats your videos and your information.</p>
             <div class="privacy-badge">
               <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>
@@ -519,7 +447,7 @@
       </section>
 
       <!-- ============ CTA ============ -->
-      <section style="padding-top:0">
+      <section class="cta">
         <div class="wrap">
           <div class="cta-band reveal">
             <div>
@@ -527,8 +455,8 @@
               <p data-i18n="ctaSub">Open NovaCut Pro in your browser and start editing in minutes. Free and open source.</p>
             </div>
             <a class="btn-play solid large" href="app/" data-i18n-aria="playAria" aria-label="Try NovaCut Pro now">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1a0e02" d="M5 3.9v16.2c0 .6.7 1 1.2.6l8-8.1c.3-.3.3-.8 0-1.1l-8-8.1C5.7 2.9 5 3.3 5 3.9z" opacity=".9"/><path fill="#1a0e02" d="M13.4 11.7L6 3.6l10 6.8z" opacity=".55"/><path fill="#1a0e02" d="M13.4 12.3L6 20.4l10-6.8z" opacity=".35"/><path fill="#1a0e02" d="M16 10.4l3.4 1.9c.5.3.5.9 0 1.2L16 15.4z" opacity=".75"/></svg>
-              <span class="big" data-i18n="playBig">Try now</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4.2v15.6c0 .8.9 1.3 1.5.8l11.2-7.8c.6-.4.6-1.2 0-1.6L8.5 3.4C7.9 2.9 7 3.4 7 4.2z"/></svg>
+              <span data-i18n="playBig">Try now</span>
             </a>
           </div>
         </div>
@@ -538,7 +466,7 @@
     <footer>
       <div class="wrap foot">
         <a class="brand" href="#top" aria-label="NovaCut Pro">
-          <img class="brand-icon brand-icon--footer" src="app/icons/icon-192.png" width="192" height="192" alt="" loading="lazy" decoding="async" />
+          <img class="brand-icon" src="app/icons/icon-192.png" width="192" height="192" alt="" loading="lazy" decoding="async" />
           <span>NovaCut Pro</span>
         </a>
         <span class="copy" data-i18n="footCopy">© 2026 CC DESIGN. Open source under the MIT License.</span>
@@ -556,7 +484,7 @@
     <script>
       var I18N = {
         en: {
-          brandSub: "Studio Video Editor", brandSub2: "Studio Video Editor",
+          brandSub: "Studio Video Editor",
           navFeatures: "Features", navScreenshots: "Screenshots", navPrivacy: "Privacy Policy",
           playBig: "Try now", playAria: "Try NovaCut Pro now",
           heroBadge: "Studio Video Editor · Android & Web",
@@ -565,9 +493,9 @@
           seeShots: "See it in action",
           getApk: "Download for Android (APK)",
           heroNote: "No account required · Your edits never leave your device",
-          chipExport: "Ultra HD export", chipPrivate: "Private, on-device",
+         
           stat1: "Ultra HD export resolution", stat2: "Interface languages", stat3: "Editing done on your device", stat4: "Personal data collected",
-          featKicker: "Features", featTitle: "Everything you need to finish the cut",
+          featTitle: "Everything you need to finish the cut",
           featSub: "Professional tools that stay out of your way, so the video is done in minutes, not hours.",
           f1t: "Multi-track timeline", f1d: "Layer video, audio and text tracks, trim with frame-level precision, split clips and rearrange everything with simple drag controls.",
           f2t: "Pro filters", f2d: "Cinematic color looks, vintage VHS and 8mm styles and one-tap enhancements, all previewed live while you edit.",
@@ -575,10 +503,10 @@
           f4t: "Text & captions", f4d: "Styled titles, animated captions and SRT subtitle export, with full control over fonts, colors and timing.",
           f5t: "4K export", f5d: "Export up to 4K with ready-made presets for YouTube Shorts, TikTok, Instagram Reels and YouTube, or set a custom format.",
           f6t: "5 languages", f6d: "The full interface in English, Hebrew, Spanish, French and German. Switch anytime in settings, the whole app follows.",
-          shotKicker: "Screenshots", shotTitle: "See NovaCut in action", shotSub: "Real screens from the app, from first tap to finished export.",
+          shotTitle: "See NovaCut in action", shotSub: "Real screens from the app, from first tap to finished export.",
           cap1: "Start a new project in seconds", cap2: "Pick your format: 9:16, 16:9 or 1:1", cap3: "The multi-track timeline editor",
-          cap4: "Export presets for every platform", cap5: "Languages and your own branding kit",
-          privKicker: "Privacy", privTitle: "Privacy Policy",
+          cap4: "Export presets for every platform", cap5: "Your own branding kit",
+          privTitle: "Privacy Policy",
           privIntro: "NovaCut Pro is developed by CC DESIGN. This policy explains, in plain language, how the app treats your videos and your information.",
           privBadgeT: "Your videos stay yours", privBadgeD: "No uploads, no account, no tracking. Editing happens entirely on your device.",
           p1t: "Editing stays on your device", p1d: "All video editing is processed locally on your device. Your videos and projects are never uploaded to our servers.",
@@ -590,10 +518,11 @@
           updated: "Last updated: October 19, 2026",
           ctaTitle: "Ready to make your next video?", ctaSub: "Open NovaCut Pro in your browser and start editing in minutes. Free and open source.",
           footCopy: "© 2026 CC DESIGN. Open source under the MIT License.",
+          heroAlt: "The NovaCut editor in a browser: the library, the video, looks to pick from, and the timeline",
           docTitle: "NovaCut Pro - Studio Video Editor | CC DESIGN"
         },
         he: {
-          brandSub: "עורך וידאו סטודיו", brandSub2: "עורך וידאו סטודיו",
+          brandSub: "עורך וידאו סטודיו",
           navFeatures: "תכונות", navScreenshots: "צילומי מסך", navPrivacy: "מדיניות פרטיות",
           playBig: "נסה עכשיו", playAria: "נסה את NovaCut Pro עכשיו",
           heroBadge: "עורך וידאו סטודיו · אנדרואיד ו־Web",
@@ -602,9 +531,9 @@
           seeShots: "ראו אותו בפעולה",
           getApk: "הורדה לאנדרואיד (APK)",
           heroNote: "בלי חשבון · העריכות שלך אף פעם לא עוזבות את המכשיר",
-          chipExport: "ייצוא Ultra HD", chipPrivate: "פרטי, על המכשיר",
+         
           stat1: "רזולוציית ייצוא Ultra HD", stat2: "שפות ממשק", stat3: "מהעריכה מתבצעת על המכשיר שלך", stat4: "נתונים אישיים שנאספים",
-          featKicker: "תכונות", featTitle: "כל מה שצריך כדי לסיים את העריכה",
+          featTitle: "כל מה שצריך כדי לסיים את העריכה",
           featSub: "כלים מקצועיים שלא מפריעים בדרך, כדי שהסרטון יהיה מוכן תוך דקות, לא שעות.",
           f1t: "ציר זמן רב־ערוצי", f1d: "שכבות של וידאו, אודיו וטקסט, חיתוך מדויק ברמת הפריים, פיצול קליפים וסידור מחדש בגרירה פשוטה.",
           f2t: "פילטרים מקצועיים", f2d: "מראה צבע קולנועי, סגנונות וינטג׳ VHS ו־8mm ושיפורים בנגיעה אחת, עם תצוגה חיה בזמן העריכה.",
@@ -612,10 +541,10 @@
           f4t: "טקסט וכתוביות", f4d: "כותרות מעוצבות, כתוביות מונפשות וייצוא כתוביות SRT, עם שליטה מלאה בגופנים, בצבעים ובתזמון.",
           f5t: "ייצוא 4K", f5d: "ייצוא עד 4K עם הגדרות מוכנות ל־YouTube Shorts, TikTok, Instagram Reels ו־YouTube, או פורמט מותאם אישית.",
           f6t: "5 שפות", f6d: "הממשק המלא באנגלית, בעברית, בספרדית, בצרפתית ובגרמנית. מחליפים בכל רגע בהגדרות, וכל האפליקציה מתאימה את עצמה.",
-          shotKicker: "צילומי מסך", shotTitle: "NovaCut בפעולה", shotSub: "מסכים אמיתיים מהאפליקציה, מהנגיעה הראשונה ועד הייצוא המוגמר.",
+          shotTitle: "NovaCut בפעולה", shotSub: "מסכים אמיתיים מהאפליקציה, מהנגיעה הראשונה ועד הייצוא המוגמר.",
           cap1: "מתחילים פרויקט חדש בשניות", cap2: "בוחרים פורמט: 9:16, 16:9 או 1:1", cap3: "עורך ציר הזמן הרב־ערוצי",
-          cap4: "הגדרות ייצוא לכל פלטפורמה", cap5: "שפות וערכת מיתוג אישית",
-          privKicker: "פרטיות", privTitle: "מדיניות פרטיות",
+          cap4: "הגדרות ייצוא לכל פלטפורמה", cap5: "ערכת מיתוג אישית",
+          privTitle: "מדיניות פרטיות",
           privIntro: "NovaCut Pro פותחה על ידי CC DESIGN. המדיניות הזו מסבירה בשפה פשוטה איך האפליקציה מטפלת בסרטונים ובמידע שלך.",
           privBadgeT: "הסרטונים שלך נשארים שלך", privBadgeD: "בלי העלאות, בלי חשבון, בלי מעקב. העריכה מתבצעת כולה על המכשיר שלך.",
           p1t: "העריכה נשארת על המכשיר שלך", p1d: "כל עריכת הווידאו מתבצעת מקומית על המכשיר שלך. הסרטונים והפרויקטים שלך אף פעם לא מועלים לשרתים שלנו.",
@@ -627,10 +556,11 @@
           updated: "עודכן לאחרונה: 19 באוקטובר 2026",
           ctaTitle: "מוכן ליצור את הסרטון הבא שלך?", ctaSub: "פתחו את NovaCut Pro בדפדפן והתחילו לערוך תוך דקות. חינם ובקוד פתוח.",
           footCopy: "© 2026 CC DESIGN. קוד פתוח ברישיון MIT.",
+          heroAlt: "העורך של NovaCut בדפדפן: ספריית הכלים, הסרטון, מראות לבחירה וציר הזמן",
           docTitle: "NovaCut Pro - עורך וידאו סטודיו | CC DESIGN"
         },
         es: {
-          brandSub: "Editor de video de estudio", brandSub2: "Editor de video de estudio",
+          brandSub: "Editor de video de estudio",
           navFeatures: "Funciones", navScreenshots: "Capturas", navPrivacy: "Política de privacidad",
           playBig: "Pruébalo ahora", playAria: "Prueba NovaCut Pro ahora",
           heroBadge: "Editor de video de estudio · Android y Web",
@@ -639,9 +569,9 @@
           seeShots: "Verlo en acción",
           getApk: "Descargar para Android (APK)",
           heroNote: "Sin cuenta · Tus ediciones nunca salen de tu dispositivo",
-          chipExport: "Exportación Ultra HD", chipPrivate: "Privado, en el dispositivo",
+         
           stat1: "Resolución de exportación Ultra HD", stat2: "Idiomas de la interfaz", stat3: "De la edición se hace en tu dispositivo", stat4: "Datos personales recopilados",
-          featKicker: "Funciones", featTitle: "Todo lo que necesitas para terminar el montaje",
+          featTitle: "Todo lo que necesitas para terminar el montaje",
           featSub: "Herramientas profesionales que no estorban, para que el video esté listo en minutos, no en horas.",
           f1t: "Línea de tiempo multipista", f1d: "Superpone pistas de video, audio y texto, recorta con precisión de fotograma, divide clips y reordena todo con controles simples de arrastrar.",
           f2t: "Filtros profesionales", f2d: "Aspectos de color cinematográficos, estilos vintage VHS y 8mm y mejoras con un toque, con vista previa en vivo mientras editas.",
@@ -649,10 +579,10 @@
           f4t: "Texto y subtítulos", f4d: "Títulos con estilo, subtítulos animados y exportación de subtítulos SRT, con control total de fuentes, colores y tiempos.",
           f5t: "Exportación 4K", f5d: "Exporta hasta 4K con ajustes listos para YouTube Shorts, TikTok, Instagram Reels y YouTube, o define un formato personalizado.",
           f6t: "5 idiomas", f6d: "Toda la interfaz en inglés, hebreo, español, francés y alemán. Cambia cuando quieras en los ajustes y toda la app se adapta.",
-          shotKicker: "Capturas", shotTitle: "NovaCut en acción", shotSub: "Pantallas reales de la app, del primer toque a la exportación final.",
+          shotTitle: "NovaCut en acción", shotSub: "Pantallas reales de la app, del primer toque a la exportación final.",
           cap1: "Empieza un proyecto nuevo en segundos", cap2: "Elige tu formato: 9:16, 16:9 o 1:1", cap3: "El editor de línea de tiempo multipista",
-          cap4: "Ajustes de exportación para cada plataforma", cap5: "Idiomas y tu propio kit de marca",
-          privKicker: "Privacidad", privTitle: "Política de privacidad",
+          cap4: "Ajustes de exportación para cada plataforma", cap5: "Tu propio kit de marca",
+          privTitle: "Política de privacidad",
           privIntro: "NovaCut Pro es una aplicación de CC DESIGN. Esta política explica, en lenguaje sencillo, cómo trata la app tus videos y tu información.",
           privBadgeT: "Tus videos siguen siendo tuyos", privBadgeD: "Sin subidas, sin cuenta, sin rastreo. La edición ocurre por completo en tu dispositivo.",
           p1t: "La edición permanece en tu dispositivo", p1d: "Toda la edición de video se procesa localmente en tu dispositivo. Tus videos y proyectos nunca se suben a nuestros servidores.",
@@ -664,10 +594,11 @@
           updated: "Última actualización: 19 de octubre de 2026",
           ctaTitle: "¿Listo para crear tu próximo video?", ctaSub: "Abre NovaCut Pro en tu navegador y empieza a editar en minutos. Gratis y de código abierto.",
           footCopy: "© 2026 CC DESIGN. Código abierto bajo la licencia MIT.",
+          heroAlt: "El editor de NovaCut en un navegador: la biblioteca, el video, los estilos y la línea de tiempo",
           docTitle: "NovaCut Pro - Editor de video de estudio | CC DESIGN"
         },
         fr: {
-          brandSub: "Éditeur vidéo studio", brandSub2: "Éditeur vidéo studio",
+          brandSub: "Éditeur vidéo studio",
           navFeatures: "Fonctionnalités", navScreenshots: "Captures", navPrivacy: "Politique de confidentialité",
           playBig: "Essayer maintenant", playAria: "Essayer NovaCut Pro maintenant",
           heroBadge: "Éditeur vidéo studio · Android et Web",
@@ -676,9 +607,9 @@
           seeShots: "Le voir en action",
           getApk: "Télécharger pour Android (APK)",
           heroNote: "Aucun compte requis · Vos montages ne quittent jamais votre appareil",
-          chipExport: "Exportation Ultra HD", chipPrivate: "Privé, sur l'appareil",
+         
           stat1: "Résolution d'exportation Ultra HD", stat2: "Langues d'interface", stat3: "Du montage réalisé sur votre appareil", stat4: "Données personnelles collectées",
-          featKicker: "Fonctionnalités", featTitle: "Tout ce qu'il faut pour finir votre montage",
+          featTitle: "Tout ce qu'il faut pour finir votre montage",
           featSub: "Des outils professionnels qui restent discrets, pour une vidéo terminée en quelques minutes, pas en heures.",
           f1t: "Timeline multipiste", f1d: "Superposez des pistes vidéo, audio et texte, coupez à l'image près, divisez les clips et réorganisez tout par simple glisser.",
           f2t: "Filtres professionnels", f2d: "Rendus couleur cinéma, styles vintage VHS et 8 mm et améliorations en un toucher, avec aperçu en direct pendant le montage.",
@@ -686,10 +617,10 @@
           f4t: "Texte et sous-titres", f4d: "Titres stylés, sous-titres animés et exportation de sous-titres SRT, avec un contrôle total des polices, des couleurs et du timing.",
           f5t: "Exportation 4K", f5d: "Exportez jusqu'en 4K avec des préréglages prêts pour YouTube Shorts, TikTok, Instagram Reels et YouTube, ou un format personnalisé.",
           f6t: "5 langues", f6d: "Toute l'interface en anglais, hébreu, espagnol, français et allemand. Changez à tout moment dans les réglages, toute l'application suit.",
-          shotKicker: "Captures", shotTitle: "NovaCut en action", shotSub: "De vrais écrans de l'application, du premier toucher à l'exportation finale.",
+          shotTitle: "NovaCut en action", shotSub: "De vrais écrans de l'application, du premier toucher à l'exportation finale.",
           cap1: "Démarrez un nouveau projet en quelques secondes", cap2: "Choisissez votre format : 9:16, 16:9 ou 1:1", cap3: "L'éditeur à timeline multipiste",
-          cap4: "Des préréglages d'exportation pour chaque plateforme", cap5: "Langues et votre kit de marque personnel",
-          privKicker: "Confidentialité", privTitle: "Politique de confidentialité",
+          cap4: "Des préréglages d'exportation pour chaque plateforme", cap5: "Votre kit de marque personnel",
+          privTitle: "Politique de confidentialité",
           privIntro: "NovaCut Pro est développé par CC DESIGN. Cette politique explique, en termes simples, comment l'application traite vos vidéos et vos informations.",
           privBadgeT: "Vos vidéos restent les vôtres", privBadgeD: "Aucun envoi, aucun compte, aucun suivi. Le montage se fait entièrement sur votre appareil.",
           p1t: "Le montage reste sur votre appareil", p1d: "Tout le montage vidéo est traité localement sur votre appareil. Vos vidéos et projets ne sont jamais envoyés vers nos serveurs.",
@@ -701,10 +632,11 @@
           updated: "Dernière mise à jour : 19 octobre 2026",
           ctaTitle: "Prêt à créer votre prochaine vidéo ?", ctaSub: "Ouvrez NovaCut Pro dans votre navigateur et commencez à monter en quelques minutes. Gratuit et open source.",
           footCopy: "© 2026 CC DESIGN. Open source sous licence MIT.",
+          heroAlt: "L'éditeur NovaCut dans un navigateur : la bibliothèque, la vidéo, les styles et la timeline",
           docTitle: "NovaCut Pro - Éditeur vidéo studio | CC DESIGN"
         },
         de: {
-          brandSub: "Studio Video Editor", brandSub2: "Studio Video Editor",
+          brandSub: "Studio Video Editor",
           navFeatures: "Funktionen", navScreenshots: "Screenshots", navPrivacy: "Datenschutzerklärung",
           playBig: "Jetzt testen", playAria: "NovaCut Pro jetzt testen",
           heroBadge: "Studio-Videoeditor · Android & Web",
@@ -713,9 +645,9 @@
           seeShots: "In Aktion sehen",
           getApk: "Für Android laden (APK)",
           heroNote: "Kein Konto nötig · Deine Bearbeitungen verlassen nie dein Gerät",
-          chipExport: "Ultra-HD-Export", chipPrivate: "Privat, auf dem Gerät",
+         
           stat1: "Ultra-HD-Exportauflösung", stat2: "Oberflächensprachen", stat3: "Bearbeitung auf deinem Gerät", stat4: "Gesammelte personenbezogene Daten",
-          featKicker: "Funktionen", featTitle: "Alles, was du für den fertigen Schnitt brauchst",
+          featTitle: "Alles, was du für den fertigen Schnitt brauchst",
           featSub: "Professionelle Werkzeuge, die dir nicht im Weg stehen, damit dein Video in Minuten statt Stunden fertig ist.",
           f1t: "Mehrspurige Timeline", f1d: "Video-, Audio- und Textspuren übereinanderlegen, bildgenau trimmen, Clips teilen und alles per Ziehen neu anordnen.",
           f2t: "Profi-Filter", f2d: "Kinoreife Farblooks, Vintage-VHS- und 8mm-Stile und Verbesserungen mit einem Tippen, mit Live-Vorschau beim Bearbeiten.",
@@ -723,10 +655,10 @@
           f4t: "Text & Untertitel", f4d: "Stilisierte Titel, animierte Untertitel und SRT-Export, mit voller Kontrolle über Schriften, Farben und Timing.",
           f5t: "4K-Export", f5d: "Export bis zu 4K mit fertigen Presets für YouTube Shorts, TikTok, Instagram Reels und YouTube, oder eigenes Format festlegen.",
           f6t: "5 Sprachen", f6d: "Die komplette Oberfläche auf Englisch, Hebräisch, Spanisch, Französisch und Deutsch. Jederzeit in den Einstellungen wechseln, die ganze App zieht mit.",
-          shotKicker: "Screenshots", shotTitle: "NovaCut in Aktion", shotSub: "Echte Screens aus der App, vom ersten Tippen bis zum fertigen Export.",
+          shotTitle: "NovaCut in Aktion", shotSub: "Echte Screens aus der App, vom ersten Tippen bis zum fertigen Export.",
           cap1: "In Sekunden ein neues Projekt starten", cap2: "Format wählen: 9:16, 16:9 oder 1:1", cap3: "Der Editor mit Mehrspur-Timeline",
-          cap4: "Export-Presets für jede Plattform", cap5: "Sprachen und dein eigenes Branding-Kit",
-          privKicker: "Datenschutz", privTitle: "Datenschutzerklärung",
+          cap4: "Export-Presets für jede Plattform", cap5: "Dein eigenes Branding-Kit",
+          privTitle: "Datenschutzerklärung",
           privIntro: "NovaCut Pro wird von CC DESIGN entwickelt. Diese Erklärung beschreibt in einfacher Sprache, wie die App mit deinen Videos und Informationen umgeht.",
           privBadgeT: "Deine Videos bleiben deine", privBadgeD: "Keine Uploads, kein Konto, kein Tracking. Die Bearbeitung läuft vollständig auf deinem Gerät.",
           p1t: "Die Bearbeitung bleibt auf deinem Gerät", p1d: "Die gesamte Videobearbeitung läuft lokal auf deinem Gerät. Deine Videos und Projekte werden niemals auf unsere Server hochgeladen.",
@@ -738,6 +670,7 @@
           updated: "Zuletzt aktualisiert: 19. Oktober 2026",
           ctaTitle: "Bereit für dein nächstes Video?", ctaSub: "Öffne NovaCut Pro im Browser und leg in wenigen Minuten los. Kostenlos und Open Source.",
           footCopy: "© 2026 CC DESIGN. Open Source unter der MIT-Lizenz.",
+          heroAlt: "Der NovaCut-Editor im Browser: Bibliothek, Video, Looks zur Auswahl und die Zeitleiste",
           docTitle: "NovaCut Pro - Studio Video Editor | CC DESIGN"
         }
       };
@@ -760,10 +693,14 @@
           var key = el.getAttribute("data-i18n-aria");
           if (t[key] !== undefined) el.setAttribute("aria-label", t[key]);
         });
+        document.querySelectorAll("[data-i18n-alt]").forEach(function (el) {
+          el.alt = t[el.getAttribute("data-i18n-alt")];
+        });
+        document.getElementById("heroScreen").src = "assets/landing/web-editor" + (code === "he" ? "-he" : "") + ".webp";
         document.getElementById("langCurrent").textContent = LANG_NAMES[code];
         document.getElementById("langCode").textContent = code.toUpperCase();
         langMenu.querySelectorAll("button[data-lang]").forEach(function (b) {
-          b.setAttribute("aria-checked", b.getAttribute("data-lang") === code ? "true" : "false");
+          b.setAttribute("aria-current", b.getAttribute("data-lang") === code ? "true" : "false");
         });
       }
 
@@ -788,12 +725,14 @@
         var b = e.target.closest("button[data-lang]");
         if (!b) return;
         setLang(b.getAttribute("data-lang"));
+        langBtn.focus();
         try { localStorage.setItem("novacut_site_lang", b.getAttribute("data-lang")); } catch (e) {}
       });
       document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && langBox.classList.contains("open")) {
           langBox.classList.remove("open");
           langBtn.setAttribute("aria-expanded", "false");
+          langBtn.focus();
         }
       });
 

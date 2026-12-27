@@ -14,28 +14,26 @@ function applyThemeAndLocale() {
   } catch (e) {}
 
   document.getElementById('themeIcon').innerHTML = icon(state.theme === 'dark' ? 'sun' : 'moon');
-  document.querySelector('meta[name="theme-color"]').content = state.theme === 'dark' ? '#0B0B0D' : '#FFFFFF';
-  document.getElementById('themeLabel').textContent = state.theme === 'dark' ? t('light') : t('dark');
+  document.querySelector('meta[name="theme-color"]').content = state.theme === 'dark' ? '#111114' : '#FBFBFC';
   document.getElementById('langBadge').textContent = dict.code;
   document.getElementById('navBackArrow').innerHTML = icon(dict.dir === 'rtl' ? 'arrow-right' : 'arrow-left');
   
   document.getElementById('lblExportTop').textContent = t('export');
 
   // Home labels
-  document.getElementById('lblHeroBadge').textContent = t('heroBadge');
   document.getElementById('lblHeroTitle').textContent = t('heroTitle');
   document.getElementById('lblHeroSub').textContent = t('heroSub');
   document.getElementById('lblNewProjectBtn').textContent = t('newProject');
-  document.getElementById('lblQuickPresets').textContent = t('quickPresets');
   document.getElementById('lblRecentProjects').textContent = t('recentProjects');
   document.getElementById('inputSearchProjects').placeholder = t('searchPlaceholder');
   document.getElementById('lblImportProject').textContent = t('importProject');
+  document.getElementById('lblChooseProjects').textContent = t('selectBtn');
+  document.getElementById('lblDeleteChosen').textContent = t('delete');
 
   // Editor labels
   document.getElementById('lblGridBtn').textContent = t('gridBtn');
   document.getElementById('lblCompareBtn').textContent = t('compareBtn');
   document.getElementById('onCanvasTip').textContent = t('canvasTip');
-  document.getElementById('inspectorSubHint').textContent = t('doubleClickReset');
 
   document.getElementById('lblShelfMedia').textContent = t('shelfMedia');
   document.getElementById('lblShelfText').textContent = t('shelfText');
@@ -44,7 +42,7 @@ function applyThemeAndLocale() {
   document.getElementById('lblShelfFilters').textContent = t('shelfFilters');
   document.getElementById('lblShelfBrand').textContent = t('shelfBrand');
 
-  [['lblDockMedia', 'dockMedia'], ['lblDockAudio', 'dockAudio'], ['lblDockText', 'dockText'], ['lblDockShapes', 'dockShapes'],
+  [['lblDockMedia', 'dockMedia'], ['lblDockAudio', 'dockAudio'], ['lblDockText', 'dockText'], ['lblDockShapes', 'shelfStickers'],
    ['lblDockFilters', 'shelfFilters'], ['lblDockBrand', 'dockBrand']].forEach(([id, key]) => {
     const el = document.getElementById(id);
     if (el) el.textContent = t(key);
@@ -55,7 +53,7 @@ function applyThemeAndLocale() {
   document.getElementById('lblQuickDel').textContent = t('delete');
   document.getElementById('lblMarker').textContent = t('marker');
   document.getElementById('lblSnap').textContent = t('snap');
-  document.getElementById('btnZoomFit').textContent = t('fit');
+  document.getElementById('lblZoomFit').textContent = t('fit');
 
   // Names of the icon-only buttons, for tooltips and screen readers
   Object.entries({
@@ -63,12 +61,18 @@ function applyThemeAndLocale() {
     btnSettingsOpen: 'settingsBtn', btnExportOpen: 'export', btnGridToggle: 'gridBtn', btnSplitCompareToggle: 'compareBtn', btnSnapshot: 'snapshotBtn',
     btnPreviewPlayOverlay: 'playPause', btnTransportPlay: 'playPause', btnStepStart: 'toStart', btnStepBack: 'stepBack', btnStepFwd: 'stepFwd',
     btnLoopToggle: 'loopBtn', btnQuickSplit: 'split', btnQuickDuplicate: 'duplicate', btnQuickDelete: 'delete', btnAddMarker: 'marker',
-    btnSnapToggle: 'snap', btnZoomIn: 'zoomIn', btnZoomOut: 'zoomOut', btnZoomFit: 'fit', btnModalClose: 'closeBtn', vuMeter: 'meterLabel'
+    btnSnapToggle: 'snap', btnZoomIn: 'zoomIn', btnZoomOut: 'zoomOut', btnZoomFit: 'fit', btnModalClose: 'closeBtn', btnChooseClose: 'closeBtn', vuMeter: 'meterLabel'
   }).forEach(([id, key]) => {
     const el = document.getElementById(id);
     el.title = t(key);
     el.setAttribute('aria-label', t(key));
   });
+
+  // Names of the regions and fields, for screen readers only
+  Object.entries({
+    shelfRail: 'libraryLabel', dock: 'libraryLabel', inspectorTabs: 'clipToolsLabel', previewCanvas: 'previewLabel', timelineCanvas: 'timelineLabel',
+    inputSearchProjects: 'searchPlaceholder'
+  }).forEach(([id, key]) => document.getElementById(id).setAttribute('aria-label', t(key)));
 
   if (state.view === 'home') {
     document.getElementById('topTitle').textContent = 'NovaCut Pro';

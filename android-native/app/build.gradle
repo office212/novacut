@@ -57,6 +57,8 @@ android {
             // Gradle downloads (and CI caches) Android for the tests; Robolectric's own downloader has no cache or retry.
             all {
                 dependsOn 'robolectricAndroid'
+                // The two classes that open every screen run at the same time.
+                maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))
                 systemProperty 'robolectric.offline', 'true'
                 systemProperty 'robolectric.dependency.dir', layout.buildDirectory.dir('robolectric').get().asFile.path
             }

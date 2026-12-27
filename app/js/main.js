@@ -65,12 +65,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btnHeroNewProject').addEventListener('click', () => createNewProjectWithRatio(1080, 1920));
-  document.querySelectorAll('.quick-ratio-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const [w, h] = btn.getAttribute('data-ratio').split('x').map(Number);
-      createNewProjectWithRatio(w, h);
-    });
-  });
+  renderFormatCards();
   document.getElementById('inputSearchProjects').addEventListener('input', (e) => {
     state.searchQuery = e.target.value;
     renderHomeProjects();
@@ -78,19 +73,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btnUndo').addEventListener('click', undo);
   document.getElementById('btnRedo').addEventListener('click', redo);
-  document.getElementById('btnRatioTop').addEventListener('click', () => {
-    const p = activeProject();
-    if (!p) return;
-    pushUndo();
-    const dims = [[1080, 1920], [1920, 1080], [1080, 1080], [1080, 1350]];
-    const idx = dims.findIndex(d => d[0] === p.outW && d[1] === p.outH);
-    const next = dims[(idx + 1) % dims.length];
-    p.outW = next[0];
-    p.outH = next[1];
-    saveProjects();
-    refreshEditorUI();
-    showToast(ratioString(p.outW, p.outH));
-  });
+  document.getElementById('btnRatioTop').addEventListener('click', openRatioModal);
 
   const togglePlay = () => {
     const p = activeProject();
@@ -106,9 +89,10 @@ window.addEventListener('DOMContentLoaded', () => {
   };
   document.getElementById('btnTransportPlay').addEventListener('click', togglePlay);
   document.getElementById('btnPreviewPlayOverlay').addEventListener('click', togglePlay);
-  document.getElementById('btnLoopToggle').addEventListener('click', (e) => {
+  const loopBtn = setOn(document.getElementById('btnLoopToggle'), state.loopPlayback);
+  loopBtn.addEventListener('click', () => {
     state.loopPlayback = !state.loopPlayback;
-    e.currentTarget.classList.toggle('active', state.loopPlayback);
+    setOn(loopBtn, state.loopPlayback);
   });
   document.getElementById('btnStepStart').addEventListener('click', () => {
     pausePlayback();
@@ -139,11 +123,16 @@ window.addEventListener('DOMContentLoaded', () => {
     renderTimeline();
     showToast(t('marker') + ' ✓');
   });
-  document.getElementById('btnSnapToggle').addEventListener('click', (e) => {
+  const snapBtn = setOn(document.getElementById('btnSnapToggle'), state.snapEnabled);
+  snapBtn.addEventListener('click', () => {
     state.snapEnabled = !state.snapEnabled;
-    e.currentTarget.classList.toggle('active', state.snapEnabled);
+    setOn(snapBtn, state.snapEnabled);
   });
   initTimeline();
+
+  document.getElementById('btnChooseProjects').addEventListener('click', () => chooseProjects(true));
+  document.getElementById('btnChooseClose').addEventListener('click', () => chooseProjects(false));
+  document.getElementById('btnDeleteChosen').addEventListener('click', deleteChosenProjects);
 
   // Import a project from a .novacut.json backup (made with Export, project backup).
   document.getElementById('btnImportProject').addEventListener('click', () => document.getElementById('fileInputProject').click());
@@ -164,6 +153,12 @@ window.addEventListener('DOMContentLoaded', () => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     importMediaFiles(files);
+  });
+
+  document.getElementById('fileInputPick').addEventListener('change', (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length && onFilesPicked) onFilesPicked(files);
   });
 
   document.getElementById('fileInputCaptions').addEventListener('change', async (e) => {
@@ -262,6 +257,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (e.key === 'Escape') closeModal();
       return;
     }
+    if (state.view === 'home' && chosenProjects && e.key === 'Escape') chooseProjects(false);
     if (state.view !== 'editor') return;
     const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
     if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
@@ -307,7 +303,12 @@ window.addEventListener('DOMContentLoaded', () => {
     measurePreview();
     if (state.view === 'editor' && !state.playing) renderPreviewFrame();
   }).observe(prevCanvas.parentElement);
-  window.addEventListener('storage', (e) => { if (e.key === 'novacut_projects_v96' && e.newValue) adoptProjects(e.newValue); });
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'novacut_projects_v96' && e.newValue) adoptProjects(e.newValue);
+    if (e.key !== 'novacut_brand' || !e.newValue) return;
+    readBrand();
+    if (state.view === 'editor' && state.activeShelf === 'brand') renderShelf();
+  });
 
   function tick(now) {
     if (state.view === 'editor' && state.playing) {
@@ -352,14 +353,16 @@ window.addEventListener('DOMContentLoaded', () => {
     AppPlugin.addListener('backButton', () => {
       const backdrop = document.getElementById('modalBackdrop');
       if (backdrop && !backdrop.classList.contains('hidden')) closeModal();
+      else if (chosenProjects) chooseProjects(false);
       else if (state.view === 'editor') returnToHome();
       else AppPlugin.exitApp();
     });
   }
 
-  // Redraw once the self-hosted fonts are ready so canvas text uses them.
+  // Redraw once the self-hosted fonts are ready so canvas text uses them. A title's font is loaded when it is first used.
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(() => { if (state.view === 'editor') refreshEditorUI(); });
+    document.fonts.addEventListener('loadingdone', redrawWhenIdle);
   }
 
   // Offline support and "Install app" (needs http(s); skipped when opened from disk).

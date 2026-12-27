@@ -154,7 +154,7 @@ test('every look and every transition draws, and a dip goes through black', asyn
   }
   // The pickers show one tile for each, and picking one applies it.
   await page.evaluate(() => { state.activeClipTab = 'filter'; refreshEditorUI(); });
-  await expect(page.locator('#inspectorBody .tile')).toHaveCount(15);
+  await expect(page.locator('#inspectorBody .tile[data-look]')).toHaveCount(15);
   await page.locator('#inspectorBody .tile[data-look="noir"]').click();
   expect(await page.evaluate(() => activeProject().clips[0].filter)).toBe('noir');
   await page.evaluate(() => { state.activeClipTab = 'transition'; state.selectedId = activeProject().clips[1].id; refreshEditorUI(); });
@@ -244,11 +244,19 @@ test('fades and ducking sound the same in playback and in the exported soundtrac
     p.clips = [{ ...p.clips[0], durationMs: 1500 }, { ...p.clips[0], id: 'v', type: 'video', mediaKey: 'none', startMs: 1500, durationMs: 1000, volume: 1, muted: false },
       { ...p.clips[0], id: 'z', startMs: 2500, durationMs: 1500 }];
     const gains = [0, 500, 1000, 1500 - 175, 2000, 3000, 3500, 3999].map((ms) => Math.round(audioGainAt(p, a, ms) * 1000) / 1000);
+    // A recorded voice counts as speech too, but doesn't lower itself.
+    p.clips[1].muted = true;
+    const voice = { id: 'n', type: 'file', voice: true, mediaKey: 'none', startMs: 1500, durationMs: 1000, volume: 1, duck: true };
+    p.audioTracks = [a, voice];
+    const underVoice = [2000, 3000].map((ms) => audioGainAt(p, a, ms)).concat(audioGainAt(p, voice, 2000));
+    p.clips[1].muted = false;
+    p.audioTracks = [a];
     const d = (await mixSound(p, 0, 4000, async () => null)).getChannelData(0);
     const loudest = (from, to) => d.slice(from * 48, to * 48).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
-    return { gains, heard: [loudest(0, 50), loudest(480, 520), loudest(1050, 1100), loudest(1900, 2100), loudest(2900, 3000), loudest(3480, 3520), loudest(3950, 4000)] };
+    return { gains, underVoice, heard: [loudest(0, 50), loudest(480, 520), loudest(1050, 1100), loudest(1900, 2100), loudest(2900, 3000), loudest(3480, 3520), loudest(3950, 4000)] };
   });
   expect(result.gains).toEqual([0, 0.5, 1, 0.625, 0.25, 1, 0.5, 0.001]);
+  expect(result.underVoice).toEqual([0.25, 1, 1]);
   expect(result.heard[0]).toBeLessThan(0.03);
   expect(result.heard[1]).toBeCloseTo(0.25, 1);
   expect(result.heard[2]).toBeCloseTo(0.5, 1);
@@ -317,7 +325,7 @@ test('a voice-over is recorded while the project plays and lands where the recor
   await page.locator('#btnVoiceOver').click();
   await expect.poll(() => page.evaluate(() => activeProject().audioTracks.length)).toBe(1);
   const track = await page.evaluate(() => activeProject().audioTracks[0]);
-  expect(track).toMatchObject({ type: 'file', startMs: 1000, name: 'Voice-over' });
+  expect(track).toMatchObject({ type: 'file', voice: true, startMs: 1000, name: 'Voice-over' });
   expect(track.durationMs).toBeGreaterThan(500);
   // A slow machine takes a while to notice the second press; it must still stop well before the project's end.
   expect(track.durationMs).toBeLessThan(6000);

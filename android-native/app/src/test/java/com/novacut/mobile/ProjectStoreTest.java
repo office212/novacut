@@ -129,6 +129,14 @@ public class ProjectStoreTest {
         assertTrue(shared.exists());
         assertTrue("the brand kit still needs its logo", logo.exists());
         assertEquals(1, store.listAll().size());
+
+        // A project from somewhere else can name any file: only imported ones are ever deleted.
+        File settings = file(ctx, "../shared_prefs/branding.xml");
+        store.deleteUnusedFiles(java.util.Arrays.asList(new File(ctx.getFilesDir(), "../shared_prefs/branding.xml").getPath(),
+                new File(ctx.getFilesDir(), "./branding/logo.png").getPath(), new File(ctx.getFilesDir(), "media/../projects/" + kept.id + ".json").getPath()));
+        assertTrue(settings.exists());
+        assertTrue(logo.exists());
+        assertEquals(1, store.listAll().size());
     }
 
     @Test
