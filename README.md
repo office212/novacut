@@ -143,14 +143,19 @@ The video is made in your browser, on your own computer. An [automated test](tes
 
 ## On Android, two apps
 
-**NovaCut Web** is the browser editor as an Android app, with everything described above. It asks for the microphone only when you record a voice-over. **NovaCut Pro** is a separate app, written for Android: it is small, exports MP4 with the phone's own encoder, and has a Magic Edit of its own in four styles, voice-over and text-to-speech. The newest tools of the web editor (keyframes, the music library, the eight Magic Edit styles) are not in it yet. Both are on the releases page.
+<p align="center">
+  <img src="docs/assets/web-and-android.webp" alt="Four phone screens in two pairs: the projects screen and the editor, each first in a phone's browser and then in NovaCut Pro. The two of a pair look the same" width="92%">
+  <br><sub>The projects and the editor, each in the browser (left) and in NovaCut Pro (right).</sub>
+</p>
+
+**NovaCut Web** is the browser editor as an Android app, with everything described above. It asks for the microphone only when you record a voice-over. **NovaCut Pro** is a separate app, written for Android. It has the same design as the web editor, down to the icons and the names of the buttons. It is small, exports MP4 with the phone's own encoder, and has a Magic Edit of its own in four styles, voice-over and text-to-speech. The newest tools of the web editor (keyframes, the music library, the eight Magic Edit styles) are not in it yet. Both are on the releases page.
 
 <p align="center">
-  <img src="assets/landing/home.jpg" alt="NovaCut Pro home screen: a New project button, the Magic Edit styles Energetic, Cinematic and Calm, and recent projects" width="30%">
+  <img src="assets/landing/home.jpg" alt="NovaCut Pro home screen: a New Project button, four formats to start from, and the projects with their pictures" width="30%">
   &nbsp;
-  <img src="assets/landing/editor.jpg" alt="NovaCut Pro editor: the video above a timeline of real frames, with split, trim, speed, filter and adjust tools" width="30%">
+  <img src="assets/landing/editor.jpg" alt="NovaCut Pro editor: the video, the playback and editing buttons, and a timeline with rows for video, text, shapes and audio" width="30%">
   &nbsp;
-  <img src="assets/landing/export.jpg" alt="NovaCut Pro export: format, quality from 720p to 4K with the expected file size, sound only, and SRT captions" width="30%">
+  <img src="assets/landing/export.jpg" alt="NovaCut Pro export: quality from 720p to 4K, format, frame rate, the expected file size, sound only, subtitles and a backup" width="30%">
 </p>
 
 <p align="center"><a href="https://github.com/office212/novacut/releases/latest"><b>Download NovaCut Pro</b></a> · 0.8 MB · Android 8 or later · no internet permission</p>
@@ -414,7 +419,7 @@ Bug reports, translations, fixes and ideas are welcome: start with [CONTRIBUTING
 
 </details>
 
-**License:** [MIT](LICENSE) © 2026 CC DESIGN. The bundled fonts are under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro uses the [Rubik](android-native/FONT-LICENSE-Rubik.txt) typeface (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC). The web editor uses [Lucide](app/icons/LUCIDE-LICENSE.txt) too, and [Mediabunny](app/vendor/MEDIABUNNY-LICENSE.txt) (MPL 2.0) to export video.
+**License:** [MIT](LICENSE) © 2026 CC DESIGN. The bundled fonts are under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro uses the [Heebo](android-native/FONT-LICENSE-Heebo.txt) and [JetBrains Mono](android-native/FONT-LICENSE-JetBrainsMono.txt) typefaces (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC). The web editor uses [Lucide](app/icons/LUCIDE-LICENSE.txt) too, and [Mediabunny](app/vendor/MEDIABUNNY-LICENSE.txt) (MPL 2.0) to export video.
 
 ---
 

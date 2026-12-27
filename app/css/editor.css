@@ -828,6 +828,9 @@ kbd { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; padding: 0.1
   .transport .btn { min-width: 2.5rem; }
   .transport > div { gap: 0; }
 }
+@media (max-width: 349px) {
+  .timecode .muted { display: none; } /* the length of the video: all buttons come first */
+}
 
 @media (min-width: 1024px) {
   body.in-editor { height: 100dvh; min-height: 36rem; }

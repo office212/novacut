@@ -1,6 +1,7 @@
 package com.novacut.mobile;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
@@ -25,12 +26,12 @@ import org.robolectric.annotation.GraphicsMode;
 
 import java.util.concurrent.TimeUnit;
 
-/** Gestures on the timeline. 400 px wide at 1x, 54 px per second, playhead at x = 200. */
+/** Gestures on the timeline. 400 px wide at 1x, 64 px per second, and time begins at x = 76. */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 36, qualifiers = "w400dp-h800dp-mdpi")
 public class TimelineTest implements TimelineView.TimelineListener, TimelineView.TimeSource {
-    private static final float VIDEO = 63, MID = 200;
+    private static final float RULER = 13, VIDEO = 59, TEXT = 109, ZERO = 76, SECOND = 64;
     private final Project p = new Project();
     private final Clip a = clip(3000), b = clip(2000);
     private TimelineView t;
@@ -53,8 +54,8 @@ public class TimelineTest implements TimelineView.TimelineListener, TimelineView
         t = new TimelineView(Robolectric.buildActivity(Activity.class).setup().get());
         ((Activity) t.getContext()).setContentView(t);
         t.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(214, View.MeasureSpec.EXACTLY));
-        t.layout(0, 0, 400, 214);
+                View.MeasureSpec.makeMeasureSpec(208, View.MeasureSpec.EXACTLY));
+        t.layout(0, 0, 400, 208);
         t.setListener(this);
         t.setTimeSource(this);
         t.setProject(p);
@@ -78,28 +79,50 @@ public class TimelineTest implements TimelineView.TimelineListener, TimelineView
     }
 
     @Test
-    public void draggingMovesTimeAndNeverLeavesTheProject() {
-        slide(300, 246, VIDEO); // one second to the left
-        assertEquals(1000, now, 20);
-        slide(100, 390, VIDEO);
+    public void theRulerMovesTimeAndNeverLeavesTheProject() {
+        slide(ZERO + SECOND, ZERO + 2 * SECOND, RULER);
+        assertEquals(2000, now, 20);
+        slide(ZERO + SECOND, 10, RULER);
         assertEquals(0, now);
+        for (int i = 0; i < 6; i++) slide(ZERO + SECOND, 399, RULER);
+        assertTrue("at " + now, now <= 5000);
         assertTrue(log.startsWith("scrub"));
     }
 
     @Test
-    public void tapSelectsAndEmptySpaceDeselects() {
-        tap(MID + 40, VIDEO);
+    public void draggingTheTracksShowsWhatComesLater() {
+        slide(ZERO + 3 * SECOND, ZERO + SECOND, VIDEO); // two seconds to the left
+        assertEquals("time stays where it is", 0, now);
+        assertEquals("", log);
+        tap(ZERO + SECOND / 2, RULER);
+        assertEquals(2500, now, 40);
+    }
+
+    @Test
+    public void tapSelectsAndEmptySpaceMovesTime() {
+        tap(ZERO + 40, VIDEO);
         assertEquals("clip0 ", log);
         log = "";
-        tap(20, VIDEO);
-        assertEquals("empty ", log);
+        tap(ZERO + SECOND, TEXT);
+        assertEquals("scrub ", log);
+        assertEquals(1000, now, 20);
+    }
+
+    @Test
+    public void theNameOfATrackHidesAndShowsIt() {
+        tap(30, TEXT);
+        assertEquals("tracks ", log);
+        assertTrue(t.isHidden(TimelineView.TEXT));
+        assertFalse(t.isHidden(TimelineView.VIDEO));
+        tap(30, TEXT);
+        assertFalse(t.isHidden(TimelineView.TEXT));
     }
 
     @Test
     public void handleTrimsTheSelectedClip() {
         t.setSelectedClipId(a.id);
-        float end = MID + 3 * 54 + 6;
-        slide(end, end - 54, VIDEO);
+        float end = ZERO + 3 * SECOND + 2;
+        slide(end, end - SECOND, VIDEO);
         assertEquals(2000, a.durationMs, 60);
         assertTrue(log, log.contains("dragStart") && log.endsWith("dragEnd "));
     }
@@ -111,10 +134,10 @@ public class TimelineTest implements TimelineView.TimelineListener, TimelineView
         a.srcStartMs = 1000;
         natural = 8000; // half a second is left after the clip, at this speed
         t.setSelectedClipId(a.id);
-        float start = MID - 6, end = MID + 3 * 54 + 6;
-        slide(end, end + 108, VIDEO);
+        float start = ZERO + 2, end = ZERO + 3 * SECOND + 2;
+        slide(end, end + 2 * SECOND, VIDEO);
         assertEquals(3500, a.durationMs);
-        slide(start, start + 54, VIDEO); // a second of the clip is two of the video
+        slide(start, start + SECOND, VIDEO); // a second of the clip is two of the video
         assertEquals(2500, a.durationMs, 60);
         assertEquals(1000 + 2 * (3500 - a.durationMs), a.srcStartMs, 2);
     }
@@ -126,33 +149,32 @@ public class TimelineTest implements TimelineView.TimelineListener, TimelineView
         a.srcStartMs = 500;
         natural = 3600;
         t.setSelectedClipId(a.id);
-        float start = MID - 6, end = MID + 3 * 54 + 6;
-        slide(end, end - 54, VIDEO);
+        float start = ZERO + 2, end = ZERO + 3 * SECOND + 2;
+        slide(end, end - SECOND, VIDEO);
         assertEquals(2000, a.durationMs, 60);
         assertEquals(500 + 3000 - a.durationMs, a.srcStartMs, 2);
         long from = a.srcStartMs;
-        slide(start, start - 54, VIDEO); // only 100 ms of the file are left there
+        slide(start, start - SECOND, VIDEO); // only 100 ms of the file are left there
         assertEquals(from, a.srcStartMs);
         assertEquals(3600, a.srcStartMs + a.durationMs, 2);
     }
 
     @Test
     public void aPhotoCanBeMadeLongerFromItsStart() {
-        now = 1000;
         t.setSelectedClipId(a.id);
-        float start = MID - 54 - 6;
-        slide(start, start - 54, VIDEO);
+        float start = ZERO + 2;
+        slide(start, start - SECOND, VIDEO);
         assertEquals(4000, a.durationMs, 60);
     }
 
     @Test
     public void holdAndDragReordersClips() {
-        touch(MotionEvent.ACTION_DOWN, MID + 40, VIDEO);
+        touch(MotionEvent.ACTION_DOWN, ZERO + 40, VIDEO);
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(700, TimeUnit.MILLISECONDS);
-        touch(MotionEvent.ACTION_MOVE, MID + 60, VIDEO);
+        touch(MotionEvent.ACTION_MOVE, ZERO + 60, VIDEO);
         touch(MotionEvent.ACTION_MOVE, 395, VIDEO);
         touch(MotionEvent.ACTION_UP, 395, VIDEO);
-        assertTrue(log, log.contains("reorder0@36"));
+        assertTrue(log, log.contains("reorder0@49"));
     }
 
     @Test
@@ -161,27 +183,26 @@ public class TimelineTest implements TimelineView.TimelineListener, TimelineView
         x.text = "Hi";
         x.durationMs = 2000;
         p.textLayers.add(x);
-        float y = 118;
-        touch(MotionEvent.ACTION_DOWN, MID + 40, y);
+        touch(MotionEvent.ACTION_DOWN, ZERO + 40, TEXT);
         Shadows.shadowOf(Looper.getMainLooper()).idleFor(700, TimeUnit.MILLISECONDS);
-        touch(MotionEvent.ACTION_MOVE, MID + 40 + 27, y);
-        touch(MotionEvent.ACTION_UP, MID + 40 + 27, y);
+        touch(MotionEvent.ACTION_MOVE, ZERO + 40 + SECOND / 2, TEXT);
+        touch(MotionEvent.ACTION_UP, ZERO + 40 + SECOND / 2, TEXT);
         assertEquals(500, x.startMs, 20);
     }
 
     @Test
-    public void buttonOnTheCutOpensTransitions() {
-        now = 2000;
-        tap(MID + 54, VIDEO);
+    public void theMarkOnACutOpensItsTransition() {
+        b.transitionIn = "fade";
+        b.transitionMs = 500;
+        tap(ZERO + 3 * SECOND, VIDEO);
         assertEquals("transition1 ", log);
     }
 
     @Test
-    public void invitationsAddMediaTextAndMusic() {
-        tap(MID + 40, 118);
-        tap(MID + 40, 156);
-        tap(380, VIDEO);
-        assertEquals("addText addAudio addMedia ", log);
+    public void aProjectWithoutClipsInvitesToAddSome() {
+        p.clips.clear();
+        tap(ZERO + 40, VIDEO);
+        assertEquals("addMedia ", log);
     }
 
     // ---- what the editor would do
@@ -249,11 +270,6 @@ public class TimelineTest implements TimelineView.TimelineListener, TimelineView
     }
 
     @Override
-    public void onEmptyTap() {
-        log += "empty ";
-    }
-
-    @Override
     public void onScrubStart() {
         log += "scrub ";
     }
@@ -264,13 +280,8 @@ public class TimelineTest implements TimelineView.TimelineListener, TimelineView
     }
 
     @Override
-    public void onAddAudio() {
-        log += "addAudio ";
-    }
-
-    @Override
-    public void onAddText() {
-        log += "addText ";
+    public void onTracksChanged() {
+        log += "tracks ";
     }
 
     @Override

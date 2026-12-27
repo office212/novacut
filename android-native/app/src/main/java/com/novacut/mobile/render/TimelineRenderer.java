@@ -1076,10 +1076,32 @@ public class TimelineRenderer {
         }
     }
 
-    private void drawText(Canvas canvas, TextLayer t, long localMs, int W, int H) {
-        float textSizePx = t.sizeSp * (H / 800f);
-        if (textSizePx < 4) textSizePx = 4;
+    private static float textSize(TextLayer t, int H) {
+        return Math.max(4, t.sizeSp * (H / 800f));
+    }
 
+    private static void setFont(Paint p, TextLayer t, int H) {
+        p.setTypeface("serif".equals(t.font) ? Typeface.create(Typeface.SERIF, Typeface.BOLD)
+                : "mono".equals(t.font) ? com.novacut.mobile.ui.ThemeHelper.font(-1)
+                : "display".equals(t.font) ? Typeface.create("sans-serif-black", Typeface.NORMAL)
+                : com.novacut.mobile.ui.ThemeHelper.font(700));
+        p.setTextSize(textSize(t, H));
+    }
+
+    /** The place of a text on a picture of this size, once its entrance is over. */
+    public static RectF textBounds(TextLayer t, int W, int H) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        setFont(p, t, H);
+        String[] lines = (t.text == null ? "" : t.text).split("\n");
+        float w = 0, h = (p.getFontMetrics().descent - p.getFontMetrics().ascent) * lines.length;
+        for (String line : lines) w = Math.max(w, p.measureText(line));
+        w = w / 2 + p.getTextSize() * 0.45f;
+        h = h / 2 + p.getTextSize() * 0.28f;
+        return new RectF(t.posX * W - w, t.posY * H - h, t.posX * W + w, t.posY * H + h);
+    }
+
+    private void drawText(Canvas canvas, TextLayer t, long localMs, int W, int H) {
+        float textSizePx = textSize(t, H);
         String animIn = t.animIn != null ? t.animIn : "none";
         String animOut = t.animOut != null ? t.animOut : "none";
         float alpha = 1f;
@@ -1131,18 +1153,9 @@ public class TimelineRenderer {
                 ? t.text.substring(0, Math.max(0, Math.min(chars, t.text.length())))
                 : t.text;
 
-        if ("serif".equals(t.font)) {
-            textPaint.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-        } else if ("mono".equals(t.font)) {
-            textPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        } else if ("display".equals(t.font)) {
-            textPaint.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
-        } else {
-            textPaint.setTypeface(com.novacut.mobile.ui.ThemeHelper.display());
-        }
         textPaint.setColor(t.color);
         textPaint.setAlpha((int) (alpha * 255));
-        textPaint.setTextSize(textSizePx);
+        setFont(textPaint, t, H);
         // Text without a background gets a soft shadow so it reads on any footage.
         if (t.bgColor == 0) {
             textPaint.setShadowLayer(textSizePx * 0.12f, 0, textSizePx * 0.04f,

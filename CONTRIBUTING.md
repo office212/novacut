@@ -47,6 +47,16 @@ To regenerate the NovaCut Web launcher icons and splash screens from `app/icons/
 After any change in `app/`, run `npm run build` and commit the result: it compiles the Tailwind classes and gives `app/sw.js`
 a new cache name, so returning users get the new version. CI fails when the generated files are out of date.
 
+### One design for the web and Android
+
+NovaCut Pro takes its colors, sizes, texts and icons from the web editor. `npm run build` writes them into `android-native/`:
+`Tokens.java`, `res/values*/web_strings.xml` and `res/drawable/ic_*.xml`. Do not edit those by hand. Change
+`app/css/editor.css` or `app/js/i18n*.js` instead. For a layout, change both the web page and the Java screen.
+The buttons, sliders, tiles and dialogs of the native app are in `ui/Ui.java` and `ui/Sheet.java`.
+
+`cd android-native && ./gradlew testReleaseUnitTest` opens every screen in several sizes and in all five languages, fails when
+something is cut off, too small to read or too small to tap, and saves a picture of each screen in `app/build/screens/`.
+
 ## Pull requests
 
 1. Fork and create a branch from `main`.

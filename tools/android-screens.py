@@ -19,6 +19,7 @@ os.makedirs(OUT, exist_ok=True)
 
 
 problems = []
+DP = 2.625  # pixels in a dp on the Pixel 6 that CI uses
 
 
 def problem(*what):
@@ -50,9 +51,9 @@ def nodes():
     return out
 
 
-def find(text):
+def find(text, partly=True):
     t, ns = text.lower(), nodes()
-    for exact in (True, False):
+    for exact in (True, False)[:1 + partly]:
         for txt, desc, x, y in ns:
             for v in (txt.lower(), desc.lower()):
                 if (v == t) if exact else (t in v):
@@ -99,6 +100,52 @@ def swipe(x1, y1, x2, y2):
     time.sleep(1)
 
 
+# In the editor the picture stays in view. The playback buttons, the timeline, the panel of what is
+# selected and the library scroll below it, between these two heights.
+TOP, BOTTOM = 1450, 2000
+
+
+def scroll_to(text):
+    """Scrolls down until a button with this name is on the screen, and taps it."""
+    for _ in range(8):
+        if find(text, partly=False):
+            return tap(text)
+        swipe(540, BOTTOM, 540, BOTTOM - 350)
+    problem("NOT FOUND by scrolling:", text)
+    return False
+
+
+def scroll_up():
+    for _ in range(4):
+        swipe(540, TOP, 540, BOTTOM)
+
+
+def on_timeline(ms, lane):
+    """Taps the timeline at a time. The lanes are at a fixed distance below the Split button."""
+    scroll_up()
+    split = find("Split", partly=False)
+    if not split:
+        problem("NOT FOUND: the timeline")
+        return False
+    x, y = (76 + ms * 0.064) * DP, split[1] + (27 + {"video": 59, "text": 109, "shapes": 146}[lane]) * DP
+    adb("shell", "input", "tap", str(round(x)), str(round(y)))
+    time.sleep(1.5)
+    return True
+
+
+def tab(name):
+    """Opens a tab of the selected clip. The last ones are further along the row."""
+    if not find(name, partly=False):
+        for _ in range(8):
+            if find("Trim", partly=False):
+                break
+            swipe(540, BOTTOM, 540, BOTTOM - 350)
+        trim = find("Trim", partly=False)
+        if trim:
+            swipe(950, trim[1], 150, trim[1])
+    return scroll_to(name)
+
+
 def launch():
     adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
     time.sleep(6)
@@ -118,7 +165,7 @@ def exported():
 def export_video(name, shots=None):
     """Exports the open project at 720p, copies the video out and checks its length."""
     before = exported()
-    if not tap("Export"):
+    if not tap("Export Video"):  # the orange button at the top
         return
     if shots:
         shot(shots[0])
@@ -126,7 +173,7 @@ def export_video(name, shots=None):
     tap("Export video", wait=4)
     if shots:
         shot(shots[1], 0)
-    done = wait_for("Saved to your gallery", 240)
+    done = wait_for("Video exported", 240)
     if shots:
         shot(shots[2])
     files = sorted(exported() - before)
@@ -172,90 +219,81 @@ for f in ("a-video.mp4", "b-photo.png", "c-photo.png"):
     adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", f"file:///sdcard/Download/{f}")
 
 # --- Magic Edit, start to finish
-tap("Energetic", wait=3)
-if tap("Video title"):
-    adb("shell", "input", "text", "My%strip")
-    back()  # hide the keyboard
-shot("03-magic")
-tap("Choose photos and videos", wait=4)
-wait_for("a-video", 60)  # a slow device lists the files late
-shot("04-picker")
-if tap("a-video", hold=900) and tap("b-photo") and tap("c-photo"):
-    tap("Select", wait=2)
-time.sleep(14)
-shot("05-magic-result", 0)
-shot("06-magic-paused")
-export_video("exported", ("07-export", "08-exporting", "09-exported"))
-back()
-# The same video with its first clip played backwards, which reads the file in another way.
-# First clip on the timeline: the video lane is 89 dp below the playback buttons.
-undo = find("Undo")
-if undo:
-    # Magic Edit played to the end: drag the ruler back to the start, where the clip begins mid-screen.
-    for _ in range(2):
-        swipe(150, undo[1] + 103, 1000, undo[1] + 103)
-    adb("shell", "input", "tap", "650", str(undo[1] + 234))
-    time.sleep(1.5)
-    shot("09a-first-clip", 0)
-    swipe(950, 2200, 100, 2200)  # Effects is further along the tool bar
-    reversed_clip = tap("Effects") and tap("Reverse")
-    shot("09b-reversed")
-    back()  # to the clip's tools
-    back()  # nothing selected
+tap("New Project", wait=5)
+shot("03-new-project")
+tap("Media")
+shot("04-media")
+if tap("Magic Edit"):
+    tap("Energetic")
+    if tap("Can be left empty"):  # the field for the title
+        adb("shell", "input", "text", "My%strip")
+        if not find("Choose photos and videos"):
+            back()  # hide the keyboard
+    shot("05-magic")
+    tap("Choose photos and videos", wait=4)
+    wait_for("a-video", 60)  # a slow device lists the files late
+    shot("06-picker")
+    if tap("a-video", hold=900) and tap("b-photo") and tap("c-photo"):
+        tap("Select", wait=2)
+    time.sleep(14)
+    shot("07-magic-result", 0)
+    scroll_up()
+    shot("08-magic-timeline", 0)
+    export_video("exported", ("09-export", "10-exporting", "11-exported"))
+    back()
+    # The same video with its first clip played backwards, which reads the file in another way.
+    # Magic Edit leaves that clip selected.
+    reversed_clip = tab("Effects") and scroll_to("Reverse Playback")
+    shot("12-reversed")
     if reversed_clip:
         export_video("exported-reversed")
         back()
 back()
-shot("10-home-with-project", 3)
+shot("13-home-with-project", 3)
 
-# --- Editor screens on the demo project
+# --- Editor screens on the demo project, which is offered while there are no projects
+start("en")
 tap("Demo reel", wait=5)
-shot("11-editor")
-swipe(950, 2200, 100, 2200)
-if tap("Format"):
-    shot("12-format")
+shot("14-editor")
+if tap("Aspect ratio: 9:16"):
+    shot("15-format")
     back()
-if tap("More"):
-    shot("13-more")
-    back()
-swipe(100, 2200, 950, 2200)
-if tap("Text"):
-    shot("14-text")
-    back()
-# First clip on the timeline: the video lane is 89 dp below the playback buttons.
-play = find("Undo")
-if play:
-    adb("shell", "input", "tap", "690", str(play[1] + 234))
-time.sleep(1.5)
-shot("15-clip-tools")
-for i, panel in enumerate(("Filter", "Adjust", "Speed")):
-    if tap(panel):
-        shot(f"16-{panel.lower()}")
-        back()
+for part in ("Audio", "Text", "Stickers", "Filters", "Brand"):
+    if tap(part):
+        shot(f"16-{part.lower()}")
+if on_timeline(1000, "text"):
+    if not find("NOVACUT PRO", partly=False):
+        swipe(540, BOTTOM, 540, BOTTOM - 350)
+    if not find("NOVACUT PRO", partly=False):
+        problem("NOT FOUND: the panel of the text that was tapped")
+    shot("17-text-tools")
+if on_timeline(1000, "video"):
+    for name in ("Filter", "Color", "Speed"):
+        if tab(name):
+            shot(f"18-{name.lower()}")
 back()
-back()
-shot("17-home-gallery", 3)
-if tap("Settings") and tap("Light Mode", wait=3):
+shot("19-home-gallery", 3)
+if tap("Settings") and tap("Light", wait=4):
     back()
-    shot("18-home-light")
-    tap("Demo reel", wait=5)
-    shot("19-editor-light")
-    if tap("Export"):
-        shot("20-export-light")
+    shot("20-home-light")
+    tap("NovaCut Studio Reel 9:16", wait=5)
+    shot("21-editor-light")
+    if tap("Export Video"):
+        shot("22-export-light")
 
 # --- Hebrew, right to left
 start("he")
-shot("21-home-he")
+shot("23-home-he")
 if tap("\u05E1\u05E8\u05D8\u05D5\u05DF \u05D4\u05D3\u05D2\u05DE\u05D4", wait=5):  # Demo reel
-    shot("22-editor-he")
-    if tap("\u05E7\u05E1\u05DD"):  # Magic
-        shot("23-magic-he")
+    shot("24-editor-he")
+    if tap("\u05DE\u05D3\u05D9\u05D4") and tap("\u05E2\u05E8\u05D9\u05DB\u05EA \u05E7\u05E1\u05DD"):  # Media, Magic Edit
+        shot("25-magic-he")
         back()
     if tap("\u05D9\u05D9\u05E6\u05D5\u05D0"):  # Export
-        shot("24-export-he")
+        shot("26-export-he")
         back()
     back()
-    shot("25-home-gallery-he", 3)
+    shot("27-home-gallery-he", 3)
 log = adb("logcat", "-d")
 for line in re.findall(r"NovaCutExporter: (Rendered .*|OpenGL .*)", log):
     print("RESULT export:", line, flush=True)

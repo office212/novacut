@@ -16,7 +16,7 @@ function renderFormatCards() {
     const height = Math.min(4.75, 3.75 * Math.sqrt(h / w));
     grid.appendChild(makeButton('format-card', `
       <span class="format-frame"><span class="ratio-shape" style="--ratio: ${w} / ${h}; --h: ${height.toFixed(2)}rem"></span></span>
-      <span class="format-text"><b class="mono" dir="ltr">${ratioString(w, h)}</b><small dir="ltr">${where}</small></span>
+      <span class="format-text"><b class="mono">${ratioString(w, h)}</b><small>${where}</small></span>
     `, () => createNewProjectWithRatio(w, h)));
   });
 }
@@ -63,8 +63,8 @@ function renderHomeProjects() {
     card.innerHTML = `
       <div class="project-cover">
         <canvas width="480" height="270" data-cover="${esc(p.id)}" aria-hidden="true"></canvas>
-        <span class="ratio mono" dir="ltr">${ratioString(p.outW, p.outH)}</span>
-        <span class="length mono" dir="ltr">${fmtTimeShort(videoDurationMs(p))}</span>
+        <span class="ratio mono">${ratioString(p.outW, p.outH)}</span>
+        <span class="length mono">${fmtTimeShort(videoDurationMs(p))}</span>
       </div>
       <h3 class="project-name"><button class="cover-btn truncate-1" data-open="${esc(p.id)}">${esc(p.name)}</button></h3>
       <div class="project-foot">

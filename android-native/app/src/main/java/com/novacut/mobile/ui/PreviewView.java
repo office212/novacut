@@ -3,11 +3,8 @@ package com.novacut.mobile.ui;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Shader;
-import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.View;
@@ -24,14 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Studio Live Preview Monitor (v96 Ultra).
- * Upgraded with:
- * - True aspect-ratio framing (9:16, 16:9, 1:1, 4:5) with ambient studio border
- * - On-Canvas Transform Gizmo (dashed coral frame + 4 corner handles) for selected Text & Shape layers
- * - Magnetic Center Alignment Crosshairs (cyan dashed guides at X=50%, Y=50%)
- * - Rule-of-Thirds & Social Safe-Zone Grid overlay toggle
- * - Live A/B Split-Screen Color Grading Comparison curtain (draggable split ratio)
- * - Optional seamless Loop Playback mode
+ * The picture at the playhead, with what helps to place things: a frame around the selected text or
+ * shape, a grid, guides through the middle, and a curtain that compares the picture with its original.
  */
 public class PreviewView extends View
         implements TimelineView.TimeSource {
@@ -65,15 +56,13 @@ public class PreviewView extends View
     /** A clip is opened this long before it starts: opening a video takes a moment. */
     private static final long NEXT_CLIP_MS = 1500;
 
-    private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint safeBoxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint snapPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint gizmoPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint handleFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint handleStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint badgeBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint badgeTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint curtainPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF videoRect = new RectF();
     private final android.graphics.Path roundClip = new android.graphics.Path();
     private final RectF tempRect = new RectF();
@@ -148,44 +137,37 @@ public class PreviewView extends View
     private void initPaints() {
         float d = getResources().getDisplayMetrics().density;
 
-        borderPaint.setStyle(Paint.Style.STROKE);
-        borderPaint.setStrokeWidth(1.5f * d);
-        borderPaint.setColor(0x3894A3B8);
-
         gridPaint.setStyle(Paint.Style.STROKE);
-        gridPaint.setStrokeWidth(1f * d);
-        gridPaint.setColor(0x55FFFFFF);
+        gridPaint.setStrokeWidth(d);
+        gridPaint.setColor(0x52FFFFFF);
 
         safeBoxPaint.setStyle(Paint.Style.STROKE);
-        safeBoxPaint.setStrokeWidth(1.2f * d);
-        safeBoxPaint.setColor(0x886366F1);
-        safeBoxPaint.setPathEffect(new DashPathEffect(new float[]{4f * d, 4f * d}, 0));
+        safeBoxPaint.setStrokeWidth(d);
+        safeBoxPaint.setColor(0xBFFF7A1A);
+        safeBoxPaint.setPathEffect(new DashPathEffect(new float[]{4 * d, 4 * d}, 0));
 
         snapPaint.setStyle(Paint.Style.STROKE);
-        snapPaint.setStrokeWidth(1.6f * d);
+        snapPaint.setStrokeWidth(1.5f * d);
         snapPaint.setColor(0xFF06B6D4);
-        snapPaint.setPathEffect(new DashPathEffect(new float[]{5f * d, 4f * d}, 0));
+        snapPaint.setPathEffect(new DashPathEffect(new float[]{4 * d, 4 * d}, 0));
 
         gizmoPaint.setStyle(Paint.Style.STROKE);
-        gizmoPaint.setStrokeWidth(2f * d);
-        gizmoPaint.setColor(0xFFFF6B35);
-        gizmoPaint.setPathEffect(new DashPathEffect(new float[]{6f * d, 4f * d}, 0));
+        gizmoPaint.setStrokeWidth(2 * d);
+        gizmoPaint.setColor(Tokens.ACCENT);
+        gizmoPaint.setPathEffect(new DashPathEffect(new float[]{5 * d, 4 * d}, 0));
 
-        handleFillPaint.setStyle(Paint.Style.FILL);
         handleFillPaint.setColor(0xFFFFFFFF);
-
         handleStrokePaint.setStyle(Paint.Style.STROKE);
-        handleStrokePaint.setStrokeWidth(2f * d);
-        handleStrokePaint.setColor(0xFF6366F1);
+        handleStrokePaint.setStrokeWidth(2 * d);
+        handleStrokePaint.setColor(Tokens.ACCENT);
+    }
 
-        badgeBgPaint.setStyle(Paint.Style.FILL);
-        badgeBgPaint.setColor(0xCC0F172A);
-
-        badgeTextPaint.setColor(0xFFFFFFFF);
-        badgeTextPaint.setTextSize(10f * d);
-        badgeTextPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        badgeTextPaint.setTextAlign(Paint.Align.CENTER);
-
+    /** Takes over what the user set in a preview that this one replaces. */
+    void like(PreviewView old) {
+        showSafeGrid = old.showSafeGrid;
+        abCompareMode = old.abCompareMode;
+        abSplitRatio = old.abSplitRatio;
+        loopPlayback = old.loopPlayback;
     }
 
     public void setSelectedOverlay(String textId, String shapeId) {
@@ -517,7 +499,8 @@ public class PreviewView extends View
         super.onDraw(canvas);
         int vw = getWidth();
         int vh = getHeight();
-        canvas.drawColor(0xFF06080D);
+        canvas.clipRect(0, 0, vw, vh); // the page does not clip what is in it
+        canvas.drawColor(0xFF000000);
         if (project == null || renderer == null || vw <= 0 || vh <= 0) return;
 
         computeVideoBounds(vw, vh);
@@ -530,7 +513,7 @@ public class PreviewView extends View
             canvas.save();
             canvas.translate(videoRect.left, videoRect.top);
             roundClip.reset();
-            roundClip.addRoundRect(0, 0, rw, rh, 4f * d, 4f * d, android.graphics.Path.Direction.CW);
+            roundClip.addRoundRect(0, 0, rw, rh, 2 * d, 2 * d, android.graphics.Path.Direction.CW);
             canvas.clipPath(roundClip);
 
             if (abCompareMode) {
@@ -550,26 +533,7 @@ public class PreviewView extends View
                 renderer.setBypassColorGrading(false);
                 canvas.restore();
 
-                // Draw Split Curtain Line + Handle + Badges
-                Paint lineP = new Paint(Paint.ANTI_ALIAS_FLAG);
-                lineP.setColor(0xFFFFFFFF);
-                lineP.setStrokeWidth(2f * d);
-                canvas.drawLine(splitX, 0, splitX, rh, lineP);
-
-                float cy = rh / 2f;
-                badgeBgPaint.setColor(0xFF6366F1);
-                canvas.drawCircle(splitX, cy, 13f * d, badgeBgPaint);
-                canvas.drawCircle(splitX, cy, 13f * d, lineP);
-                canvas.drawText("\u2194", splitX, cy + 3.5f * d, badgeTextPaint);
-
-                badgeBgPaint.setColor(0xB80F172A);
-                tempRect.set(8f * d, 8f * d, 56f * d, 24f * d);
-                canvas.drawRoundRect(tempRect, 6f * d, 6f * d, badgeBgPaint);
-                canvas.drawText("ORIG", tempRect.centerX(), tempRect.centerY() + 3.5f * d, badgeTextPaint);
-
-                tempRect.set(rw - 64f * d, 8f * d, rw - 8f * d, 24f * d);
-                canvas.drawRoundRect(tempRect, 6f * d, 6f * d, badgeBgPaint);
-                canvas.drawText("COLOR", tempRect.centerX(), tempRect.centerY() + 3.5f * d, badgeTextPaint);
+                BeforeAfterSliderView.drawCurtain(canvas, splitX, rw, rh, null, null, curtainPaint, d);
             } else {
                 renderer.setBypassColorGrading(false);
                 renderer.drawFrame(canvas, project, nowMs, rw, rh);
@@ -582,8 +546,7 @@ public class PreviewView extends View
                 canvas.drawLine(0, rh / 3f, rw, rh / 3f, gridPaint);
                 canvas.drawLine(0, (2f * rh) / 3f, rw, (2f * rh) / 3f, gridPaint);
 
-                tempRect.set(rw * 0.06f, rh * 0.08f, rw * 0.94f, rh * 0.86f);
-                canvas.drawRoundRect(tempRect, 8f * d, 8f * d, safeBoxPaint);
+                canvas.drawRect(rw * 0.07f, rh * 0.08f, rw * 0.93f, rh * 0.86f, safeBoxPaint);
             }
 
             // Magnetic Center Alignment Crosshairs
@@ -611,44 +574,34 @@ public class PreviewView extends View
     }
 
     private void drawSelectedOverlayGizmo(Canvas canvas, long nowMs, int rw, int rh, float d) {
-        if (selectedTextId != null && project.textLayers != null) {
-            for (TextLayer t : project.textLayers) {
-                if (t != null && selectedTextId.equals(t.id)
-                        && nowMs >= t.startMs && nowMs <= t.startMs + t.durationMs) {
-                    float cx = t.posX * rw;
-                    float cy = t.posY * rh;
-                    float textSizePx = Math.max(12f, t.sizeSp * (rh / 800f));
-                    String txt = t.text != null ? t.text : "";
-                    float approxW = Math.max(48f * d, Math.min(rw * 0.88f, txt.length() * textSizePx * 0.58f + 28f * d));
-                    float approxH = Math.max(28f * d, textSizePx * 1.55f);
-                    drawGizmoBox(canvas, cx - approxW / 2f, cy - approxH / 2f, cx + approxW / 2f, cy + approxH / 2f, d);
-                    return;
-                }
-            }
+        for (TextLayer t : project.textLayers) {
+            if (t == null || !t.id.equals(selectedTextId) || nowMs < t.startMs || nowMs > t.endMs()) continue;
+            tempRect.set(TimelineRenderer.textBounds(t, rw, rh));
+            tempRect.inset(-6 * d, -6 * d);
+            drawGizmoBox(canvas, d);
         }
-        if (selectedShapeId != null && project.shapes != null) {
-            for (ShapeLayer s : project.shapes) {
-                if (s != null && selectedShapeId.equals(s.id)
-                        && nowMs >= s.startMs && nowMs <= s.startMs + s.durationMs) {
-                    float cx = s.posX * rw;
-                    float cy = s.posY * rh;
-                    float sz = Math.max(28f * d, s.size * Math.min(rw, rh) + 16f * d);
-                    drawGizmoBox(canvas, cx - sz / 2f, cy - sz / 2f, cx + sz / 2f, cy + sz / 2f, d);
-                    return;
-                }
+        for (ShapeLayer s : project.shapes) {
+            if (s == null || !s.id.equals(selectedShapeId) || nowMs < s.startMs || nowMs > s.endMs()) continue;
+            float reach = s.size * Math.min(rw, rh) / 2 + 8 * d;
+            tempRect.set(s.posX * rw - reach, s.posY * rh - reach, s.posX * rw + reach, s.posY * rh + reach);
+            drawGizmoBox(canvas, d);
+        }
+    }
+
+    private void drawGizmoBox(Canvas canvas, float d) {
+        canvas.drawRect(tempRect, gizmoPaint);
+        for (float x : new float[]{tempRect.left, tempRect.right}) {
+            for (float y : new float[]{tempRect.top, tempRect.bottom}) {
+                canvas.drawCircle(x, y, 5 * d, handleFillPaint);
+                canvas.drawCircle(x, y, 5 * d, handleStrokePaint);
             }
         }
     }
 
-    private void drawGizmoBox(Canvas canvas, float l, float t, float r, float b, float d) {
-        tempRect.set(l, t, r, b);
-        canvas.drawRoundRect(tempRect, 6f * d, 6f * d, gizmoPaint);
-        float rad = 4.5f * d;
-        float[][] corners = {{l, t}, {r, t}, {l, b}, {r, b}};
-        for (float[] pt : corners) {
-            canvas.drawCircle(pt[0], pt[1], rad, handleFillPaint);
-            canvas.drawCircle(pt[0], pt[1], rad, handleStrokePaint);
-        }
+    /** Whether a place of the picture (0 to 1) is on a text, or so close that a finger meant it. */
+    boolean isOnText(TextLayer t, float x, float y) {
+        RectF video = getVideoBounds(), at = TimelineRenderer.textBounds(t, Math.round(video.width()), Math.round(video.height()));
+        float d = getResources().getDisplayMetrics().density, w = Math.max(at.width() / 2 + 12 * d, 24 * d), h = Math.max(at.height() / 2 + 8 * d, 24 * d);
+        return Math.abs(x * video.width() - at.centerX()) < w && Math.abs(y * video.height() - at.centerY()) < h;
     }
-
 }

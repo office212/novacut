@@ -16,19 +16,20 @@ public class SfxBank {
 
     public static class Effect {
         public final String name;
-        public final String desc;
+        /** How long it is. */
+        public final int ms;
 
-        Effect(String name, String desc) {
+        Effect(String name, int ms) {
             this.name = name;
-            this.desc = desc;
+            this.ms = ms;
         }
     }
 
     public static final Effect[] EFFECTS = {
-            new Effect("pop", "Short punchy pop"),
-            new Effect("ding", "Bright notification ding"),
-            new Effect("whoosh", "Fast whoosh sweep"),
-            new Effect("click", "Tiny UI click"),
+            new Effect("pop", 180),
+            new Effect("ding", 700),
+            new Effect("whoosh", 500),
+            new Effect("click", 60),
     };
 
     /** Generates the named effect and returns its WAV file. */

@@ -13,26 +13,8 @@ public class MusicGen {
 
     private static final int RATE = 44100;
 
-    public static class Mood {
-        public final String id;
-        public final String name;
-        public final String desc;
-
-        Mood(String id, String name, String desc) {
-            this.id = id;
-            this.name = name;
-            this.desc = desc;
-        }
-    }
-
-    public static final Mood[] MOODS = {
-            new Mood("calm", "Calm",
-                    "Soft piano-like pads"),
-            new Mood("upbeat", "Upbeat",
-                    "Bright arpeggio, 120 BPM"),
-            new Mood("dramatic", "Dramatic",
-                    "Deep pulse with dark pads"),
-    };
+    /** What the music can feel like; {@link com.novacut.mobile.ui} has the names for it. */
+    public static final String[] MOODS = {"calm", "upbeat", "dramatic"};
 
     /** Generates the mood loop and returns its WAV file. */
     public static File make(Context ctx, String moodId)

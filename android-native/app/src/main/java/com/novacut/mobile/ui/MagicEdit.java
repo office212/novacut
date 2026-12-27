@@ -3,6 +3,7 @@ package com.novacut.mobile.ui;
 import android.content.Context;
 import android.media.MediaMetadataRetriever;
 
+import com.novacut.mobile.R;
 import com.novacut.mobile.audio.MusicGen;
 import com.novacut.mobile.models.AudioClip;
 import com.novacut.mobile.models.Clip;
@@ -21,8 +22,9 @@ public final class MagicEdit {
 
     /** One Magic Edit style (also shown to the user as a template). */
     public static final class Style {
-        public final String id, emoji;
-        final String[] names, descs;      // en, he, es, fr, de
+        public final String id;
+        final int name, icon;             // R.string and R.drawable
+        final String[] descs;             // en, he, es, fr, de
         final long paceMs;                // how long each clip stays on screen
         final String[] transitions;
         final long transitionMs;
@@ -30,14 +32,14 @@ public final class MagicEdit {
         final float brightness, contrast, saturation, warmth;
         final String musicMood;
         final String titleAnim;
-        final int accent;                 // tile color
+        final int from, to;               // colors of the card, the same as on the web
 
-        Style(String id, String emoji, String[] names, String[] descs, long paceMs, String[] transitions,
+        Style(String id, int name, int icon, String[] descs, long paceMs, String[] transitions,
               long transitionMs, String filter, float brightness, float contrast, float saturation,
-              float warmth, String musicMood, String titleAnim, int accent) {
+              float warmth, String musicMood, String titleAnim, int from, int to) {
             this.id = id;
-            this.emoji = emoji;
-            this.names = names;
+            this.name = name;
+            this.icon = icon;
             this.descs = descs;
             this.paceMs = paceMs;
             this.transitions = transitions;
@@ -49,47 +51,40 @@ public final class MagicEdit {
             this.warmth = warmth;
             this.musicMood = musicMood;
             this.titleAnim = titleAnim;
-            this.accent = accent;
+            this.from = from;
+            this.to = to;
         }
 
         public String name(Context ctx) {
-            return I18n.t(ctx, names[0], names[1], names[2], names[3], names[4]);
+            return ctx.getString(name);
         }
 
         public String desc(Context ctx) {
             return I18n.t(ctx, descs[0], descs[1], descs[2], descs[3], descs[4]);
         }
-
-        public int accent() {
-            return accent;
-        }
     }
 
     public static final Style[] STYLES = {
-            new Style("energetic", "\u26A1",
-                    new String[]{"Energetic", "\u05D0\u05E0\u05E8\u05D2\u05D8\u05D9", "Energ\u00E9tico", "\u00C9nergique", "Energisch"},
+            new Style("energetic", R.string.magic_energetic, R.drawable.ic_zap,
                     new String[]{"Fast cuts, punchy color, upbeat beat", "\u05D7\u05D9\u05EA\u05D5\u05DB\u05D9\u05DD \u05DE\u05D4\u05D9\u05E8\u05D9\u05DD, \u05E6\u05D1\u05E2\u05D9\u05DD \u05D7\u05D6\u05E7\u05D9\u05DD, \u05E7\u05E6\u05D1 \u05E7\u05E6\u05D1\u05D9",
                             "Cortes r\u00E1pidos y ritmo alegre", "Coupes rapides et rythme entra\u00EEnant", "Schnelle Schnitte, kr\u00E4ftige Farben"},
                     1600, new String[]{"zoom", "glitch", "slide", "zoom"}, 350,
-                    "vivid", 0.02f, 1.05f, 1.05f, 0f, "upbeat", "pop", 0xFFFF4F9A),
-            new Style("cinematic", "\uD83C\uDFAC",
-                    new String[]{"Cinematic", "\u05E7\u05D5\u05DC\u05E0\u05D5\u05E2\u05D9", "Cinem\u00E1tico", "Cin\u00E9matique", "Filmisch"},
+                    "vivid", 0.02f, 1.05f, 1.05f, 0f, "upbeat", "pop", 0xFFFF7A1A, 0xFFFF2D78),
+            new Style("cinematic", R.string.magic_cinematic, R.drawable.ic_clapperboard,
                     new String[]{"Slow fades, warm film look, epic music", "\u05DE\u05E2\u05D1\u05E8\u05D9\u05DD \u05E8\u05DB\u05D9\u05DD, \u05DE\u05E8\u05D0\u05D4 \u05E7\u05D5\u05DC\u05E0\u05D5\u05E2\u05D9 \u05D7\u05DD, \u05DE\u05D5\u05D6\u05D9\u05E7\u05D4 \u05D3\u05E8\u05DE\u05D8\u05D9\u05EA",
                             "Fundidos lentos y look de cine", "Fondus lents et look cin\u00E9ma", "Weiche Blenden, warmer Filmlook"},
                     3200, new String[]{"fade"}, 900,
-                    "warm", -0.10f, 1.1f, 0.9f, 0.2f, "dramatic", "fade", 0xFFFF8A3D),
-            new Style("calm", "\uD83C\uDF3F",
-                    new String[]{"Calm", "\u05E8\u05D2\u05D5\u05E2", "Tranquilo", "Calme", "Ruhig"},
+                    "warm", -0.10f, 1.1f, 0.9f, 0.2f, "dramatic", "fade", 0xFF0F766E, 0xFFB45309),
+            new Style("calm", R.string.magic_calm, R.drawable.ic_feather,
                     new String[]{"Gentle pacing, natural color, soft music", "\u05E7\u05E6\u05D1 \u05E8\u05D2\u05D5\u05E2, \u05E6\u05D1\u05E2\u05D9\u05DD \u05D8\u05D1\u05E2\u05D9\u05D9\u05DD, \u05DE\u05D5\u05D6\u05D9\u05E7\u05D4 \u05E9\u05E7\u05D8\u05D4",
                             "Ritmo suave y color natural", "Rythme doux et couleurs naturelles", "Sanftes Tempo, nat\u00FCrliche Farben"},
                     4000, new String[]{"fade", "wipe"}, 1000,
-                    "none", 0.02f, 1.0f, 1.05f, 0.05f, "calm", "slide-up", 0xFF22C55E),
-            new Style("memories", "\uD83D\uDCFC",
-                    new String[]{"Memories", "\u05D6\u05D9\u05DB\u05E8\u05D5\u05E0\u05D5\u05EA", "Recuerdos", "Souvenirs", "Erinnerungen"},
+                    "none", 0.02f, 1.0f, 1.05f, 0.05f, "calm", "slide-up", 0xFF38BDF8, 0xFF818CF8),
+            new Style("memories", R.string.magic_memories, R.drawable.ic_heart,
                     new String[]{"Nostalgic 8mm film, warm and soft", "\u05E4\u05D9\u05DC\u05DD 8 \u05DE\"\u05DE \u05E0\u05D5\u05E1\u05D8\u05DC\u05D2\u05D9, \u05D7\u05DD \u05D5\u05E8\u05DA",
                             "Pel\u00EDcula 8mm nost\u00E1lgica", "Film 8 mm nostalgique", "Nostalgischer 8-mm-Film"},
                     3000, new String[]{"fade", "slide"}, 700,
-                    "film8mm", 0f, 1.0f, 0.9f, 0.15f, "calm", "typewriter", 0xFF7C5CFF),
+                    "film8mm", 0f, 1.0f, 0.9f, 0.15f, "calm", "typewriter", 0xFFF59E0B, 0xFF7C2D12),
     };
 
     private MagicEdit() {
@@ -123,7 +118,7 @@ public final class MagicEdit {
                 AudioClip a = new AudioClip();
                 a.type = "music";
                 a.src = f.getAbsolutePath();
-                a.name = s.names[0] + " music";
+                a.name = Names.mood(ctx, s.musicMood);
                 a.startMs = startMs + at;
                 a.durationMs = Math.min(len, totalMs - at);
                 a.volume = 0.8f;

@@ -107,6 +107,24 @@ test('a choice in a panel keeps the keyboard where it was', async ({ page, isMob
   await expect(picked).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('no button is cut off, in any language and at any width', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'it sets its own sizes');
+  await open(page);
+  const cut = () => page.evaluate(() => [...document.querySelectorAll('header button, .panel-bar button, .transport button, .dock button')].filter((b) => {
+    const r = b.getBoundingClientRect();
+    if (!r.width) return false;
+    const room = b.closest('.panel, .dock, header').getBoundingClientRect();
+    return r.left < room.left - 1 || r.right > room.right + 1 || b.scrollWidth > b.clientWidth + 1;
+  }).map((b) => `${b.id}: ${b.textContent}`));
+  for (const lang of ['he', 'en', 'es', 'fr', 'de']) {
+    await page.evaluate((l) => { state.lang = l; applyThemeAndLocale(); }, lang);
+    for (const width of [320, 360, 411, 700, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(await cut(), `${lang} at ${width}`).toEqual([]);
+    }
+  }
+});
+
 test('the format is picked from a list, and one Undo brings the old one back', async ({ page }) => {
   await open(page);
   const size = () => page.evaluate(() => [activeProject().outW, activeProject().outH]);

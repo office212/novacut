@@ -5,23 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-The web editor has a new design, in the browser and in its Android app (NovaCut Web).
+NovaCut has a new design, and it is the same one in the browser, in NovaCut Web and in NovaCut Pro for Android.
 
 ### Added
 - Web: the format of a project is picked from a list with a drawing of each one. The button used to jump to the next format.
 - Web: a slider that was moved shows a button that resets it. Double-clicking the slider still works.
 - Web: projects show a picture of their first clip and their length, and a search that finds nothing says so.
 - Web: *Settings* leads to the languages and lists the keys that step through the video.
+- NovaCut Pro: a layout for tablets and wide screens, like the web editor on a computer.
+- NovaCut Pro: export at 60 frames per second, save a frame as a picture, hide a row of the timeline, reset one slider at a time, and switch snapping off.
 
 ### Changed
 - **Web: a new layout.** On a computer the editor fills the window: the library on one side, the tools of the selected clip on the other, the video between them, and the timeline over the whole width below. On a phone the video stays in view while you change something further down, all playback and editing buttons fit on the screen, and dialogs come up from the bottom edge.
 - Web: one orange button on each screen shows the next big step. Everything else is quieter, what is switched on is marked the same way everywhere, and text, shapes, music and sound effects each have their own color on the timeline.
 - Web: text is never smaller than 12 pixels and has enough contrast in both themes.
 - Web: everything but the timeline and the picture can be used with a keyboard and a screen reader. Dialogs keep the keyboard inside and give it back where it was, buttons say whether they are on, and a project card is a real button.
-- The website has the same design and shows the web editor.
+- **NovaCut Pro: the design of the web editor.** The colors, sizes, texts and icons now come from the web editor itself, and the projects, the editor, the timeline and the dialogs look and work the same. Tools are in a panel below the video instead of behind menus.
+- NovaCut Pro: *Magic Edit* and *Before and after* start in the editor, under *Media*. The branding kit is under *Brand*, and a backup is restored with *Import* on the projects screen.
+- NovaCut Pro: texts in videos use the same typeface as the web editor (Heebo).
+- The website has the same design and shows the web editor and the new Android screens.
 - All the pictures and animations in the README are newer captures. The dialogs and the music library show the new design; those with the Live Globe project still show the one before it.
 
 ### Fixed
+- Web: on a screen of about 1024 pixels, the button that saves a frame could be hidden behind the panel beside it. On phones narrower than 350 pixels, the last playback button was cut off.
+- Web: in Hebrew, the names of the formats stood away from their drawings.
 - Web: the pictures on the two flip buttons were the wrong way round.
 - Web: the hint about dragging layers covered the bottom of the video all the time. It now shows only while the pointer is over the picture.
 
