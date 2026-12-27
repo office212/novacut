@@ -80,6 +80,29 @@ def tap(text, hold=0, wait=1.5):
     return True
 
 
+def look(text):
+    """Like find, for the exact name, with more tries: a busy emulator can fail to describe the screen."""
+    for _ in range(4):
+        pos = find(text, partly=False)
+        if pos:
+            return pos
+        time.sleep(1.5)
+    return None
+
+
+def dock(name):
+    """Taps a button of the bar at the bottom. The panel it opens can have the same name as its title."""
+    for _ in range(6):
+        at = [(y, x) for txt, desc, x, y in nodes() if name.lower() in (txt.lower(), desc.lower())]
+        if at and max(at)[0] > BOTTOM:
+            adb("shell", "input", "tap", str(max(at)[1]), str(max(at)[0]))
+            time.sleep(1.5)
+            return True
+        time.sleep(2)
+    problem("NOT FOUND in the bar at the bottom:", name)
+    return False
+
+
 def wait_for(text, seconds):
     end = time.time() + seconds
     while time.time() < end:
@@ -123,7 +146,7 @@ def scroll_up():
 def on_timeline(ms, lane):
     """Taps the timeline at a time. The lanes are at a fixed distance below the Split button."""
     scroll_up()
-    split = find("Split", partly=False)
+    split = look("Split")
     if not split:
         problem("NOT FOUND: the timeline")
         return False
@@ -135,7 +158,7 @@ def on_timeline(ms, lane):
 
 def tab(name):
     """Opens a tab of the selected clip. The last ones are further along the row."""
-    if not find(name, partly=False):
+    if not look(name):
         for _ in range(8):
             if find("Trim", partly=False):
                 break
@@ -221,7 +244,7 @@ for f in ("a-video.mp4", "b-photo.png", "c-photo.png"):
 # --- Magic Edit, start to finish
 tap("New Project", wait=5)
 shot("03-new-project")
-tap("Media")
+dock("Media")
 shot("04-media")
 if tap("Magic Edit"):
     tap("Energetic")
@@ -259,7 +282,7 @@ if tap("Aspect ratio: 9:16"):
     shot("15-format")
     back()
 for part in ("Audio", "Text", "Stickers", "Filters", "Brand"):
-    if tap(part):
+    if dock(part):
         shot(f"16-{part.lower()}")
 if on_timeline(1000, "text"):
     if not find("NOVACUT PRO", partly=False):
@@ -286,7 +309,7 @@ start("he")
 shot("23-home-he")
 if tap("\u05E1\u05E8\u05D8\u05D5\u05DF \u05D4\u05D3\u05D2\u05DE\u05D4", wait=5):  # Demo reel
     shot("24-editor-he")
-    if tap("\u05DE\u05D3\u05D9\u05D4") and tap("\u05E2\u05E8\u05D9\u05DB\u05EA \u05E7\u05E1\u05DD"):  # Media, Magic Edit
+    if dock("\u05DE\u05D3\u05D9\u05D4") and tap("\u05E2\u05E8\u05D9\u05DB\u05EA \u05E7\u05E1\u05DD"):  # Media, Magic Edit
         shot("25-magic-he")
         back()
     if tap("\u05D9\u05D9\u05E6\u05D5\u05D0"):  # Export
