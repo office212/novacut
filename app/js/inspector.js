@@ -371,7 +371,7 @@ function renderClipInspectorTab(body, c, p) {
 
     const pose = clipPose(c, clipLocalMs(c));
     const moved = () => { redraw(); renderTimeline(); };
-    addSliderControl(body, t('zoomScale'), 50, 250, 5, Math.round(pose.scale * 100), 100, '%', (v) => { setPoseValue(c, 'scale', v / 100); moved(); });
+    addSliderControl(body, t('zoomScale'), c.pip ? 10 : 50, 250, 5, Math.round(pose.scale * 100), 100, '%', (v) => { setPoseValue(c, 'scale', v / 100); moved(); });
     addSliderControl(body, t('posX'), -100, 100, 1, Math.round(pose.posX * 100), 0, '', (v) => { setPoseValue(c, 'posX', v / 100); moved(); });
     addSliderControl(body, t('posY'), -100, 100, 1, Math.round(pose.posY * 100), 0, '', (v) => { setPoseValue(c, 'posY', v / 100); moved(); });
     addSliderControl(body, t('rotation'), -180, 180, 1, Math.round(pose.rotation > 180 ? pose.rotation - 360 : pose.rotation), 0, '°', (v) => { setPoseValue(c, 'rotation', v); moved(); });
@@ -416,7 +416,7 @@ function renderClipInspectorTab(body, c, p) {
 
     body.appendChild(makeButton('btn block', t('applyAll'), () => {
       pushUndo();
-      (p.clips || []).forEach(cl => { cl.filter = c.filter; });
+      (p.clips || []).forEach(cl => { if (cl === c || !isFreeOverlay(cl)) cl.filter = c.filter; }); // not the logo
       saveProjects();
       renderTimeline();
       showToast(t('applyAll') + ' ✓');
@@ -693,8 +693,9 @@ function renderAudioInspector(body, a, p) {
       const loud = loudPart(a);
       if (!loud) { showToast(t('nothingToTrim')); return; }
       commitEdit(() => {
+        const repeats = a.durationMs > soundBuffer(a).duration * 1000 - (a.srcStartMs || 0) + 100;
         a.srcStartMs = (a.srcStartMs || 0) + loud.fromMs;
-        a.durationMs = loud.toMs - loud.fromMs;
+        if (!repeats) a.durationMs = loud.toMs - loud.fromMs; // a sound that repeats goes on for as long as before
       });
       showToast(t('silenceCut'));
     });

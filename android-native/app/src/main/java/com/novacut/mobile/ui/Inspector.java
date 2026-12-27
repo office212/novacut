@@ -236,7 +236,7 @@ final class Inspector {
         add(looks(ed, c, id -> ed.commit(() -> c.filter = id)));
         add(Ui.btn(ed, 0, ed.getString(R.string.applyAll), () -> {
             ed.commit(() -> {
-                for (Clip o : ed.project.clips) if (o != null) o.filter = c.filter;
+                for (Clip o : ed.project.clips) if (o == c || o != null && !(o.pip && o.pipCorner == Clip.FREE)) o.filter = c.filter; // not the logo
             });
             ed.toast(ed.getString(R.string.applyAll) + " \u2713");
         }));
@@ -361,7 +361,7 @@ final class Inspector {
                 Ui.btn(ed, R.drawable.ic_flip_vertical_2, ed.getString(R.string.flipH), () -> ed.commit(() -> c.flipH = !c.flipH)).stacked().setActive(c.flipH),
                 Ui.btn(ed, R.drawable.ic_flip_horizontal_2, ed.getString(R.string.flipV), () -> ed.commit(() -> c.flipV = !c.flipV)).stacked().setActive(c.flipV)));
         Clip.Pose now = c.pose(ed.timeIn(c));
-        slider(R.string.zoomScale, 50, 250, 5, 100, now.scale * 100, "%", v -> c.changePose(ed.timeIn(c), p -> p.scale = v / 100));
+        slider(R.string.zoomScale, c.pip ? 10 : 50, 250, 5, 100, now.scale * 100, "%", v -> c.changePose(ed.timeIn(c), p -> p.scale = v / 100));
         slider(R.string.posX, -100, 100, 1, 0, now.posX * 100, "", v -> c.changePose(ed.timeIn(c), p -> p.posX = v / 100));
         slider(R.string.posY, -100, 100, 1, 0, now.posY * 100, "", v -> c.changePose(ed.timeIn(c), p -> p.posY = v / 100));
         slider(R.string.rotation, -180, 180, 1, 0, now.rotation > 180 ? now.rotation - 360 : now.rotation, "\u00B0", v -> c.changePose(ed.timeIn(c), p -> p.rotation = v));

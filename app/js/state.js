@@ -167,10 +167,7 @@ function loadState() {
         state.loadedCleanly = valid.length === parsed.length && valid.length > 0;
       }
     }
-    const savedBrand = JSON.parse(localStorage.getItem('novacut_brand') || 'null');
-    if (savedBrand && typeof savedBrand === 'object') {
-      ['name', 'phone', 'website', 'logoKey'].forEach(k => { if (typeof savedBrand[k] === 'string') state.brand[k] = savedBrand[k]; });
-    }
+    readBrand();
   } catch (e) {
     console.warn('NovaCut: could not read saved data', e);
   }
@@ -178,6 +175,13 @@ function loadState() {
     state.projects = createDefaultProjects();
   }
   state.activeProjectId = state.projects[0].id;
+}
+
+/** The brand as it was saved last, by this tab or by another one. */
+function readBrand() {
+  const saved = JSON.parse(localStorage.getItem('novacut_brand') || 'null');
+  if (!saved || typeof saved !== 'object') return;
+  ['name', 'phone', 'website', 'logoKey'].forEach(k => { if (typeof saved[k] === 'string') state.brand[k] = saved[k]; });
 }
 
 const NUMBER_FIELDS = ['srcStartMs', 'sourceDurationMs', 'speed', 'volume', 'scale', 'rotation', 'posX', 'posY', 'brightness', 'contrast',

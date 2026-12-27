@@ -95,6 +95,11 @@ test('before and after puts two photos on the timeline, each with its label, and
   await expect(add).toBeDisabled();
   await pick(page, page.locator('[data-photo="1"]'), await picture(page, 'new.png', plain('#00A000')));
   await expect(add).toBeEnabled();
+  // A file that is not a picture changes nothing.
+  await pick(page, page.locator('[data-photo="1"]'), { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('no picture') });
+  await expect(toast(page)).toContainText('broken.png');
+  expect(await page.locator('.compare img').evaluateAll((all) => all.map((i) => !i.hidden && i.naturalWidth))).toEqual([320, 320]);
+  await expect(add).toBeEnabled();
   await page.locator('.compare input').focus();
   await page.keyboard.press('ArrowRight');
   expect(await page.locator('.compare').evaluate((el) => el.style.getPropertyValue('--at'))).toBe('51%');
@@ -194,6 +199,18 @@ test('the logo is kept, and a branded opening and ending are added as one step',
     return { top: 0.5 + c.posY / 2 - half, end: 0.5 + c.posY / 2 + half - bottom, scale: c.scale - size };
   }))));
   places.forEach((at) => { expect(at.top).toBeGreaterThan(0.1); expect(Math.abs(at.end)).toBeLessThan(0.002); expect(at.scale).toBeLessThanOrEqual(0); });
+
+  // Its size can be changed from what it is, and a look for all clips leaves it alone: it would darken the whole frame.
+  await page.evaluate((id) => { state.selectedType = 'clip'; state.selectedId = id; state.timeMs = 1500; state.activeClipTab = 'transform'; refreshEditorUI(); }, logos[0].id);
+  await expect(page.locator('#inspectorBody .slider-row input').first()).toHaveValue('35');
+  await page.evaluate((id) => { state.selectedId = id; state.activeClipTab = 'filter'; refreshEditorUI(); }, p.clips[0].id);
+  await page.evaluate(() => { activeProject().clips[0].filter = 'vignette'; });
+  await page.getByRole('button', { name: 'Apply Filter to All Clips' }).click();
+  expect((await project(page)).clips.map((c) => c.filter)).toEqual(['vignette', 'vignette', 'none', 'none']);
+  const corner = await pixel(page, 0.05, 0.05, 1500);
+  await page.evaluate(() => { activeProject().clips[2].filter = 'vignette'; });
+  expect(await pixel(page, 0.05, 0.05, 1500)).toEqual(corner);
+  await page.locator('#btnUndo').click();
 
   // A backup has the logo in it.
   expect(await page.evaluate(async () => { const b = await buildBackup(activeProject()); return [b.ext, b.missing]; })).toEqual(['novacut', 0]);
@@ -339,6 +356,12 @@ test('a sound can start later in its file, lose the silence at its ends, and be 
   await page.locator('#inspectorBody [data-quiet]').click();
   await expect(toast(page)).toHaveText('Nothing to trim');
   expect(await sound()).toEqual([1000, 900, 2200]);
+
+  // A sound that is repeated goes on for as long as before.
+  await page.evaluate(() => { const a = activeProject().audioTracks[0]; Object.assign(a, { srcStartMs: 0, durationMs: 20000 }); refreshEditorUI(); });
+  await page.locator('#inspectorBody [data-quiet]').click();
+  expect(await sound()).toEqual([1000, 900, 20000]);
+  await page.evaluate(() => { activeProject().audioTracks[0].durationMs = 2200; });
 
   // Split where the playhead is, and in the middle when it is somewhere else.
   await page.evaluate(() => { const a = activeProject().audioTracks[0]; Object.assign(a, { fadeInMs: 300, fadeOutMs: 400 }); state.timeMs = 1700; refreshEditorUI(); });
@@ -539,4 +562,50 @@ test('a title that mixes Hebrew and English reads the same in the preview and in
     return picture(shown) === picture(document.createElement('canvas'));
   });
   expect(same).toBe(true);
+});
+
+test('a logo that was chosen in another tab is known here too, and stays', async ({ page, context }) => {
+  await open(page);
+  const other = await context.newPage();
+  await other.goto('/app/');
+  await expect(other.locator('#viewEditor')).toBeVisible();
+  const key = await other.evaluate(async () => {
+    const cv = Object.assign(document.createElement('canvas'), { width: 40, height: 40 });
+    cv.getContext('2d').fillRect(0, 0, 40, 40);
+    await setBrandLogo(new File([await new Promise((res) => cv.toBlob(res, 'image/png'))], 'logo.png', { type: 'image/png' }));
+    return state.brand.logoKey;
+  });
+  await expect.poll(() => page.evaluate(() => state.brand.logoKey)).toBe(key);
+  await shelf(page, 'brand');
+  await page.locator('#btnApplyBrandKit').click();
+  expect(await other.evaluate(() => JSON.parse(localStorage.getItem('novacut_brand')).logoKey)).toBe(key);
+});
+
+test('the first own picture is seen even if the playhead was further on', async ({ page }) => {
+  await open(page);
+  await newProject(page);
+  await page.evaluate(() => { state.timeMs = 4000; });
+  const photo = await picture(page, 'red.png', plain('#C00000'), 180, 320);
+  await page.locator('#fileInputMedia').setInputFiles(photo);
+  await expect.poll(async () => (await project(page)).clips.map((c) => c.type)).toEqual(['image']);
+  expect(await page.evaluate(() => state.timeMs)).toBe(0);
+});
+
+test('karaoke starts on the side where its line starts', async ({ page }) => {
+  await open(page);
+  const lit = await page.evaluate(() => {
+    const p = activeProject();
+    p.clips = [newMediaClip('color', { name: 'Black' }, { src: '#000000', durationMs: 4000, transitionIn: 'none' })];
+    p.shapes = [];
+    const cv = document.createElement('canvas');
+    return ['Hello \u05E9\u05DC\u05D5\u05DD', '\u05E9\u05DC\u05D5\u05DD Hello'].map((text) => {
+      p.textLayers = [{ id: 't', text, startMs: 0, durationMs: 4000, posX: 0.5, posY: 0.5, sizeSp: 40, color: '#FF0000', bgColor: 'transparent', font: 'sans', animIn: 'karaoke', animOut: 'none' }];
+      renderPreviewFrame({ canvas: cv, clean: true, scale: 1, timeMs: 1000 });
+      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      const red = [0, 0];
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 60) red[(i / 4) % cv.width < cv.width / 2 ? 0 : 1]++;
+      return red[0] > red[1] ? 'left' : 'right';
+    });
+  });
+  expect(lit).toEqual(['left', 'right']);
 });

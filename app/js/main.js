@@ -303,7 +303,12 @@ window.addEventListener('DOMContentLoaded', () => {
     measurePreview();
     if (state.view === 'editor' && !state.playing) renderPreviewFrame();
   }).observe(prevCanvas.parentElement);
-  window.addEventListener('storage', (e) => { if (e.key === 'novacut_projects_v96' && e.newValue) adoptProjects(e.newValue); });
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'novacut_projects_v96' && e.newValue) adoptProjects(e.newValue);
+    if (e.key !== 'novacut_brand' || !e.newValue) return;
+    readBrand();
+    if (state.view === 'editor' && state.activeShelf === 'brand') renderShelf();
+  });
 
   function tick(now) {
     if (state.view === 'editor' && state.playing) {

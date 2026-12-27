@@ -24,6 +24,8 @@ import java.util.function.ToLongFunction;
  * files, built-in sounds and colors are written.
  */
 public final class WebProject {
+    /** In the place of a file that isn't there. */
+    static final String MISSING = "missing";
     private static final String[] SCENES = {"neonCity", "sunsetWaves", "aurora", "cyberGrid", "goldAbstract", "cosmicNebula"};
 
     private WebProject() {
@@ -44,7 +46,7 @@ public final class WebProject {
                 w.put("scenePreset", scene(c.src));
             } else if ("image".equals(c.type) || "video".equals(c.type)) {
                 w.remove("src");
-                w.put("image".equals(c.type) ? "imgKey" : "mediaKey", keys.containsKey(c.src) ? keys.get(c.src) : "missing");
+                w.put("image".equals(c.type) ? "imgKey" : "mediaKey", keys.containsKey(c.src) ? keys.get(c.src) : MISSING);
                 if ("video".equals(c.type)) w.put("sourceDurationMs", sourceMs.applyAsLong(c.src));
             }
             clips.put(w);
@@ -62,8 +64,9 @@ public final class WebProject {
                 w.put(music ? "genre" : "sfx", BuiltIn.id(a.src));
             } else {
                 w.put("type", "file");
-                w.put("mediaKey", keys.containsKey(a.src) ? keys.get(a.src) : "missing");
+                w.put("mediaKey", keys.containsKey(a.src) ? keys.get(a.src) : MISSING);
                 if ("voice".equals(a.type) || "tts".equals(a.type)) w.put("voice", true);
+                if ("sfx".equals(a.type)) w.put("effect", true);
             }
             sounds.put(w);
         }
@@ -85,7 +88,7 @@ public final class WebProject {
             String type = c.optString("type"), key = c.optString(c.has("imgKey") ? "imgKey" : "mediaKey");
             if ("scene".equals(type)) c.put("src", "scene:" + scene(c.optString("scenePreset")));
             else if ("color".equals(type)) c.put("src", c.optString("src", "#6366F1"));
-            else c.put("src", paths.containsKey(key) ? paths.get(key) : key);
+            else c.put("src", paths.containsKey(key) ? paths.get(key) : MISSING); // never a path that the file itself names
         }
         JSONArray sounds = o.optJSONArray("audioTracks");
         for (int i = 0; sounds != null && i < sounds.length(); i++) {
@@ -95,8 +98,8 @@ public final class WebProject {
             a.put("volume", a.optDouble("volume", 0.9));
             a.put("srcOffsetMs", a.optLong("srcStartMs", 0));
             if ("file".equals(type)) {
-                a.put("type", a.optBoolean("voice") ? "voice" : "music");
-                a.put("src", paths.containsKey(key) ? paths.get(key) : key);
+                a.put("type", a.optBoolean("voice") ? "voice" : a.optBoolean("effect") ? "sfx" : "music");
+                a.put("src", paths.containsKey(key) ? paths.get(key) : MISSING);
             } else if ("sfx".equals(type)) {
                 a.put("src", BuiltIn.effect(Synth.effect(a.optString("sfx")) != null ? a.optString("sfx") : "pop"));
             } else {

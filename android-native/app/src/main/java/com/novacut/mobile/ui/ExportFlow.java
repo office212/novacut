@@ -416,9 +416,10 @@ final class ExportFlow {
 
     private void saveBackup() {
         ed.store.save(ed.project);
+        final Project copy = Project.fromJsonString(ed.project.toJsonString()); // the project can be edited meanwhile
         new Thread(() -> {
             try {
-                final File file = ProjectBundle.createBackup(ed, ed.project);
+                final File file = ProjectBundle.createBackup(ed, copy);
                 ed.runOnUiThread(() -> {
                     backup = file;
                     Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);

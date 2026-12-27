@@ -28,6 +28,7 @@ final class Sounds {
     private long recordingFrom;
     private MediaPlayer player;
     private String listening;
+    private int requests;
     private TextToSpeech speech;
 
     Sounds(EditorActivity activity) {
@@ -80,6 +81,7 @@ final class Sounds {
         if (!stop) {
             ed.pause();
             listening = key;
+            final int asked = ++requests;
             new Thread(() -> {
                 File made = null;
                 try {
@@ -89,7 +91,7 @@ final class Sounds {
                 }
                 final File file = made;
                 ed.runOnUiThread(() -> {
-                    if (key.equals(listening)) start(file);
+                    if (asked == requests && key.equals(listening)) start(file); // not when it was stopped and asked for again
                 });
             }, "novacut-sound").start();
         }
@@ -101,6 +103,7 @@ final class Sounds {
             player = new MediaPlayer();
             player.setDataSource(file.getAbsolutePath());
             player.setOnCompletionListener(p -> {
+                if (p != player) return;
                 stopListening();
                 showListening();
             });
@@ -150,6 +153,7 @@ final class Sounds {
         // The project plays along, so that the words land where they belong.
         recordingFrom = ed.preview.getTimeMs();
         if (recordingFrom >= ed.project.videoDurationMs() - 200) ed.preview.seekTo(recordingFrom = 0);
+        ed.preview.playOnce(true);
         ed.play();
         ed.renderShelf();
     }
@@ -161,6 +165,7 @@ final class Sounds {
 
     void stopRecording() {
         File f = recorder.stop();
+        ed.preview.playOnce(false);
         ed.pause();
         if (f == null) {
             ed.toast("Recording too short");
@@ -193,9 +198,11 @@ final class Sounds {
                     ed.toast(ed.getString(R.string.nothingToTrim));
                     return;
                 }
+                // A sound that is repeated goes on for as long as before.
+                boolean repeats = a.durationMs > ed.sourceMs(a.src) - a.srcOffsetMs + 100;
                 ed.commit(() -> {
                     a.srcOffsetMs += from;
-                    a.durationMs = to - from;
+                    if (!repeats) a.durationMs = to - from;
                 });
                 ed.toast(ed.getString(R.string.silenceCut));
             });

@@ -146,6 +146,7 @@
     <string name="heroSub" formatted="false">בחרו פורמט כדי להתחיל. אפשר לשנות אותו בכל רגע.</string>
     <string name="heroTitle" formatted="false">צור פרויקט וידאו חדש</string>
     <string name="hue" formatted="false">גוון</string>
+    <string name="imageLoadFailed" formatted="false">לא הצלחנו לטעון את התמונה</string>
     <string name="importCaptions" formatted="false">ייבוא כתוביות (SRT, VTT)</string>
     <string name="importProject" formatted="false">ייבוא</string>
     <string name="keepOneClip" formatted="false">חייב להישאר לפחות קליפ אחד</string>

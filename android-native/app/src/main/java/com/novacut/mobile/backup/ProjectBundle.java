@@ -209,10 +209,17 @@ public final class ProjectBundle {
         for (Map.Entry<String, String> e : nameOf.entrySet()) {
             if (found.contains(e.getValue())) pathOf.put(e.getKey(), new File(folder, e.getValue()).getAbsolutePath());
         }
-        Project p = Project.fromJson(new JSONObject(project));
-        for (Clip c : p.clips) if (pathOf.containsKey(c.src)) c.src = pathOf.get(c.src);
-        for (AudioClip a : p.audioTracks) if (pathOf.containsKey(a.src)) a.src = pathOf.get(a.src);
-        return p;
+        JSONObject o = new JSONObject(project);
+        for (String list : new String[]{"clips", "audioTracks"}) {
+            JSONArray items = o.optJSONArray(list);
+            for (int i = 0; items != null && i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                String src = item == null ? "" : item.optString("src");
+                if (pathOf.containsKey(src)) item.put("src", pathOf.get(src));
+                else if (src.contains("/")) item.put("src", WebProject.MISSING); // never a path that the file itself names
+            }
+        }
+        return Project.fromJson(o);
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

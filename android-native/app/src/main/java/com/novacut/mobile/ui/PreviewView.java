@@ -31,6 +31,7 @@ public class PreviewView extends View
     private TimelineRenderer renderer;
 
     private boolean playing = false;
+    private boolean once;
     private boolean loopPlayback = true; // as in the web editor
     private long timeMs = 0;
     private volatile long playStartMs = 0;
@@ -95,7 +96,7 @@ public class PreviewView extends View
             invalidate();
             long dur = project != null ? project.videoDurationMs() : 0;
             if (dur > 0 && getTimeMs() >= dur) {
-                if (loopPlayback) {
+                if (loopPlayback && !once) {
                     timeMs = 0;
                     playStartMs = 0;
                     playStartUptime = SystemClock.uptimeMillis();
@@ -226,6 +227,11 @@ public class PreviewView extends View
     public void setAbSplitRatio(float ratio) {
         this.abSplitRatio = Math.max(0.08f, Math.min(0.92f, ratio));
         invalidate();
+    }
+
+    /** While something is recorded, playback ends with the project even if it is looped. */
+    void playOnce(boolean on) {
+        once = on;
     }
 
     public boolean isLoopPlayback() {

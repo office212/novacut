@@ -179,6 +179,14 @@ public class ProjectStore {
         return (f.getParentFile() == null ? "" : f.getParentFile().getName()) + "/" + f.getName();
     }
 
+    private static String whole(File f) {
+        try {
+            return f.getCanonicalPath();
+        } catch (IOException e) {
+            return "";
+        }
+    }
+
     /** Deletes imported files that no saved project mentions any more. */
     public void deleteUnusedFiles(Collection<String> paths) {
         if (paths.isEmpty()) return;
@@ -187,11 +195,13 @@ public class ProjectStore {
         for (Project p : projects) for (String path : filesOf(p)) used.add(nameOf(path));
         String[] saved = projectsDir.list((dir, name) -> name.endsWith(".json"));
         if (saved == null || saved.length != projects.size()) return; // one can't be read, so we can't know
-        String ours = filesDir.getAbsolutePath() + File.separator;
+        String ours = whole(filesDir) + File.separator;
         String logos = ours + "branding" + File.separator; // the brand kit keeps its logo without any project
         for (String path : paths) {
-            if (path == null || !path.startsWith(ours) || path.startsWith(logos) || used.contains(nameOf(path))) continue;
+            if (path == null) continue;
             File f = new File(path);
+            String at = whole(f); // "a/../b" is b
+            if (!at.startsWith(ours) || at.startsWith(logos) || at.startsWith(ours + "projects" + File.separator) || used.contains(nameOf(path))) continue;
             // A restored backup has a folder of its own; it goes with its last file.
             if (f.delete() && f.getParentFile().getName().startsWith(RESTORED)) f.getParentFile().delete();
         }

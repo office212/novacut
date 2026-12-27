@@ -43,7 +43,7 @@ function brandLine(text, startMs, endMs, posY, sizeSp, color, animIn, extra) {
 }
 
 /**
- * The logo, right above the name. It has the whole frame (see pipCorner in render.js), of which it takes `size`,
+ * The logo, right above the name. It has the whole frame (see isFreeOverlay in render.js), of which it takes `size`,
  * or less if it is tall. `bottom` is where it ends, from 0 (top of the frame) to 1. `shape` is its width / height.
  */
 function logoClip(p, imgKey, shape, startMs, size, bottom) {
@@ -129,6 +129,7 @@ function openBeforeAfterModal() {
       const url = photo.file ? URL.createObjectURL(photo.file) : await mediaUrl(photo.imgKey) || photo.imgData;
       const img = i ? after : before;
       try {
+        await loadElement(new Image(), 'load', url); // a file that can't be opened leaves the photo that is there
         await loadElement(img, 'load', url);
         photos[i] = photo;
         img.hidden = false;

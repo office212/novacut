@@ -295,7 +295,7 @@ public class MainActivity extends Activity {
         said.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         said.setMinWidth(Ui.dp(this, 96));
         chooseBar.addView(said, Ui.size(Ui.WRAP, Ui.WRAP));
-        Ui.Btn delete = new Ui.Btn(this, Ui.DANGER, R.drawable.ic_trash_2, getString(R.string.delete)).wrap().tap(this::deleteChosen);
+        Ui.Btn delete = new Ui.Btn(this, Ui.DANGER_CHIP, R.drawable.ic_trash_2, getString(R.string.delete)).wrap().tap(this::deleteChosen);
         delete.setEnabled(!chosen.isEmpty());
         delete.setAlpha(chosen.isEmpty() ? 0.45f : 1);
         chooseBar.addView(delete);
@@ -456,13 +456,17 @@ public class MainActivity extends Activity {
         r.drawFrame(new Canvas(picture), one, Math.min(1200, c.durationMs / 2), w, H);
         if (w >= W) return picture;
 
+        r.setBypassColorGrading(true); // behind it is the clip without its look, as on the web
+        Bitmap plain = Bitmap.createBitmap(w, H, Bitmap.Config.ARGB_8888);
+        r.drawFrame(new Canvas(plain), one, Math.min(1200, c.durationMs / 2), w, H);
+        r.setBypassColorGrading(false);
         Bitmap all = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas on = new Canvas(all);
         Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
         // Made very small and large again, a picture is blurred, on every version of Android.
         Bitmap small = Bitmap.createBitmap(16, 9, Bitmap.Config.ARGB_8888);
         int part = Math.round(w * 9f / 16);
-        new Canvas(small).drawBitmap(Bitmap.createScaledBitmap(picture, 64, Math.max(1, 64 * H / w), true),
+        new Canvas(small).drawBitmap(Bitmap.createScaledBitmap(plain, 64, Math.max(1, 64 * H / w), true),
                 new Rect(0, 64 * (H - part) / 2 / w, 64, 64 * (H + part) / 2 / w), new Rect(0, 0, 16, 9), smooth);
         on.drawBitmap(small, null, new Rect(-W / 16, -H / 9, W + W / 16, H + H / 9), smooth);
         on.drawColor(0x8C000000); // 45% of the light stays, as on the web

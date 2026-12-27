@@ -202,7 +202,7 @@ function drawSingleClipContent(ctx, c, localMs, W, H, forceOriginal = false) {
   }
   ctx.restore();
 
-  if (forceOriginal) return;
+  if (forceOriginal || isFreeOverlay(c)) return; // those two would cover the whole frame, not only the clip
   const dark = Math.max(c.filter === 'vignette' || c.filter === 'noir' ? 0.78 : c.filter === 'cinema' ? 0.45 : 0, c.vignette || 0);
   if (dark > 0) {
     const rad = Math.max(W, H) * 0.65;
@@ -422,7 +422,6 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
     const done = Math.min(1, Math.ceil((localMs + 1) / Math.max(1, tl.durationMs - TEXT_ANIM_MS) * words.length) / Math.max(1, words.length));
     drawLines(color === '#FFFFFF' ? 'rgba(255,255,255,0.55)' : '#FFFFFF');
     ctx.shadowColor = 'transparent';
-    const rtl = /[\u0590-\u08FF]/.test(tl.text);
     let before = 0;
     const total = lines.reduce((sum, l) => sum + l.length, 0) || 1;
     lines.forEach((line, i) => {
@@ -433,6 +432,7 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
       const shown = wordEdge(ctx, line, part) ;
       if (shown <= 0) return;
       const y = (i - (lines.length - 1) / 2) * lineH;
+      const rtl = lineDirection(line) === 'rtl';
       ctx.save();
       ctx.beginPath();
       ctx.rect(rtl ? lw / 2 - shown : -lw / 2, y - lineH / 2, shown, lineH);
@@ -515,6 +515,11 @@ function mainTrackAt(p, timeMs) {
 }
 
 /** Clips drawn on top of the main track at a moment. */
+/** A small picture that is not in a corner: the logo. It has the whole frame, and its own size and place decide where it is. */
+function isFreeOverlay(c) {
+  return !!c.pip && c.pipCorner === 4;
+}
+
 function overlayClipsAt(p, timeMs) {
   return (p.clips || []).filter(c => (c.pip || (c.splitMode && c.splitMode !== 'none')) && timeMs >= c.startMs && timeMs < c.startMs + c.durationMs);
 }
@@ -654,8 +659,7 @@ function renderPreviewFrame(opts) {
         drawSingleClipContent(ctx, c, localMs, W, H);
         ctx.restore();
       } else if (c.pip) {
-        // 4: free. The clip has the whole frame, and only its own size and place decide where it is.
-        if (c.pipCorner === 4) {
+        if (isFreeOverlay(c)) {
           drawSingleClipContent(ctx, c, localMs, W, H);
           return;
         }

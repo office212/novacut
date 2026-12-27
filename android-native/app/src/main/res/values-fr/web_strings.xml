@@ -146,6 +146,7 @@
     <string name="heroSub" formatted="false">Choisissez un format pour commencer. Vous pourrez le changer à tout moment.</string>
     <string name="heroTitle" formatted="false">Créer un Projet Vidéo</string>
     <string name="hue" formatted="false">Teinte</string>
+    <string name="imageLoadFailed" formatted="false">Impossible de charger l\'image</string>
     <string name="importCaptions" formatted="false">Importer des sous-titres (SRT, VTT)</string>
     <string name="importProject" formatted="false">Importer</string>
     <string name="keepOneClip" formatted="false">Il faut garder au moins un clip</string>

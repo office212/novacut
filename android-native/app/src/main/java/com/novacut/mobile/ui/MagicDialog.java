@@ -123,6 +123,10 @@ final class MagicDialog {
     private void run(MagicEdit.Style style, int seed) {
         ed.sounds.stopListening();
         sheet.dismiss();
+        if (MagicEdit.material(ed.project).isEmpty()) {
+            ed.toast("Add some clips first");
+            return;
+        }
         final Set<String> files = new LinkedHashSet<>();
         for (Clip c : MagicEdit.material(ed.project)) if ("video".equals(c.type) && !MagicEdit.SCORES.containsKey(c.src)) files.add(c.src);
         final AudioClip music = MagicEdit.ownMusic(ed.project);

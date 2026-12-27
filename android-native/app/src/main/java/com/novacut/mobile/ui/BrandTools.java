@@ -195,7 +195,13 @@ final class BrandTools {
             final int at = i;
             pick.addView(Ui.btn(ed, R.drawable.ic_image, ed.getString(i == 0 ? R.string.beforePhoto : R.string.afterPhoto), () -> ed.imports.pickImage(uri -> {
                 String path = ed.files.copyPickedImage(uri);
-                if (path == null) return;
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                if (path != null) BitmapFactory.decodeFile(path, o);
+                if (o.outWidth <= 0) { // not a picture: the one that is there stays
+                    ed.toast(ed.getString(R.string.imageLoadFailed));
+                    return;
+                }
                 photos[at] = path;
                 load.run();
             })).narrow());
@@ -222,7 +228,7 @@ final class BrandTools {
         Clip a = photo(before, R.string.beforeName), b = photo(after, R.string.afterName);
         b.transitionIn = "fade";
         ed.commit(() -> {
-            ed.project.dropStarter();
+            if (ed.project.dropStarter()) ed.preview.seekTo(0);
             ed.project.appendClip(a);
             ed.project.appendClip(b);
             ed.project.relayoutClips();

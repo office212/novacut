@@ -310,7 +310,7 @@ public class TimelineRenderer {
         } else {
             drawPlaced(canvas, c, pose, picture, localMs, W, H, alpha, colors, what, shows);
         }
-        if (plain) return;
+        if (plain || c.pip && c.pipCorner == Clip.FREE) return; // those two would cover the whole frame, not only the clip
         float dark = Look.vignette(c), speckle = Look.grain(c);
         if (dark > 0) {
             over.reset();

@@ -334,7 +334,9 @@ function starterScene() {
 function dropStarterScene(p) {
   if (p.clips.length !== 1 || !p.clips[0].starter) return;
   const plain = (c) => JSON.stringify(Object.assign({}, c, { id: '' }));
-  if (plain(p.clips[0]) === plain(starterScene())) p.clips = [];
+  if (plain(p.clips[0]) !== plain(starterScene())) return;
+  p.clips = [];
+  if (p === activeProject()) state.timeMs = 0; // what comes instead can be shorter
 }
 
 /** Adds files to the open project, as one undo step. Returns how many were added. */

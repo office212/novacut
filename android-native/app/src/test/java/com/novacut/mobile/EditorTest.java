@@ -269,6 +269,21 @@ public class EditorTest extends ScreenTour {
     }
 
     @Test
+    public void magicEditNeedsSomethingToCut() throws Exception {
+        Project p = saved();
+        p.clips.clear();
+        ProjectStore store = new ProjectStore(RuntimeEnvironment.getApplication());
+        store.save(p);
+        ProjectStore.flush();
+        controller = Robolectric.buildActivity(EditorActivity.class, new Intent().putExtra(MainActivity.EXTRA_PROJECT_ID, id)).setup();
+        ed = controller.get();
+        tap(ed, R.string.magicEdit);
+        tap(ed, ed.getString(R.string.magic_energetic) + ", " + ed.getString(R.string.magicSub_energetic));
+        assertNull(dialog());
+        assertEquals(0, saved().clips.size());
+    }
+
+    @Test
     public void aKeyboardWorksAsOnTheWeb() throws Exception {
         int[] keys = {KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_M, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_FORWARD_DEL};
         for (int key : keys) assertTrue(ed.onKeyDown(key, new KeyEvent(KeyEvent.ACTION_DOWN, key)));

@@ -200,6 +200,10 @@ function magicEdit(p, style, opts = {}) {
   const starts = new Map();
   picked.filter(c => c.type === 'video').forEach((c) => {
     const parts = plan.filter(x => x.c === c);
+    if (roomOf(c) === Infinity) { // nobody knows how long this one is: it starts where it did
+      parts.forEach(x => starts.set(x, { from: c.srcStartMs || 0, window: 0 }));
+      return;
+    }
     const longest = Math.max(...parts.map(x => Math.max(x.beats * beat, MIN_ITEM_MS)));
     const found = bestParts(scores.get(c.mediaKey), roomOf(c), Math.min(longest, roomOf(c)), parts.length, seed);
     parts.forEach((x, j) => starts.set(x, { from: found[j], window: Math.min(longest, roomOf(c)) }));
@@ -219,7 +223,7 @@ function magicEdit(p, style, opts = {}) {
     Object.assign(c, { speed: 1, reversed: false, freezeFrame: false, filter: style.look, durationMs: dur, transitionMs: Math.max(150, Math.min(600, Math.round(dur / 3))) });
     if (c.type === 'video') {
       const place = starts.get(x);
-      c.srcStartMs = Math.max(0, Math.min(Math.round(place.from + (place.window - dur) / 2), Math.floor(roomOf(c) - dur)));
+      c.srcStartMs = Math.max(0, Math.min(Math.round(place.from + Math.max(0, place.window - dur) / 2), Math.floor(roomOf(c) - dur)));
     }
     c.transitionIn = i === 0 ? 'none' : style.transitions[(i - 1 + seed) % style.transitions.length];
     applyMotionPreset(c, style.motions[(i + seed) % style.motions.length]);

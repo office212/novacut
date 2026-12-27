@@ -36,7 +36,7 @@ public class AudioMixer {
     private static final float DUCK_STEP = (1f - DUCK) / (OUT_RATE * 350 / 1000);
 
     /** One sound on the timeline. All times are in frames. */
-    private static final class Voice {
+    static final class Voice {
         String src;
         long from, to, srcFrom, fadeIn, fadeOut;
         /** Length of a sound that is shorter than its place, or 0. */
@@ -48,9 +48,10 @@ public class AudioMixer {
     }
 
     private final int totalFrames;
-    private final List<Voice> voices = new ArrayList<>();
-    /** Moments with a voice-over, or a video that is heard, as {from, to} in frames. */
+    final List<Voice> voices = new ArrayList<>();
+    /** Moments with a voice-over, or a video that is heard, as {from, to} in frames; and whose they are. */
     private final List<long[]> speech = new ArrayList<>();
+    private final List<Voice> speakers = new ArrayList<>();
     private float[] part = new float[0];
 
     /** Lists the sounds; reads only how long the files are. */
@@ -60,12 +61,13 @@ public class AudioMixer {
         for (AudioClip a : p.audioTracks) if (a != null && !a.muted && a.solo) anySolo = true;
         for (AudioClip a : p.audioTracks) {
             if (a == null || a.muted || a.volume <= 0) continue;
+            boolean silent = (anySolo && !a.solo) || a.src == null || a.src.isEmpty();
+            Voice v = silent ? null : add(a.src, a.startMs, a.durationMs, a.srcOffsetMs, a.volume, 1, true);
             if ("voice".equals(a.type) || "tts".equals(a.type)) {
                 long from = frames(a.startMs);
                 speech.add(new long[]{from, a.durationMs > 0 ? from + frames(a.durationMs) : totalFrames});
+                speakers.add(v);
             }
-            if ((anySolo && !a.solo) || a.src == null || a.src.isEmpty()) continue;
-            Voice v = add(a.src, a.startMs, a.durationMs, a.srcOffsetMs, a.volume, 1, true);
             if (v == null) continue;
             v.fadeIn = frames(a.fadeInMs);
             v.fadeOut = frames(a.fadeOutMs);
@@ -75,6 +77,7 @@ public class AudioMixer {
         for (Clip c : p.clips) {
             if (clipAudioQualifies(c)) {
                 speech.add(new long[]{frames(c.startMs), frames(c.endMs())});
+                speakers.add(null);
                 add(c.src, c.startMs, c.durationMs, c.srcStartMs, c.volume, c.speed > 0 ? c.speed : 1, false);
             }
         }
@@ -141,7 +144,7 @@ public class AudioMixer {
                 if (local + i < v.fadeIn) gain *= (float) (local + i) / v.fadeIn;
                 long rest = v.to - start - i;
                 if (rest <= v.fadeOut) gain *= (float) (rest - 1) / v.fadeOut;
-                if (v.ducks) gain *= duck(start + i);
+                if (v.ducks) gain *= duck(start + i, v);
                 out[(at + i) * 2] += part[i * 2] * gain;
                 out[(at + i) * 2 + 1] += part[i * 2 + 1] * gain;
             }
@@ -149,10 +152,12 @@ public class AudioMixer {
         for (int i = 0; i < n * OUT_CH; i++) out[i] = Math.max(-1f, Math.min(1f, out[i]));
     }
 
-    /** How much of the music is left at this frame. */
-    private float duck(long frame) {
+    /** How much of a sound is left at this frame. It doesn't give way to itself. */
+    float duck(long frame, Voice own) {
         float level = 1f;
-        for (long[] s : speech) {
+        for (int i = 0; i < speech.size(); i++) {
+            if (speakers.get(i) == own) continue;
+            long[] s = speech.get(i);
             long away = frame < s[0] ? s[0] - frame : frame >= s[1] ? frame - s[1] + 1 : 0;
             level = Math.min(level, DUCK + away * DUCK_STEP);
         }

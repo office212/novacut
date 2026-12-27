@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 /** Titles and captions with their entrances, exits and styles, drawn as in app/js/render.js. */
 final class TextPainter {
     private static final float ANIM_MS = 400;
-    private static final Pattern WORD = Pattern.compile("\\S+"), RTL = Pattern.compile("[\\u0590-\\u08FF]");
+    private static final Pattern WORD = Pattern.compile("\\S+");
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG | Paint.LINEAR_TEXT_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -155,7 +155,6 @@ final class TextPainter {
         lines(canvas, t, b, t.color == Color.WHITE ? 0x8CFFFFFF : Color.WHITE, H, alpha);
         paint.clearShadowLayer();
         paint.setColor(faded(t.color, alpha));
-        boolean rtl = RTL.matcher(t.text).find();
         int before = 0;
         for (int i = 0; i < b.lines.length; i++) {
             String line = b.lines[i];
@@ -164,12 +163,23 @@ final class TextPainter {
             before += line.length();
             float w = paint.measureText(line), lit = wordEdge(line, part);
             if (lit <= 0) continue;
-            float mid = (i - (b.lines.length - 1) / 2f) * b.lineH, from = rtl ? w / 2 - lit : -w / 2;
+            float mid = (i - (b.lines.length - 1) / 2f) * b.lineH, from = isRtl(line) ? w / 2 - lit : -w / 2;
             canvas.save();
             canvas.clipRect(from, mid - b.lineH / 2, from + lit, mid + b.lineH / 2);
             canvas.drawText(line, 0, baseline(b, i), paint);
             canvas.restore();
         }
+    }
+
+    /** A line begins on the side that its first letter calls for. */
+    private static boolean isRtl(String line) {
+        for (int i = 0, letter; i < line.length(); i += Character.charCount(letter)) {
+            letter = line.codePointAt(i);
+            byte way = Character.getDirectionality(letter);
+            if (way == Character.DIRECTIONALITY_LEFT_TO_RIGHT) return false;
+            if (way == Character.DIRECTIONALITY_RIGHT_TO_LEFT || way == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC) return true;
+        }
+        return false;
     }
 
     /** Width of the words of a line that are lit when {@code part} of its letters are: whole words only. */

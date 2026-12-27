@@ -100,4 +100,16 @@ public class WebProjectTest {
         assertEquals(300, q.audioTracks.get(0).srcOffsetMs);
         assertTrue(q.audioTracks.get(0).duck);
     }
+
+    @Test
+    public void aBackupCannotNameAFileThatItDoesNotBring() throws Exception {
+        JSONObject web = new JSONObject("{clips: [{type: 'video', mediaKey: '/data/user/0/app/files/private.txt'}, {type: 'image', imgKey: 'k'}],"
+                + "audioTracks: [{type: 'file', mediaKey: '../secret.wav'}, {type: 'file', mediaKey: 'k', effect: true}]}");
+        Project p = WebProject.read(web, Collections.singletonMap("k", "/files/restored/0.jpg"));
+        assertEquals("missing", p.clips.get(0).src);
+        assertEquals("/files/restored/0.jpg", p.clips.get(1).src);
+        assertEquals("missing", p.audioTracks.get(0).src);
+        assertEquals("an effect is not taken for music", "sfx", p.audioTracks.get(1).type);
+        assertTrue(WebProject.write(p, new HashMap<>(), f -> 0).getJSONArray("audioTracks").getJSONObject(1).getBoolean("effect"));
+    }
 }

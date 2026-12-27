@@ -138,8 +138,13 @@ public final class MagicEdit {
 
     /** The user's own music, which the cut then follows; or null. */
     static AudioClip ownMusic(Project p) {
-        for (AudioClip a : p.audioTracks) if (a != null && "music".equals(a.type) && !BuiltIn.is(a.src) && !a.muted) return a;
+        for (AudioClip a : p.audioTracks) if (a != null && "music".equals(a.type) && !isOurs(a) && !a.muted) return a;
         return null;
+    }
+
+    /** From the library, or one of the three tunes of earlier versions, which were kept as files. */
+    private static boolean isOurs(AudioClip a) {
+        return BuiltIn.is(a.src) || a.src != null && a.src.matches(".*/files/music_[^/]*\\.wav");
     }
 
     // ---------- Looking at the recordings ----------
@@ -354,6 +359,11 @@ public final class MagicEdit {
             double longest = MIN_ITEM_MS, room = roomOf.applyAsLong(c);
             for (Part x : plan) if (x.clip == c) longest = Math.max(longest, x.beats * beat);
             longest = Math.min(longest, room);
+            // Nobody knows how long this one is: it starts where it did.
+            if (sourceMs.applyAsLong(c) <= 0) {
+                for (Part x : plan) if (x.clip == c) x.from = c.srcStartMs;
+                continue;
+            }
             List<Long> parts = bestParts(SCORES.get(c.src), room, longest, uses(plan, c), o.seed);
             int j = 0;
             for (Part x : plan) {
@@ -382,7 +392,7 @@ public final class MagicEdit {
             c.filter = style.look;
             c.durationMs = length;
             c.transitionMs = Math.max(150, Math.min(600, Math.round(length / 3.0)));
-            if ("video".equals(c.type)) c.srcStartMs = Math.max(0, Math.min(Math.round(x.from + (x.window - length) / 2), room - length));
+            if ("video".equals(c.type)) c.srcStartMs = Math.max(0, Math.min(Math.round(x.from + Math.max(0, x.window - length) / 2), room - length));
             c.transitionIn = i == 0 ? "none" : style.transitions[(i - 1 + o.seed) % style.transitions.length];
             c.applyMotion(motion(style.motions[(i + o.seed) % style.motions.length]));
             cut.add(c);
@@ -405,7 +415,7 @@ public final class MagicEdit {
             music.fadeOutMs = 1200;
             music.duck = true;
         } else {
-            p.audioTracks.removeIf(a -> a != null && "music".equals(a.type));
+            p.audioTracks.removeIf(a -> a != null && "music".equals(a.type) && isOurs(a)); // a muted song of the user stays
             AudioClip a = sound("music", BuiltIn.music(track.id), track.name, 0, total, 0.85f);
             a.fadeInMs = 200;
             a.fadeOutMs = Math.min(1500, Math.round(total / 3.0));

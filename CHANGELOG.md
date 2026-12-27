@@ -27,13 +27,15 @@ NovaCut has a new design, and it is the same one in the browser, in NovaCut Web 
 - **NovaCut Pro: the design of the web editor.** The colors, sizes, texts and icons now come from the web editor itself, and the projects, the editor, the timeline and the dialogs look and work the same. Tools are in a panel below the video instead of behind menus.
 - NovaCut Pro: *Magic Edit* and *Before and after* start in the editor, under *Media*. The branding kit is under *Brand*, and a backup is restored with *Import* on the projects screen.
 - Titles in videos use typefaces that come with the editor: Heebo, Frank Ruhl Libre, JetBrains Mono and Anton. Before, the *Serif* and *Poster* titles looked different on every device.
-- NovaCut Pro: the filters, transitions, titles, backgrounds, music and effects are worked out as in the web editor, so a project looks and sounds the same in both. Projects made with earlier versions can look slightly different.
+- NovaCut Pro: the filters, transitions, titles, backgrounds, music and effects are worked out as in the web editor, so a project looks and sounds the same in both. Projects made with earlier versions keep their clips where they were; colors, titles and music can differ slightly.
 - The website has the same design and shows the web editor and the new Android screens.
 - All the pictures and animations in the README are newer captures. The dialogs and the music library show the new design; those with the Live Globe project still show the one before it.
 
 ### Fixed
 - Web: a title that mixes Hebrew and English could have its words in another order in the exported video than in the preview.
 - Web: with the light theme, the page was dark for a moment while it opened.
+- Web: the first photo or video of a new project is shown right away, also when the playhead was further on than its end.
+- NovaCut Pro: *Magic Edit* keeps a song of yours that is muted. A backup can be saved while you go on editing.
 - Web: on a screen of about 1024 pixels, the button that saves a frame could be hidden behind the panel beside it. On phones narrower than 350 pixels, the last playback button was cut off.
 - Web: in Hebrew, the names of the formats stood away from their drawings.
 - Web: the pictures on the two flip buttons were the wrong way round.

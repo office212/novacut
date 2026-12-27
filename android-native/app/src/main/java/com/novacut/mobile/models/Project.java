@@ -96,11 +96,13 @@ public class Project {
     }
 
     /** The first own picture takes the place of that background, unless it was edited. */
-    public void dropStarter() {
-        if (clips.size() != 1 || !clips.get(0).starter) return;
+    public boolean dropStarter() {
+        if (clips.size() != 1 || !clips.get(0).starter) return false;
         Clip plain = starterScene(clips.get(0).name);
         plain.id = clips.get(0).id;
-        if (plain.toJson().toString().equals(clips.get(0).toJson().toString())) clips.clear();
+        if (!plain.toJson().toString().equals(clips.get(0).toJson().toString())) return false;
+        clips.clear();
+        return true;
     }
 
     /** Append a clip at the end of the video timeline. */
@@ -186,21 +188,8 @@ public class Project {
                 p.markers.add(ma.optLong(i, 0));
             }
         }
-        if (o.optInt("format", 1) < 2) p.update(o.optString("canvasMode", "fit"));
+        if (o.optInt("format", 1) < 2) Upgrade.apply(p, o.optString("canvasMode", "fit"));
         return p;
-    }
-
-    /** Keeps a project of format 1 looking and sounding as it did. */
-    private void update(String canvasMode) {
-        for (Clip c : clips) c.fit = c.isOverlay() ? "fill" : canvasMode;
-        for (ShapeLayer s : shapes) s.strokeWidth /= 3; // it was in pixels of the exported picture
-        for (TextLayer t : textLayers) {
-            t.sizeSp *= 0.8f;
-            if (t.bgColor == 0) t.fx = "shadow";
-        }
-        boolean speech = false;
-        for (AudioClip a : audioTracks) speech |= "voice".equals(a.type) || "tts".equals(a.type);
-        for (AudioClip a : audioTracks) a.duck = speech && "music".equals(a.type);
     }
 
     public String toJsonString() {

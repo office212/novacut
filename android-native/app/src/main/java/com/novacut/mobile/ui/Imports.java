@@ -101,7 +101,7 @@ final class Imports {
         if (uris.isEmpty()) return;
         prepare(uris, this::clipOf, clips -> {
             ed.commit(() -> {
-                ed.project.dropStarter();
+                if (ed.project.dropStarter()) ed.preview.seekTo(0); // what comes instead can be shorter
                 for (Clip c : clips) ed.project.appendClip(c);
                 ed.project.relayoutClips();
                 ed.choose(clips.get(clips.size() - 1));

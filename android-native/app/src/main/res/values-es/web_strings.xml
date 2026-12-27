@@ -146,6 +146,7 @@
     <string name="heroSub" formatted="false">Elige un formato para empezar. Puedes cambiarlo en cualquier momento.</string>
     <string name="heroTitle" formatted="false">Crear Nuevo Proyecto</string>
     <string name="hue" formatted="false">Tono</string>
+    <string name="imageLoadFailed" formatted="false">No se pudo cargar la imagen</string>
     <string name="importCaptions" formatted="false">Importar subtítulos (SRT, VTT)</string>
     <string name="importProject" formatted="false">Importar</string>
     <string name="keepOneClip" formatted="false">Debe quedar al menos un clip</string>

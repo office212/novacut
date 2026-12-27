@@ -303,7 +303,7 @@ final class Ui {
 
     // ---------- Buttons ----------
 
-    static final int CHIP = 0, GHOST = 1, TONAL = 2, PRIMARY = 3, DANGER = 4, PLAY = 5, RECORDING = 6;
+    static final int CHIP = 0, GHOST = 1, TONAL = 2, PRIMARY = 3, DANGER = 4, PLAY = 5, RECORDING = 6, DANGER_CHIP = 7;
 
     static final class Btn extends LinearLayout {
         final ImageView image;
@@ -337,9 +337,9 @@ final class Ui {
             Tokens t = Tokens.of(getContext());
             boolean on = active && kind != PRIMARY && kind != PLAY;
             int fill = on || kind == TONAL ? t.accentSoft : kind == PRIMARY ? Tokens.ACCENT : kind == PLAY ? t.inverse
-                    : kind == RECORDING ? 0xFFB91C1C : kind == CHIP ? t.chip : 0;
+                    : kind == RECORDING ? 0xFFB91C1C : kind == CHIP || kind == DANGER_CHIP ? t.chip : 0;
             int color = on || kind == TONAL ? t.accentText : kind == PRIMARY ? Tokens.ON_ACCENT : kind == PLAY ? t.onInverse
-                    : kind == RECORDING ? 0xFFFFFFFF : kind == DANGER ? t.danger : t.text;
+                    : kind == RECORDING ? 0xFFFFFFFF : kind == DANGER || kind == DANGER_CHIP ? t.danger : t.text;
             setBackground(press(getContext(), box(getContext(), fill, radius, on ? 1 : 0, t.accentLine), radius));
             if (image != null) image.setColorFilter(color);
             if (label != null) label.setTextColor(color);
