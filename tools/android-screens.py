@@ -149,7 +149,12 @@ def scroll_to(text):
 
 
 def scroll_up():
-    for _ in range(4):
+    """Back to the playback buttons and the timeline. How far that is depends on the open panels."""
+    for _ in range(15):
+        if find("Split", partly=False):
+            break
+        swipe(540, TOP, 540, BOTTOM)
+    for _ in range(2):  # the button can be in sight while the timeline below it isn't yet
         swipe(540, TOP, 540, BOTTOM)
 
 
