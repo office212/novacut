@@ -14,11 +14,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.novacut.mobile.R;
-import com.novacut.mobile.audio.MusicGen;
-import com.novacut.mobile.audio.SfxBank;
+import com.novacut.mobile.audio.BuiltIn;
+import com.novacut.mobile.audio.Synth;
 import com.novacut.mobile.models.Clip;
 import com.novacut.mobile.models.ShapeLayer;
 import com.novacut.mobile.models.TextLayer;
+import com.novacut.mobile.text.Captions;
 
 /** The library: everything that can be put on the timeline. The same as app/js/shelf.js. */
 final class Shelf {
@@ -36,6 +37,8 @@ final class Shelf {
     private final TextView title;
     private final LinearLayout body, rail;
     private String shown;
+    /** How far the row with the kinds of music is scrolled. */
+    private int categoriesAt;
 
     Shelf(EditorActivity activity, boolean wide) {
         ed = activity;
@@ -99,10 +102,10 @@ final class Shelf {
 
     private void media() {
         add(Ui.btn(ed, R.drawable.ic_folder_open, ed.getString(R.string.uploadDevice), ed.imports::pickMedia));
-        add(Ui.listRow(ed, Ui.listIcon(ed, R.drawable.ic_wand_sparkles), ed.getString(R.string.magicEdit), ed.getString(R.string.magicEditSub), 0, ed.imports::openMagic));
-        add(Ui.listRow(ed, Ui.listIcon(ed, R.drawable.ic_contrast), I18n.t(ed, "Before and after", "\u05DC\u05E4\u05E0\u05D9 \u05D5\u05D0\u05D7\u05E8\u05D9", "Antes y despu\u00E9s", "Avant et apr\u00E8s", "Vorher und nachher"),
-                I18n.t(ed, "Two photos with a label on each", "\u05E9\u05EA\u05D9 \u05EA\u05DE\u05D5\u05E0\u05D5\u05EA \u05E2\u05DD \u05DB\u05D9\u05EA\u05D5\u05D1 \u05DC\u05DB\u05DC \u05D0\u05D7\u05EA",
-                        "Dos fotos, cada una con su etiqueta", "Deux photos, chacune avec son \u00E9tiquette", "Zwei Fotos, jedes mit Beschriftung"), 0, ed.brand::openBeforeAfter));
+        LinearLayout tools = Ui.col(ed, 8);
+        tools.addView(Ui.listRow(ed, Ui.listIcon(ed, R.drawable.ic_wand_sparkles), ed.getString(R.string.magicEdit), ed.getString(R.string.magicEditSub), 0, ed.magic::open));
+        tools.addView(Ui.listRow(ed, Ui.listIcon(ed, R.drawable.ic_contrast), ed.getString(R.string.beforeAfter), ed.getString(R.string.beforeAfterSub), 0, ed.brand::openBeforeAfter));
+        add(tools);
         section(R.string.builtInScenes);
         Ui.Grid grid = Ui.Grid.columns(ed, 2, 8);
         for (String[] scene : Names.SCENES) {
@@ -112,11 +115,12 @@ final class Shelf {
                 c.src = scene[0];
                 c.name = scene[1];
                 c.durationMs = 3500;
-                c.transitionIn = ed.project.clips.isEmpty() ? "none" : "fade";
-                c.transitionMs = 600;
+                c.contrast = 1.05f;
+                c.saturation = 1.1f;
+                c.transitionIn = "fade";
                 ed.commit(() -> {
                     ed.project.appendClip(c);
-                    ed.relayoutClips();
+                    ed.project.relayoutClips();
                     ed.choose(c);
                 });
                 ed.toast(scene[1] + " +");
@@ -156,8 +160,7 @@ final class Shelf {
     }
 
     private void preset(LinearLayout list, int name, String sub, Maker maker) {
-        TextLayer look = maker.make();
-        list.addView(Ui.listRow(ed, Ui.textSample(ed, look.color, look.bgColor), ed.getString(name), sub, R.drawable.ic_plus,
+        list.addView(Ui.listRow(ed, Ui.textSample(ed, maker.make()), ed.getString(name), sub, R.drawable.ic_plus,
                 () -> addText(maker.make(), ed.getString(name) + " \u2713")));
     }
 
@@ -171,41 +174,57 @@ final class Shelf {
                 () -> layer(ed.brand.banner(), 3800, 0.82f, 26, 0xFFFFFFFF, 0xFF0F172A, "slide-up"));
         preset(list, R.string.addCaption, ed.getString(R.string.choice_typewriter),
                 () -> layer(ed.getString(R.string.newCaption), 2600, 0.88f, 25, 0xFFFFD60A, 0xFF000000, "typewriter"));
+        preset(list, R.string.addSubtitle, ed.getString(R.string.outline),
+                () -> Captions.layer(ed.preview.getTimeMs(), 2600, ed.getString(R.string.newCaption)));
+        preset(list, R.string.addKaraoke, ed.getString(R.string.choice_karaoke), () -> {
+            TextLayer t = layer(ed.getString(R.string.newKaraoke), 3200, 0.8f, 30, 0xFFFFD60A, 0, "karaoke");
+            t.font = "display";
+            t.stroke = 2.5f;
+            t.fx = "shadow";
+            return t;
+        });
+        preset(list, R.string.addGlow, ed.getString(R.string.fx_glow), () -> {
+            TextLayer t = layer(ed.getString(R.string.newBadge), 3000, 0.5f, 44, 0xFF22D3EE, 0, "bounce");
+            t.fx = "glow";
+            t.animOut = "zoom";
+            return t;
+        });
         add(list);
-        add(Ui.btn(ed, R.drawable.ic_captions, I18n.t(ed, "Type captions one by one", "\u05DB\u05EA\u05D9\u05D1\u05EA \u05DB\u05EA\u05D5\u05D1\u05D9\u05D5\u05EA \u05D1\u05E8\u05E6\u05E3", "Escribir subt\u00EDtulos uno a uno",
-                "Saisir les sous-titres un par un", "Untertitel nacheinander tippen"), this::openCaptions));
+        LinearLayout tools = Ui.col(ed, 8);
+        tools.addView(Ui.btn(ed, R.drawable.ic_pencil, ed.getString(R.string.typeCaptions), this::openCaptions));
+        tools.addView(Ui.btn(ed, R.drawable.ic_captions, ed.getString(R.string.importCaptions), ed.imports::pickCaptions));
+        add(tools);
     }
 
-    /** Captions one after another: each begins where the one before it ends. */
+    /** Captions typed one after another: each begins where the one before it ends. */
     private void openCaptions() {
-        Sheet s = new Sheet(ed, ed.getString(R.string.addCaption));
+        ed.pause();
+        Sheet s = new Sheet(ed, ed.getString(R.string.typeCaptions));
         EditText line = Ui.input(ed, "", ed.getString(R.string.newCaption));
         line.setSingleLine(true);
         TextView at = Ui.hint(ed, "");
         final long[] next = {ed.preview.getTimeMs()};
-        Runnable show = () -> at.setText(I18n.t(ed, "Appears at ", "\u05D9\u05D5\u05E4\u05D9\u05E2 \u05D1\u05BE", "Aparece en ", "Appara\u00EEt \u00E0 ", "Erscheint bei ") + "\u2066" + Names.time(next[0]) + "\u2069");
+        Runnable show = () -> at.setText(ed.getString(R.string.appearsAt).replace("{time}", "\u2066" + Names.time(next[0]) + "\u2069"));
         show.run();
         s.add(Ui.field(ed, ed.getString(R.string.textContent), line));
         s.add(at);
         Runnable save = () -> {
             String text = line.getText().toString().trim();
+            line.setText("");
             if (text.isEmpty()) return;
-            TextLayer t = layer(text, 2500, 0.85f, 20, 0xFFFFFFFF, 0xCC000000, "none");
-            t.animOut = "none";
-            t.startMs = next[0];
+            TextLayer t = Captions.layer(next[0], 2500, text);
             ed.commit(() -> {
                 ed.project.textLayers.add(t);
                 ed.choose(t);
             });
             next[0] += t.durationMs;
-            line.setText("");
             show.run();
         };
         line.setOnEditorActionListener((v, id, e) -> {
             save.run();
             return true;
         });
-        s.add(new Ui.Btn(ed, Ui.PRIMARY, R.drawable.ic_plus, ed.getString(R.string.addToTimeline)).tap(save));
+        s.add(new Ui.Btn(ed, Ui.PRIMARY, R.drawable.ic_plus, ed.getString(R.string.addToTimeline)).large().tap(save));
         s.show();
         line.requestFocus();
     }
@@ -228,7 +247,6 @@ final class Shelf {
                 s.durationMs = 3200;
                 s.size = 0.26f;
                 s.color = colors[at];
-                s.strokeWidth = 5;
                 ed.commit(() -> {
                     ed.project.shapes.add(s);
                     ed.choose(s);
@@ -268,14 +286,27 @@ final class Shelf {
         add(kinds);
         LinearLayout list = Ui.col(ed, 6);
         if (ed.effectsOpen) {
-            for (SfxBank.Effect e : SfxBank.EFFECTS) {
-                list.addView(track("sfx:" + e.name, Names.effect(ed, e.name), String.format(java.util.Locale.US, "%.1f ", e.ms / 1000f) + ed.getString(R.string.secondsShort), 0xFF3F3F46, 0xFF18181B, () -> ed.sounds.addEffect(e.name)));
+            for (Synth.Effect e : Synth.EFFECTS) {
+                list.addView(track(BuiltIn.effect(e.id), Names.effect(ed, e.id), String.format(java.util.Locale.US, "%.1f ", e.ms / 1000f) + ed.getString(R.string.secondsShort),
+                        0xFF3F3F46, 0xFF18181B, () -> ed.sounds.addEffect(e)));
             }
         } else {
-            int[][] colors = {{0xFF38BDF8, 0xFF818CF8}, {0xFFFF7A1A, 0xFFFF2D78}, {0xFF0F766E, 0xFFB45309}};
-            for (int i = 0; i < MusicGen.MOODS.length; i++) {
-                String id = MusicGen.MOODS[i];
-                list.addView(track("music:" + id, Names.mood(ed, id), Names.moodSub(ed, id), colors[i % 3][0], colors[i % 3][1], () -> ed.sounds.addMusic(id)));
+            LinearLayout kindsOfMusic = Ui.row(ed, 6);
+            for (String id : Synth.CATEGORIES) {
+                kindsOfMusic.addView(Ui.btn(ed, 0, Names.category(ed, id), () -> {
+                    ed.musicOpen = id;
+                    render();
+                }).pill().setActive(id.equals(ed.musicOpen)));
+            }
+            android.widget.HorizontalScrollView row = Ui.sideways(ed, kindsOfMusic);
+            final int scrolled = categoriesAt;
+            row.setOnScrollChangeListener((v, x, y, ox, oy) -> categoriesAt = x);
+            row.post(() -> row.scrollTo(scrolled, 0));
+            add(row);
+            for (Synth.Track m : Synth.TRACKS) {
+                if (!"all".equals(ed.musicOpen) && !m.category.equals(ed.musicOpen)) continue;
+                list.addView(track(BuiltIn.music(m.id), m.name, Names.category(ed, m.category) + " \u00B7 \u2066" + m.bpm + " BPM\u2069",
+                        m.colors[0], m.colors[1], () -> ed.sounds.addMusic(m)));
             }
         }
         add(list);
@@ -344,17 +375,15 @@ final class Shelf {
 
         String logo = ed.brand.logo();
         View picture = logo == null ? Ui.listIcon(ed, R.drawable.ic_image) : ed.brand.logoView();
-        add(Ui.listRow(ed, picture, I18n.t(ed, "Logo", "\u05DC\u05D5\u05D2\u05D5", "Logo", "Logo", "Logo"), logo == null
-                ? I18n.t(ed, "Choose a picture", "\u05D1\u05D7\u05D9\u05E8\u05EA \u05EA\u05DE\u05D5\u05E0\u05D4", "Elegir una imagen", "Choisir une image", "Bild w\u00E4hlen")
-                : I18n.t(ed, "Tap to choose another picture", "\u05D4\u05E7\u05E9\u05D4 \u05DC\u05D1\u05D7\u05D9\u05E8\u05EA \u05EA\u05DE\u05D5\u05E0\u05D4 \u05D0\u05D7\u05E8\u05EA", "Toca para elegir otra imagen",
-                        "Touchez pour choisir une autre image", "Tippen, um ein anderes Bild zu w\u00E4hlen"), 0, () -> {
+        LinearLayout more = Ui.col(ed, 8);
+        more.addView(Ui.listRow(ed, picture, ed.getString(R.string.logo), ed.getString(logo == null ? R.string.logoChoose : R.string.logoChange), 0, () -> {
             save.run();
             ed.brand.pickLogo();
         }));
-        add(Ui.btn(ed, R.drawable.ic_badge_check, I18n.t(ed, "Add a branded opening and ending", "\u05D4\u05D5\u05E1\u05E4\u05EA \u05E4\u05EA\u05D9\u05D7 \u05D5\u05E1\u05D9\u05D5\u05DD \u05DE\u05DE\u05D5\u05EA\u05D2\u05D9\u05DD",
-                "A\u00F1adir inicio y final con tu marca", "Ajouter une intro et une fin \u00E0 votre marque", "Intro und Abspann mit deiner Marke"), () -> {
+        more.addView(Ui.btn(ed, R.drawable.ic_badge_check, ed.getString(R.string.addBrandCards), () -> {
             save.run();
             ed.brand.addOpeningAndEnding();
         }));
+        add(more);
     }
 }

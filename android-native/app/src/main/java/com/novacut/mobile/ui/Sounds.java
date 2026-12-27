@@ -10,16 +10,13 @@ import android.view.Gravity;
 import android.widget.EditText;
 
 import com.novacut.mobile.R;
-import com.novacut.mobile.audio.MusicGen;
-import com.novacut.mobile.audio.SfxBank;
+import com.novacut.mobile.audio.BuiltIn;
 import com.novacut.mobile.audio.SoundFiles;
+import com.novacut.mobile.audio.Synth;
 import com.novacut.mobile.audio.VoiceRecorder;
 import com.novacut.mobile.models.AudioClip;
 
 import java.io.File;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.function.Consumer;
 
 /** The sounds that NovaCut makes itself, recordings with the microphone, and speech. */
 final class Sounds {
@@ -27,8 +24,8 @@ final class Sounds {
 
     private final EditorActivity ed;
     private final VoiceRecorder recorder = new VoiceRecorder();
-    /** Built-in sounds that have been made already, by "music:calm" or "sfx:pop". */
-    private final Map<String, File> made = new HashMap<>();
+    /** Where the recording that is being made begins on the timeline. */
+    private long recordingFrom;
     private MediaPlayer player;
     private String listening;
     private TextToSpeech speech;
@@ -37,10 +34,10 @@ final class Sounds {
         ed = activity;
     }
 
-    private AudioClip track(String type, File f, String name, long startMs, float volume) {
+    private AudioClip track(String type, String src, String name, long startMs, float volume) {
         AudioClip a = new AudioClip();
         a.type = type;
-        a.src = f.getAbsolutePath();
+        a.src = src;
         a.name = name;
         a.startMs = startMs;
         a.volume = volume;
@@ -58,73 +55,67 @@ final class Sounds {
 
     // ---------- The library ----------
 
-    /** Hands over a built-in sound; making music takes a moment, so it is made on a worker. */
-    private void make(String key, Consumer<File> then) {
-        File ready = made.get(key);
-        if (ready != null && ready.exists()) {
-            then.accept(ready);
-            return;
-        }
-        new Thread(() -> {
-            try {
-                String id = key.substring(key.indexOf(':') + 1);
-                File f = key.startsWith("music:") ? MusicGen.make(ed, id) : SfxBank.make(ed, id);
-                ed.runOnUiThread(() -> {
-                    made.put(key, f);
-                    if (!ed.isFinishing() && !ed.isDestroyed()) then.accept(f);
-                });
-            } catch (Exception e) {
-                ed.runOnUiThread(() -> {
-                    stopListening();
-                    ed.toast(ed.getString(R.string.mediaLoadFailed));
-                });
-            }
-        }, "novacut-sound").start();
+    /** A track of the library, under the whole video. */
+    void addMusic(Synth.Track track) {
+        AudioClip a = track("music", BuiltIn.music(track.id), track.name, 0, 0.85f);
+        a.durationMs = ed.project.clips.isEmpty() ? track.ms() : ed.project.videoDurationMs();
+        a.fadeOutMs = 800;
+        add(a);
     }
 
-    void addMusic(String id) {
-        make("music:" + id, f -> {
-            AudioClip a = track("music", f, Names.mood(ed, id), 0, 0.85f);
-            long video = ed.project.videoDurationMs(), length = ed.sourceMs(a.src);
-            a.durationMs = video > 0 && length > 0 ? Math.min(video, length) : length;
-            a.fadeOutMs = 800;
-            add(a);
-        });
-    }
-
-    void addEffect(String id) {
-        make("sfx:" + id, f -> add(track("sfx", f, Names.effect(ed, id), ed.preview.getTimeMs(), 0.9f)));
+    void addEffect(Synth.Effect effect) {
+        AudioClip a = track("sfx", BuiltIn.effect(effect.id), Names.effect(ed, effect.id), ed.preview.getTimeMs(), 0.9f);
+        a.durationMs = effect.ms;
+        add(a);
     }
 
     boolean isListening(String key) {
         return key.equals(listening);
     }
 
-    /** Plays a sound of the library, or stops it. */
+    /** Plays a sound of the library, or stops it. Music is made when it is first heard, which takes a moment. */
     void listen(String key) {
         boolean stop = key.equals(listening);
         stopListening();
         if (!stop) {
             ed.pause();
             listening = key;
-            make(key, f -> {
-                if (!key.equals(listening)) return;
+            new Thread(() -> {
+                File made = null;
                 try {
-                    player = new MediaPlayer();
-                    player.setDataSource(f.getAbsolutePath());
-                    player.setOnCompletionListener(p -> {
-                        stopListening();
-                        ed.renderShelf();
-                    });
-                    player.prepare();
-                    player.start();
+                    made = BuiltIn.file(key);
                 } catch (Exception e) {
-                    stopListening();
-                    ed.renderShelf();
+                    android.util.Log.w("NovaCut", "no sound", e);
                 }
-            });
+                final File file = made;
+                ed.runOnUiThread(() -> {
+                    if (key.equals(listening)) start(file);
+                });
+            }, "novacut-sound").start();
         }
+        showListening();
+    }
+
+    private void start(File file) {
+        try {
+            player = new MediaPlayer();
+            player.setDataSource(file.getAbsolutePath());
+            player.setOnCompletionListener(p -> {
+                stopListening();
+                showListening();
+            });
+            player.prepare();
+            player.start();
+        } catch (Exception e) {
+            stopListening();
+            showListening();
+            ed.toast(ed.getString(R.string.mediaLoadFailed));
+        }
+    }
+
+    private void showListening() {
         ed.renderShelf();
+        ed.magic.draw();
     }
 
     void stopListening() {
@@ -153,7 +144,13 @@ final class Sounds {
             recorder.start(ed);
         } catch (Exception e) {
             ed.toast(ed.getString(R.string.micDenied));
+            ed.renderShelf();
+            return;
         }
+        // The project plays along, so that the words land where they belong.
+        recordingFrom = ed.preview.getTimeMs();
+        if (recordingFrom >= ed.project.videoDurationMs() - 200) ed.preview.seekTo(recordingFrom = 0);
+        ed.play();
         ed.renderShelf();
     }
 
@@ -164,12 +161,14 @@ final class Sounds {
 
     void stopRecording() {
         File f = recorder.stop();
+        ed.pause();
         if (f == null) {
             ed.toast("Recording too short");
             ed.renderShelf();
             return;
         }
-        add(track("voice", f, ed.getString(R.string.voiceOver), ed.preview.getTimeMs(), 1));
+        add(track("voice", f.getAbsolutePath(), ed.getString(R.string.voiceOver), recordingFrom, 0.9f));
+        ed.renderShelf();
     }
 
     /** Cuts what is quieter than -40 dB from the beginning and the end of a sound. */
@@ -191,14 +190,14 @@ final class Sounds {
             final boolean nothing = first < 0 || (first == 0 && last == peaks.length - 1);
             ed.runOnUiThread(() -> {
                 if (nothing || to - from < 100) {
-                    ed.toast("Nothing to trim");
+                    ed.toast(ed.getString(R.string.nothingToTrim));
                     return;
                 }
                 ed.commit(() -> {
                     a.srcOffsetMs += from;
                     a.durationMs = to - from;
                 });
-                ed.toast("Trimmed silence");
+                ed.toast(ed.getString(R.string.silenceCut));
             });
         }).start();
     }
@@ -249,7 +248,7 @@ final class Sounds {
                         endSpeech();
                         if (ed.isFinishing() || ed.isDestroyed()) return;
                         if (out.length() < 1024) ed.toast("TTS produced no audio");
-                        else add(track("tts", out, ed.getString(R.string.voiceOver), ed.preview.getTimeMs(), 1));
+                        else add(track("tts", out.getAbsolutePath(), ed.getString(R.string.voiceOver), ed.preview.getTimeMs(), 1));
                     });
                 }
 
@@ -267,12 +266,9 @@ final class Sounds {
         speech = null;
     }
 
-    /** The editor closes. Built-in sounds that were only listened to can go. */
-    java.util.Collection<String> close() {
+    /** The editor closes. */
+    void close() {
         stopListening();
         endSpeech();
-        java.util.List<String> paths = new java.util.ArrayList<>();
-        for (File f : made.values()) paths.add(f.getAbsolutePath());
-        return paths;
     }
 }

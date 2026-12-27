@@ -26,8 +26,8 @@ import com.novacut.mobile.export.AudioExporter;
 import com.novacut.mobile.export.AudioMixer;
 import com.novacut.mobile.export.VideoExporter;
 import com.novacut.mobile.models.Project;
-import com.novacut.mobile.models.TextLayer;
 import com.novacut.mobile.render.TimelineRenderer;
+import com.novacut.mobile.text.Captions;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -128,8 +128,7 @@ final class ExportFlow {
             s.dismiss();
             saveBackup();
         });
-        Ui.Btn history = Ui.btn(ed, R.drawable.ic_history, I18n.t(ed, "Earlier exports", "\u05D9\u05D9\u05E6\u05D5\u05D0\u05D9\u05DD \u05E7\u05D5\u05D3\u05DE\u05D9\u05DD", "Exportaciones anteriores",
-                "Exports pr\u00E9c\u00E9dents", "Fr\u00FChere Exporte"), this::openHistory);
+        Ui.Btn history = Ui.btn(ed, R.drawable.ic_history, ed.getString(R.string.earlierExports), this::openHistory);
         s.add(Ui.group(ed, ed.getString(R.string.moreExports), parts, save, history));
         s.show();
     }
@@ -284,12 +283,12 @@ final class ExportFlow {
                 "Guardado en la galer\u00EDa, en Movies/NovaCut.", "Enregistr\u00E9 dans la galerie, dans Movies/NovaCut.", "In der Galerie gespeichert, in Movies/NovaCut."),
                 14, Ui.REGULAR, Tokens.of(ed).text2));
         s.add(Ui.facts(ed, new String[]{I18n.t(ed, "Length", "\u05D0\u05D5\u05E8\u05DA", "Duraci\u00F3n", "Dur\u00E9e", "L\u00E4nge"), Names.time(lengthMs)},
-                new String[]{I18n.t(ed, "File size", "\u05D2\u05D5\u05D3\u05DC \u05D4\u05E7\u05D5\u05D1\u05E5", "Tama\u00F1o", "Taille", "Dateigr\u00F6\u00DFe"), size(bytes)}));
+                new String[]{ed.getString(R.string.fileSize), size(bytes)}));
         if (!"included".equals(sound) && !"none".equals(sound)) {
             // The video was saved, but without sound: say so instead of hiding it.
             s.add(Ui.text(ed, ed.getString(R.string.soundLabel) + ": " + sound, 13, Ui.REGULAR, Tokens.of(ed).danger));
         }
-        s.add(new Ui.Btn(ed, Ui.PRIMARY, R.drawable.ic_share_2, I18n.t(ed, "Share", "\u05E9\u05D9\u05EA\u05D5\u05E3", "Compartir", "Partager", "Teilen")).large().tap(() -> share(uri, false)));
+        s.add(new Ui.Btn(ed, Ui.PRIMARY, R.drawable.ic_share_2, ed.getString(R.string.share)).large().tap(() -> share(uri, false)));
         s.add(Ui.Grid.columns(ed, 2, 8).with(
                 Ui.btn(ed, R.drawable.ic_send, "WhatsApp", () -> share(uri, true)).narrow(),
                 Ui.btn(ed, R.drawable.ic_play, I18n.t(ed, "Open", "\u05E4\u05EA\u05D9\u05D7\u05D4", "Abrir", "Ouvrir", "\u00D6ffnen"), () -> view(uri)).narrow()));
@@ -320,7 +319,7 @@ final class ExportFlow {
                 // Not installed; the next one may be.
             }
         }
-        ed.toast("No app available to share");
+        ed.toast(ed.getString(R.string.shareFailed));
     }
 
     private void view(Uri uri) {
@@ -367,22 +366,15 @@ final class ExportFlow {
     }
 
     private void exportTitles() {
-        StringBuilder srt = new StringBuilder();
-        List<TextLayer> sorted = new ArrayList<>(ed.project.textLayers);
-        sorted.sort((a, b) -> Long.compare(a.startMs, b.startMs));
-        int n = 0;
-        for (TextLayer t : sorted) {
-            if (t.text == null || t.text.trim().isEmpty()) continue;
-            srt.append(++n).append("\n").append(srtTime(t.startMs)).append(" --> ").append(srtTime(t.endMs())).append("\n").append(t.text.trim()).append("\n\n");
-        }
-        if (n == 0) {
+        String srt = Captions.srt(ed.project);
+        if (srt == null) {
             ed.toast(ed.getString(R.string.noTitles));
             return;
         }
         File out = new File(ed.getCacheDir(), "novacut_titles.srt");
         Uri saved = null;
         try (OutputStream to = new FileOutputStream(out)) {
-            to.write(srt.toString().getBytes(StandardCharsets.UTF_8));
+            to.write(srt.getBytes(StandardCharsets.UTF_8));
             to.flush();
             saved = publish(out, "NovaCut_" + System.currentTimeMillis() + ".srt", "application/x-subrip");
         } catch (IOException e) {
@@ -390,10 +382,6 @@ final class ExportFlow {
         }
         out.delete();
         ed.toast(saved != null ? ed.getString(R.string.srtSaved) + " Download/NovaCut" : ed.getString(R.string.saveFailed));
-    }
-
-    private static String srtTime(long ms) {
-        return String.format(Locale.US, "%02d:%02d:%02d,%03d", ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, ms % 1000);
     }
 
     private void exportSound() {
@@ -430,13 +418,14 @@ final class ExportFlow {
         ed.store.save(ed.project);
         new Thread(() -> {
             try {
-                final File zip = ProjectBundle.createBackup(ed, ed.project);
+                final File file = ProjectBundle.createBackup(ed, ed.project);
                 ed.runOnUiThread(() -> {
-                    backup = zip;
+                    backup = file;
                     Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                     i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType("application/zip");
-                    i.putExtra(Intent.EXTRA_TITLE, ed.project.name.replaceAll("[^\\p{L}\\p{N}_-]", "_") + ".novacut.zip");
+                    boolean plain = file.getName().endsWith(".json");
+                    i.setType(plain ? "application/json" : "application/octet-stream");
+                    i.putExtra(Intent.EXTRA_TITLE, ed.project.name.replaceAll("[^\\p{L}\\p{N}_-]", "_") + (plain ? ".novacut.json" : ".novacut"));
                     try {
                         ed.startActivityForResult(i, SAVE_BACKUP);
                     } catch (Exception e) {
@@ -529,8 +518,7 @@ final class ExportFlow {
     }
 
     private void openHistory() {
-        Sheet s = new Sheet(ed, I18n.t(ed, "Earlier exports", "\u05D9\u05D9\u05E6\u05D5\u05D0\u05D9\u05DD \u05E7\u05D5\u05D3\u05DE\u05D9\u05DD", "Exportaciones anteriores", "Exports pr\u00E9c\u00E9dents",
-                "Fr\u00FChere Exporte"));
+        Sheet s = new Sheet(ed, ed.getString(R.string.earlierExports));
         LinearLayout list = Ui.col(ed, 8);
         String[] lines = log().getString("log", "").split("\n");
         SimpleDateFormat when = new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.US);
@@ -540,8 +528,7 @@ final class ExportFlow {
             list.addView(Ui.listRow(ed, Ui.listIcon(ed, R.drawable.ic_film), parts[1],
                     "\u2068" + when.format(new Date(Long.parseLong(parts[0]))) + "\u2069 \u00B7 \u2068" + size(Long.parseLong(parts[2])) + "\u2069", 0, null));
         }
-        if (list.getChildCount() == 0) list.addView(Ui.hint(ed, I18n.t(ed, "No exports yet.", "\u05E2\u05D3\u05D9\u05D9\u05DF \u05D0\u05D9\u05DF \u05D9\u05D9\u05E6\u05D5\u05D0\u05D9\u05DD.",
-                "A\u00FAn no hay exportaciones.", "Pas encore d'export.", "Noch keine Exporte.")));
+        if (list.getChildCount() == 0) list.addView(Ui.hint(ed, ed.getString(R.string.noExports)));
         s.add(list);
         s.show();
     }

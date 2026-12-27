@@ -9,7 +9,7 @@ public class AudioClip {
     public String id = UUID.randomUUID().toString();
     /** "music", "sfx", "voice", or "tts" */
     public String type = "music";
-    /** File path, asset path, or TTS text */
+    /** File path, or a built-in sound ("builtin:music:lofi") */
     public String src = "";
     /** Friendly display name. */
     public String name = "";
@@ -21,7 +21,11 @@ public class AudioClip {
     public float volume = 1.0f;
     public boolean muted = false;
     public boolean solo = false;
+    /** Gets quieter while a voice-over, or a video with sound, is heard. */
+    public boolean duck = false;
 
+    /** Added by Magic Edit: the next run takes it out again. */
+    public boolean magic = false;
     // Fades
     public long fadeInMs = 0;
     public long fadeOutMs = 0;
@@ -29,6 +33,12 @@ public class AudioClip {
     public long endMs(long naturalMs) {
         long dur = durationMs > 0 ? durationMs : naturalMs;
         return startMs + dur;
+    }
+
+    public AudioClip copy() {
+        AudioClip a = fromJson(toJson());
+        a.id = UUID.randomUUID().toString();
+        return a;
     }
 
     public JSONObject toJson() {
@@ -44,8 +54,10 @@ public class AudioClip {
             o.put("volume", volume);
             o.put("muted", muted);
             o.put("solo", solo);
+            o.put("duck", duck);
             o.put("fadeInMs", fadeInMs);
             o.put("fadeOutMs", fadeOutMs);
+            if (magic) o.put("magic", true);
         } catch (Exception ignored) {}
         return o;
     }
@@ -62,6 +74,8 @@ public class AudioClip {
         a.volume = (float) o.optDouble("volume", 1.0);
         a.muted = o.optBoolean("muted", false);
         a.solo = o.optBoolean("solo", false);
+        a.duck = o.optBoolean("duck", false);
+        a.magic = o.optBoolean("magic", false);
         a.fadeInMs = o.optLong("fadeInMs", 0);
         a.fadeOutMs = o.optLong("fadeOutMs", 0);
         return a;

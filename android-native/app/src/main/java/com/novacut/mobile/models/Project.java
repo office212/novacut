@@ -17,8 +17,8 @@ public class Project {
     public int outW = 1080;
     public int outH = 1920;
     public int fps = 30;
-    /** How clips that don't match the frame are shown: "fit" (bars), "fill" (crop) or "blur" (blurred backdrop). */
-    public String canvasMode = "fit";
+    /** How sizes and styles are written down. Projects of format 1 are brought up to date when they are read. */
+    public static final int FORMAT = 2;
 
     // Timeline layers
     public List<Clip> clips = new ArrayList<>();
@@ -75,6 +75,34 @@ public class Project {
         return Math.max(d, 1000);
     }
 
+    /** Puts the clips one after another. Those in a window of their own stay where they are. */
+    public void relayoutClips() {
+        long at = 0;
+        for (Clip c : clips) {
+            if (c == null || c.pip) continue;
+            c.startMs = at;
+            at += c.durationMs;
+        }
+    }
+
+    /** The background a new project starts with, so that there is something to see and to play. */
+    public static Clip starterScene(String name) {
+        Clip c = new Clip();
+        c.type = "scene";
+        c.src = "scene:neonCity";
+        c.name = name;
+        c.starter = true;
+        return c;
+    }
+
+    /** The first own picture takes the place of that background, unless it was edited. */
+    public void dropStarter() {
+        if (clips.size() != 1 || !clips.get(0).starter) return;
+        Clip plain = starterScene(clips.get(0).name);
+        plain.id = clips.get(0).id;
+        if (plain.toJson().toString().equals(clips.get(0).toJson().toString())) clips.clear();
+    }
+
     /** Append a clip at the end of the video timeline. */
     public void appendClip(Clip c) {
         c.startMs = clipsEnd();
@@ -90,7 +118,7 @@ public class Project {
             o.put("outW", outW);
             o.put("outH", outH);
             o.put("fps", fps);
-            o.put("canvasMode", canvasMode);
+            o.put("format", FORMAT);
 
             JSONArray ca = new JSONArray();
             for (Clip c : clips) if (c != null) ca.put(c.toJson());
@@ -123,7 +151,6 @@ public class Project {
         p.outW = o.optInt("outW", 1080);
         p.outH = o.optInt("outH", 1920);
         p.fps = o.optInt("fps", 30);
-        p.canvasMode = o.optString("canvasMode", "fit");
 
         JSONArray ca = o.optJSONArray("clips");
         if (ca != null) {
@@ -159,7 +186,21 @@ public class Project {
                 p.markers.add(ma.optLong(i, 0));
             }
         }
+        if (o.optInt("format", 1) < 2) p.update(o.optString("canvasMode", "fit"));
         return p;
+    }
+
+    /** Keeps a project of format 1 looking and sounding as it did. */
+    private void update(String canvasMode) {
+        for (Clip c : clips) c.fit = c.isOverlay() ? "fill" : canvasMode;
+        for (ShapeLayer s : shapes) s.strokeWidth /= 3; // it was in pixels of the exported picture
+        for (TextLayer t : textLayers) {
+            t.sizeSp *= 0.8f;
+            if (t.bgColor == 0) t.fx = "shadow";
+        }
+        boolean speech = false;
+        for (AudioClip a : audioTracks) speech |= "voice".equals(a.type) || "tts".equals(a.type);
+        for (AudioClip a : audioTracks) a.duck = speech && "music".equals(a.type);
     }
 
     public String toJsonString() {

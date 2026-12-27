@@ -33,6 +33,8 @@ public class PreviewAudio {
     private volatile Project project;
     private volatile boolean released;
     private Playback playing;
+    /** The loudest sample of each channel in the sound that is played now, 0 to 1. */
+    private volatile float left, right;
 
     /** Deep copy so UI edits can't change it while it is being read. */
     private static Project snapshotOf(Project p) {
@@ -76,9 +78,15 @@ public class PreviewAudio {
         return playing == null ? -1 : playing.heardMs();
     }
 
+    /** How loud it is right now, left (0) or right (1): 0 to 1. */
+    public float level(int channel) {
+        return channel == 0 ? left : right;
+    }
+
     public synchronized void pause() {
         if (playing != null) playing.finish();
         playing = null;
+        left = right = 0;
     }
 
     public synchronized void release() {
@@ -156,7 +164,15 @@ public class PreviewAudio {
                         preparedTo = at + AHEAD / 2;
                     }
                     mixer.read(at, CHUNK, mix);
-                    for (int i = 0; i < pcm.length; i++) pcm[i] = (short) (mix[i] * 32767);
+                    float[] peak = new float[2];
+                    for (int i = 0; i < pcm.length; i++) {
+                        pcm[i] = (short) (mix[i] * 32767);
+                        peak[i & 1] = Math.max(peak[i & 1], Math.abs(mix[i]));
+                    }
+                    if (!stop) {
+                        left = peak[0];
+                        right = peak[1];
+                    }
                     if (stop || out.write(pcm, 0, pcm.length) <= 0) break;
                     at += CHUNK;
                 }

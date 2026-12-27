@@ -5,6 +5,7 @@ import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.util.Log;
 
+import com.novacut.mobile.audio.BuiltIn;
 import com.novacut.mobile.audio.SoundFiles;
 import com.novacut.mobile.audio.TimeStretch;
 import com.novacut.mobile.models.AudioClip;
@@ -18,8 +19,8 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 /**
- * The soundtrack of a project: every sound at its place, with volume, fades, speed and
- * music that gets quieter under a voice.
+ * The soundtrack of a project: every sound at its place, with volume, fades and speed. A sound that is
+ * shorter than its place starts again, and one that is asked to makes room for whoever speaks.
  *
  * Any moment can be mixed on its own, so playback and export hear exactly the same
  * without holding the whole soundtrack in memory. One mixer is for one thread.
@@ -30,14 +31,16 @@ public class AudioMixer {
     private static final int OUT_RATE = SoundFiles.RATE;
     private static final int OUT_CH = 2;
     private static final int AAC_BITRATE = 128_000;
-    /** Music under a voice plays at this volume, with short ramps so the dip is not abrupt. */
+    /** How much is left of a sound that makes room, with ramps so the dip is not abrupt. */
     private static final float DUCK = 0.25f;
-    private static final float DUCK_STEP = (1f - DUCK) / (OUT_RATE * 60 / 1000);
+    private static final float DUCK_STEP = (1f - DUCK) / (OUT_RATE * 350 / 1000);
 
     /** One sound on the timeline. All times are in frames. */
     private static final class Voice {
         String src;
         long from, to, srcFrom, fadeIn, fadeOut;
+        /** Length of a sound that is shorter than its place, or 0. */
+        long loop;
         double speed = 1;
         float volume;
         boolean ducks;
@@ -46,7 +49,7 @@ public class AudioMixer {
 
     private final int totalFrames;
     private final List<Voice> voices = new ArrayList<>();
-    /** Moments with a voice, as {from, to} in frames. */
+    /** Moments with a voice-over, or a video that is heard, as {from, to} in frames. */
     private final List<long[]> speech = new ArrayList<>();
     private float[] part = new float[0];
 
@@ -62,21 +65,22 @@ public class AudioMixer {
                 speech.add(new long[]{from, a.durationMs > 0 ? from + frames(a.durationMs) : totalFrames});
             }
             if ((anySolo && !a.solo) || a.src == null || a.src.isEmpty()) continue;
-            Voice v = add(a.src, a.startMs, a.durationMs, a.srcOffsetMs, a.volume, 1);
+            Voice v = add(a.src, a.startMs, a.durationMs, a.srcOffsetMs, a.volume, 1, true);
             if (v == null) continue;
             v.fadeIn = frames(a.fadeInMs);
             v.fadeOut = frames(a.fadeOutMs);
-            v.ducks = "music".equals(a.type);
+            v.ducks = a.duck;
         }
         if (anySolo) return;
         for (Clip c : p.clips) {
             if (clipAudioQualifies(c)) {
-                add(c.src, c.startMs, c.durationMs, c.srcStartMs, c.volume, c.speed > 0 ? c.speed : 1);
+                speech.add(new long[]{frames(c.startMs), frames(c.endMs())});
+                add(c.src, c.startMs, c.durationMs, c.srcStartMs, c.volume, c.speed > 0 ? c.speed : 1, false);
             }
         }
     }
 
-    private Voice add(String src, long startMs, long durMs, long srcMs, float volume, double speed) {
+    private Voice add(String src, long startMs, long durMs, long srcMs, float volume, double speed, boolean loops) {
         Voice v = new Voice();
         v.src = src;
         v.speed = Math.abs(speed - 1) < 0.001 ? 1 : speed;
@@ -85,7 +89,12 @@ public class AudioMixer {
         v.srcFrom = frames(srcMs);
         long left;
         try {
-            left = SoundFiles.length(src) - v.srcFrom;
+            long all = SoundFiles.length(src);
+            left = all - v.srcFrom;
+            if (loops && all > OUT_RATE / 20 && frames(durMs) > left) {
+                v.loop = all;
+                left = Long.MAX_VALUE / 4;
+            }
         } catch (Exception e) {
             Log.w(TAG, "skipping sound: " + src, e);
             return null;
@@ -120,6 +129,7 @@ public class AudioMixer {
             long local = start - v.from;
             try {
                 if (v.stretch != null) v.stretch.read(local, count, part);
+                else if (v.loop > 0) SoundFiles.readLoop(v.src, v.srcFrom + local, count, part, v.loop);
                 else SoundFiles.read(v.src, v.srcFrom + local, count, part);
             } catch (Exception e) {
                 Log.w(TAG, "skipping sound: " + v.src, e);
@@ -155,8 +165,10 @@ public class AudioMixer {
             long start = Math.max(from, v.from), end = Math.min(from + n, v.to);
             if (end <= start) continue;
             try {
-                SoundFiles.prepare(v.src, v.srcFrom + (long) ((start - v.from) * v.speed));
-                SoundFiles.prepare(v.src, v.srcFrom + (long) ((end - v.from) * v.speed));
+                for (long at : new long[]{start, end}) {
+                    long frame = v.srcFrom + (long) ((at - v.from) * v.speed);
+                    SoundFiles.prepare(v.src, v.loop > 0 ? frame % v.loop : frame);
+                }
             } catch (Exception e) {
                 Log.w(TAG, "can't prepare sound: " + v.src, e);
             }
@@ -175,6 +187,7 @@ public class AudioMixer {
                 if (a.volume <= 0) continue;
                 if (a.src == null || a.src.isEmpty())
                     continue;
+                if (BuiltIn.is(a.src)) return true;
                 File f = new File(a.src);
                 if (f.exists() && f.length() > 0)
                     return true;

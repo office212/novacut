@@ -49,6 +49,7 @@ public final class SoundFiles {
     /** Call once when the app starts. Clears what an earlier run left behind. */
     public static synchronized void init(File cacheDir) {
         dir = new File(cacheDir, "sound");
+        BuiltIn.dir = new File(cacheDir, "studio");
         File[] old = dir.listFiles();
         if (old != null) for (File f : old) f.delete();
     }
@@ -61,6 +62,18 @@ public final class SoundFiles {
         if (skip < n) s.read(from + skip, n - skip, out, skip);
     }
 
+    /** The same for a sound that starts again at its end, after {@code length} frames. */
+    public static void readLoop(String path, long from, int n, float[] out, long length) throws IOException {
+        java.util.Arrays.fill(out, 0, n * 2, 0f);
+        Sound s = sound(path);
+        for (int i = 0; i < n; ) {
+            long at = (from + i) % length;
+            int count = (int) Math.min(n - i, length - at);
+            s.read(at, count, out, i);
+            i += count;
+        }
+    }
+
     /** Decodes the part of the sound around this frame, if it isn't yet. Returns false past its end. */
     public static boolean prepare(String path, long frame) throws IOException {
         Sound s = sound(path);
@@ -69,7 +82,7 @@ public final class SoundFiles {
 
     /** Length in frames as the file states it, or 0 when it has no sound. */
     public static long length(String path) throws IOException {
-        return sound(path).length();
+        return BuiltIn.is(path) ? BuiltIn.frames(path) : sound(path).length();
     }
 
     /** The loudest moment (0..1) of every {@code stepMs} from {@code fromMs}, for {@code durMs} or to the end. */
@@ -99,7 +112,11 @@ public final class SoundFiles {
         for (Sound s : all) s.closeDecoder();
     }
 
-    private static synchronized Sound sound(String path) {
+    private static Sound sound(String path) throws IOException {
+        return soundOf(BuiltIn.is(path) ? BuiltIn.file(path).getPath() : path); // made before anything waits for it
+    }
+
+    private static synchronized Sound soundOf(String path) {
         File f = new File(path);
         String key = path + "|" + f.length() + "|" + f.lastModified();
         Sound s = SOUNDS.get(key);

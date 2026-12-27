@@ -593,7 +593,8 @@ final class Ui {
         private final LinearLayout value;
         private final TextView number;
         private final ImageView back;
-        private final float min, step, rest;
+        private final float min, step;
+        private float rest, max;
         private final Format format;
 
         /**
@@ -604,6 +605,7 @@ final class Ui {
                Runnable onStart, Change change) {
             super(ctx);
             this.min = min;
+            this.max = max;
             this.step = step;
             this.rest = rest;
             this.format = format;
@@ -662,8 +664,8 @@ final class Ui {
             });
             value.setOnClickListener(v -> {
                 onStart.run();
-                set(rest);
-                change.to(rest);
+                set(this.rest);
+                change.to(this.rest);
             });
             value.setContentDescription(ctx.getString(R.string.resetValue) + ": " + name);
         }
@@ -675,6 +677,14 @@ final class Ui {
         void set(float v) {
             track.setProgress(Math.round((v - min) / step));
             show();
+        }
+
+        /** Shows another value, for example when another slider changed it, and maybe another largest one. */
+        void show(float v, float most) {
+            if (rest == max) rest = most;
+            max = most;
+            track.setMax(Math.round((max - min) / step));
+            set(v);
         }
 
         private void show() {
@@ -994,12 +1004,14 @@ final class Ui {
         return f;
     }
 
-    /** "Aa" in the colors of a ready-made text. */
-    static View textSample(Context ctx, int color, int background) {
-        TextView v = text(ctx, "Aa", 16, BOLD, color);
+    /** "Aa" in the style of a ready-made text. */
+    static View textSample(Context ctx, com.novacut.mobile.models.TextLayer t) {
+        TextView v = text(ctx, "Aa", 16, BOLD, t.color);
         v.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         v.setGravity(Gravity.CENTER);
-        v.setBackground(box(ctx, background, Tokens.R_SM));
+        v.setBackground(box(ctx, t.bgColor >>> 24 == 0 ? 0xFF3F3F46 : t.bgColor, Tokens.R_SM));
+        if ("glow".equals(t.fx)) v.setShadowLayer(dp(ctx, 8), 0, 0, t.color);
+        else if (t.stroke > 0) v.setShadowLayer(dp(ctx, 2), 0, 0, 0xFF000000);
         v.setLayoutParams(size(dp(ctx, 56), dp(ctx, 40)));
         return v;
     }

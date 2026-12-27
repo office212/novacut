@@ -20,10 +20,13 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.novacut.mobile.R;
+import com.novacut.mobile.audio.Beats;
+import com.novacut.mobile.audio.BuiltIn;
 import com.novacut.mobile.models.AudioClip;
 import com.novacut.mobile.models.Clip;
 import com.novacut.mobile.models.ShapeLayer;
 import com.novacut.mobile.models.TextLayer;
+import com.novacut.mobile.render.TimelineRenderer;
 
 /** The panel that changes what is selected. The same as app/js/inspector.js, but for what only the browser can do. */
 final class Inspector {
@@ -237,12 +240,9 @@ final class Inspector {
             });
             ed.toast(ed.getString(R.string.applyAll) + " \u2713");
         }));
-        add(Ui.section(ed, I18n.t(ed, "Look and color in one tap", "\u05DE\u05E8\u05D0\u05D4 \u05D5\u05E6\u05D1\u05E2 \u05D1\u05E0\u05D2\u05D9\u05E2\u05D4 \u05D0\u05D7\u05EA",
-                "Aspecto y color en un toque", "Style et couleurs en un geste", "Look und Farbe mit einem Tipp")));
-        String[] names = {ed.getString(R.string.filter_none), ed.getString(R.string.magic_cinematic),
-                I18n.t(ed, "Vibrant", "\u05EA\u05D5\u05E1\u05E1", "Vibrante", "\u00C9clatant", "Lebhaft"),
-                I18n.t(ed, "Moody", "\u05D0\u05D5\u05D5\u05D9\u05E8\u05EA\u05D9", "Melanc\u00F3lico", "Sombre", "Stimmungsvoll"),
-                I18n.t(ed, "B&W film", "\u05E1\u05E8\u05D8 \u05E9\u05D7\u05D5\u05E8\u05BE\u05DC\u05D1\u05DF", "Cine en B/N", "Film noir et blanc", "S/W-Film")};
+        section(R.string.gradesLabel);
+        String[] names = {ed.getString(R.string.filter_none), ed.getString(R.string.magic_cinematic), ed.getString(R.string.grade_vibrant),
+                ed.getString(R.string.grade_moody), ed.getString(R.string.grade_film)};
         Clip[] looks = new Clip[GRADES.length];
         int now = -1;
         for (int i = 0; i < looks.length; i++) {
@@ -302,55 +302,89 @@ final class Inspector {
         section(R.string.colorLabel);
         slider(R.string.saturation, 0, 200, 2, 100, c.saturation * 100, "%", v -> c.saturation = v / 100);
         slider(R.string.warmth, -100, 100, 2, 0, c.warmth * 100, "", v -> c.warmth = v / 100);
+        slider(R.string.hue, -180, 180, 2, 0, c.hue, "\u00B0", v -> c.hue = v);
         section(R.string.finishLabel);
-        slider(R.string.opacity, 0, 100, 2, 100, c.opacity * 100, "%", v -> c.opacity = v / 100);
+        slider(R.string.blurAmount, 0, 12, 0.5f, 0, c.blur, "", v -> c.blur = v);
+        slider(R.string.vignetteAmount, 0, 100, 2, 0, c.vignette * 100, "%", v -> c.vignette = v / 100);
+        slider(R.string.grainAmount, 0, 100, 2, 0, c.grain * 100, "%", v -> c.grain = v / 100);
+        slider(R.string.opacity, 0, 100, 2, 100, c.pose(ed.timeIn(c)).opacity * 100, "%", v -> c.changePose(ed.timeIn(c), p -> p.opacity = v / 100));
         add(Ui.btn(ed, R.drawable.ic_rotate_ccw, ed.getString(R.string.reset), () -> ed.commit(() -> {
-            c.brightness = c.warmth = 0;
+            c.brightness = c.warmth = c.hue = c.blur = c.vignette = c.grain = 0;
             c.contrast = c.saturation = c.opacity = 1;
+            for (Clip.Pose k : c.keyframes) k.opacity = 1;
         })));
     }
 
     private void trim(Clip c) {
-        long file = "video".equals(c.type) ? ed.sourceMs(c.src) : 0;
+        long file = "video".equals(c.type) && !c.freezeFrame ? ed.sourceMs(c.src) : 0;
         boolean cut = file > 1000;
         float max = cut ? Math.max(0.5f, c.longestMs(file) / 100 / 10f) : Math.max(15, (float) Math.ceil(c.durationMs / 1000f));
-        Ui.Slider length = slider(R.string.length, 0.5f, max, 0.1f, Math.min(max, cut ? max : 3.5f), c.durationMs / 1000f, "s", v -> {
-            c.durationMs = Math.round(v * 1000);
-            ed.relayoutClips();
+        final Ui.Slider[] start = {null};
+        final long[] wanted = {c.durationMs}; // comes back when the start is moved away and back again
+        Ui.Slider length = slider(R.string.length, 0.5f, max, 0.1f, cut ? max : 3.5f, c.durationMs / 1000f, "s", v -> {
+            wanted[0] = Math.round(v * 1000);
+            c.trimEnd(c.durationMs - wanted[0]);
+            c.durationMs = wanted[0];
+            ed.project.relayoutClips();
+            if (start[0] != null) start[0].set(c.srcStartMs / 1000f);
             badge.setText(Names.seconds(c.durationMs));
         });
         if (cut) {
-            slider(I18n.t(ed, "Start in the video", "\u05D4\u05EA\u05D7\u05DC\u05D4 \u05D1\u05E1\u05E8\u05D8\u05D5\u05DF", "Inicio en el video", "D\u00E9but dans la vid\u00E9o", "Start im Video"),
-                    0, (file - 500) / 1000f, 0.1f, 0, c.srcStartMs / 1000f, "s", v -> {
-                        c.srcStartMs = Math.round(v * 1000);
-                        c.durationMs = Math.max(500, Math.min(c.durationMs, c.longestMs(file)));
-                        ed.relayoutClips();
-                        length.set(c.durationMs / 1000f);
-                        badge.setText(Names.seconds(c.durationMs));
-                    });
+            start[0] = slider(R.string.startInVideo, 0, (file - 500) / 100 / 10f, 0.1f, 0, c.srcStartMs / 1000f, "s", v -> {
+                c.srcStartMs = Math.round(v * 1000);
+                c.durationMs = Math.max(500, Math.min(wanted[0], c.longestMs(file)));
+                ed.project.relayoutClips();
+                length.show(c.durationMs / 1000f, Math.max(0.5f, c.longestMs(file) / 100 / 10f));
+                badge.setText(Names.seconds(c.durationMs));
+            });
         }
         add(Ui.Grid.columns(ed, 2, 8).with(
                 Ui.btn(ed, R.drawable.ic_scissors, ed.getString(R.string.splitAtPlayhead), ed::splitSelected).narrow(),
                 Ui.btn(ed, R.drawable.ic_copy, ed.getString(R.string.duplicate), ed::duplicateSelected).narrow()));
     }
 
+    private static final String[] MOTIONS = {"zoomIn", "zoomOut", "panLeft", "panRight", "panUp", "none"};
+    private static final int[] MOTION_ICONS = {R.drawable.ic_zoom_in, R.drawable.ic_zoom_out, R.drawable.ic_arrow_left, R.drawable.ic_arrow_right,
+            R.drawable.ic_arrow_up, R.drawable.ic_ban};
+
     private void transform(Clip c) {
         if ("image".equals(c.type) || "video".equals(c.type)) {
             section(R.string.fitLabel);
-            String[] modes = {"fill", "blur", "fit"};
-            choices(modes, ed.project.canvasMode == null ? "fit" : ed.project.canvasMode, id -> ed.getString("fill".equals(id) ? R.string.fit_fill
-                    : "blur".equals(id) ? R.string.fit_blur : R.string.fit_fit), id -> ed.project.canvasMode = id);
+            choices(Names.FITS, c.fit, id -> Names.fit(ed, id), id -> c.fit = id);
         }
         // Lucide names these icons after the line they flip over, not after the direction of the flip.
         add(Ui.Grid.columns(ed, 3, 8).with(
-                Ui.btn(ed, R.drawable.ic_rotate_cw, ed.getString(R.string.rotate90), () -> ed.commit(() -> c.rotation = (c.rotation + 90) % 360)).stacked(),
+                Ui.btn(ed, R.drawable.ic_rotate_cw, ed.getString(R.string.rotate90), () -> ed.commit(() -> {
+                    c.rotation = (c.rotation + 90) % 360;
+                    for (Clip.Pose k : c.keyframes) k.rotation = (k.rotation + 90) % 360;
+                })).stacked(),
                 Ui.btn(ed, R.drawable.ic_flip_vertical_2, ed.getString(R.string.flipH), () -> ed.commit(() -> c.flipH = !c.flipH)).stacked().setActive(c.flipH),
                 Ui.btn(ed, R.drawable.ic_flip_horizontal_2, ed.getString(R.string.flipV), () -> ed.commit(() -> c.flipV = !c.flipV)).stacked().setActive(c.flipV)));
-        slider(R.string.zoomScale, 50, 250, 5, 100, c.scale * 100, "%", v -> c.scale = v / 100);
-        slider(R.string.posX, -100, 100, 1, 0, c.posX * 100, "", v -> c.posX = v / 100);
-        slider(R.string.posY, -100, 100, 1, 0, c.posY * 100, "", v -> c.posY = v / 100);
-        slider(R.string.rotation, -180, 180, 1, 0, c.rotation > 180 ? c.rotation - 360 : c.rotation, "\u00B0", v -> c.rotation = v);
-        if (!"video".equals(c.type)) return;
+        Clip.Pose now = c.pose(ed.timeIn(c));
+        slider(R.string.zoomScale, 50, 250, 5, 100, now.scale * 100, "%", v -> c.changePose(ed.timeIn(c), p -> p.scale = v / 100));
+        slider(R.string.posX, -100, 100, 1, 0, now.posX * 100, "", v -> c.changePose(ed.timeIn(c), p -> p.posX = v / 100));
+        slider(R.string.posY, -100, 100, 1, 0, now.posY * 100, "", v -> c.changePose(ed.timeIn(c), p -> p.posY = v / 100));
+        slider(R.string.rotation, -180, 180, 1, 0, now.rotation > 180 ? now.rotation - 360 : now.rotation, "\u00B0", v -> c.changePose(ed.timeIn(c), p -> p.rotation = v));
+
+        section(R.string.motionLabel);
+        Clip.Pose here = c.keyframeNear(ed.timeIn(c));
+        int count = c.keyframes.size();
+        Ui.Btn smooth = Ui.btn(ed, R.drawable.ic_spline, ed.getString(R.string.smoothMotion),
+                () -> ed.commit(() -> c.keyEase = "smooth".equals(c.keyEase) ? "linear" : "smooth")).narrow().setActive("smooth".equals(c.keyEase));
+        smooth.setEnabled(count > 0);
+        add(Ui.Grid.columns(ed, 2, 8).with(
+                Ui.btn(ed, R.drawable.ic_diamond, ed.getString(here != null ? R.string.removeKeyframe : R.string.addKeyframe), () -> ed.commit(() -> {
+                    if (here != null) c.keyframes.remove(here);
+                    else c.addKeyframe(ed.timeIn(c));
+                })).narrow().setActive(here != null), smooth));
+        add(Ui.hint(ed, count > 0 ? ed.getString(R.string.keyframeCount).replace("{n}", String.valueOf(count)) : ed.getString(R.string.keyframeHint)));
+        Ui.Grid ready = Ui.Grid.columns(ed, 3, 8);
+        for (int i = 0; i < MOTIONS.length; i++) {
+            final String id = MOTIONS[i];
+            ready.addView(Ui.btn(ed, MOTION_ICONS[i], Names.motion(ed, id), () -> ed.commit(() -> c.applyMotion(MagicEdit.motion(id)))).stacked());
+        }
+        add(ready);
+
         section(R.string.soundLabel);
         slider(R.string.clipVol, 0, 150, 5, 100, c.muted ? 0 : c.volume * 100, "%", v -> {
             c.volume = v / 100;
@@ -386,7 +420,7 @@ final class Inspector {
         for (double s : SPEEDS) {
             grid.addView(Ui.btn(ed, 0, Names.number(s) + "x", () -> ed.commit(() -> {
                 c.changeSpeed(s);
-                ed.relayoutClips();
+                ed.project.relayoutClips();
             })).narrow().setActive(Math.abs(c.speed - s) < 0.02));
         }
         add(grid);
@@ -436,61 +470,32 @@ final class Inspector {
     private View toggle(int icon, int name, boolean on, java.util.function.Consumer<Boolean> set) {
         return new Ui.SwitchRow(ed, icon, ed.getString(name), on, to -> ed.commit(() -> {
             set.accept(to);
-            ed.relayoutClips();
+            ed.project.relayoutClips();
         }));
     }
 
     /** A transition half-way: orange comes in over gray. */
     private static final class TransitionArt extends Drawable {
+        private static final int W = 96, H = 64;
         private final String id;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint gray = new Paint(), orange = new Paint();
 
         TransitionArt(String id) {
             this.id = id;
-        }
-
-        private void fill(Canvas c, boolean incoming, int alpha) {
-            int w = getBounds().width(), h = getBounds().height();
-            p.setShader(incoming ? new LinearGradient(0, 0, w, h, 0xFFFF9A4A, 0xFFFF5A1A, Shader.TileMode.CLAMP)
-                    : new LinearGradient(0, 0, w, h, 0xFF3F3F46, 0xFF27272A, Shader.TileMode.CLAMP));
-            p.setAlpha(alpha);
-            c.drawRect(0, 0, w, h, p);
+            gray.setShader(new LinearGradient(0, 0, W, H, 0xFF3F3F46, 0xFF27272A, Shader.TileMode.CLAMP));
+            orange.setShader(new LinearGradient(0, 0, W, H, 0xFFFF9A4A, 0xFFFF5A1A, Shader.TileMode.CLAMP));
         }
 
         @Override
         public void draw(Canvas c) {
-            int w = getBounds().width(), h = getBounds().height();
-            if ("none".equals(id)) {
-                fill(c, true, 255);
-                return;
-            }
-            fill(c, false, 255);
             c.save();
-            switch (id) {
-                case "fade":
-                    fill(c, true, 128);
-                    break;
-                case "slide":
-                    c.translate(w / 2f, 0);
-                    fill(c, true, 255);
-                    break;
-                case "wipe":
-                    c.clipRect(0, 0, w / 2, h);
-                    fill(c, true, 255);
-                    break;
-                case "zoom":
-                    c.scale(0.85f, 0.85f, w / 2f, h / 2f);
-                    fill(c, true, 128);
-                    break;
-                default: // glitch: strips out of place
-                    for (int i = 0; i < 8; i++) {
-                        c.save();
-                        c.clipRect(0, h * i / 8, w, h * (i + 1) / 8);
-                        c.translate(w * new float[]{-0.3f, 0.55f, 0.1f, -0.5f, 0.35f, -0.12f, 0.65f, -0.2f}[i], 0);
-                        fill(c, true, 255);
-                        c.restore();
-                    }
-            }
+            c.clipRect(getBounds());
+            c.scale(getBounds().width() / (float) W, getBounds().height() / (float) H);
+            if ("none".equals(id)) c.drawRect(0, 0, W, H, orange);
+            else TimelineRenderer.drawTransition(c, id, 0.5f, fade -> c.drawRect(0, 0, W, H, gray), fade -> {
+                orange.setAlpha(Math.round(255 * fade));
+                c.drawRect(0, 0, W, H, orange);
+            }, W, H);
             c.restore();
         }
 
@@ -543,6 +548,9 @@ final class Inspector {
         add(Ui.swatches(ed, TEXT_COLORS, t.color, true, color -> ed.commit(() -> t.color = color)));
         section(R.string.textBgLabel);
         add(Ui.swatches(ed, BACKGROUNDS, t.bgColor >>> 24 == 0 ? 0 : t.bgColor, true, color -> ed.commit(() -> t.bgColor = color)));
+        section(R.string.textStyleLabel);
+        choices(Names.TEXT_EFFECTS, t.fx, id -> Names.textEffect(ed, id), id -> t.fx = id);
+        slider(R.string.outline, 0, 6, 0.5f, 0, t.stroke, "", v -> t.stroke = v);
         section(R.string.animInLabel);
         Ui.Grid in = Ui.Grid.fill(ed, 84, 8, 8);
         for (String id : Names.ENTRANCES) {
@@ -551,7 +559,7 @@ final class Inspector {
         }
         add(in);
         section(R.string.animOutLabel);
-        choices(new String[]{"none", "fade"}, t.animOut, id -> Names.choice(ed, id), id -> t.animOut = id);
+        choices(Names.EXITS, t.animOut, id -> Names.choice(ed, id), id -> t.animOut = id);
         add(Ui.btn(ed, R.drawable.ic_crosshair, ed.getString(R.string.centerLayer), () -> ed.commit(() -> t.posX = t.posY = 0.5f)));
     }
 
@@ -559,7 +567,12 @@ final class Inspector {
 
     private void shape(ShapeLayer s) {
         head(R.drawable.ic_shapes, ed.getString(R.string.shelfStickers), Names.shape(ed, s.shape));
-        choices(Names.SHAPES, s.shape, id -> Names.shape(ed, id), id -> s.shape = id);
+        Ui.Grid kinds = Ui.Grid.fill(ed, 56, 8, 8);
+        for (int i = 0; i < Names.SHAPES.length; i++) {
+            final String id = Names.SHAPES[i];
+            kinds.addView(Ui.btn(ed, Names.SHAPE_ICONS[i], Names.shape(ed, id), () -> ed.commit(() -> s.shape = id)).stacked().narrow().setActive(id.equals(s.shape)));
+        }
+        add(kinds);
         slider(R.string.shapeSize, 10, 65, 1, 25, s.size * 100, "%", v -> s.size = v / 100);
         if ("pixelate".equals(s.shape)) return;
         slider(R.string.rotation, 0, 360, 5, 0, s.rotation, "\u00B0", v -> s.rotation = v);
@@ -580,22 +593,54 @@ final class Inspector {
             a.muted = v == 0;
             badge.setText(Math.round(v) + "%");
         });
-        long file = ed.sourceMs(a.src), now = a.durationMs > 0 ? a.durationMs : Math.max(500, file - a.srcOffsetMs);
-        float max = file > 0 ? Math.max(0.5f, (file - a.srcOffsetMs) / 100 / 10f) : 20;
-        Ui.Slider length = slider(R.string.length, 0.5f, max, 0.1f, max, now / 1000f, "s", v -> a.durationMs = Math.round(v * 1000));
+        boolean own = !BuiltIn.is(a.src);
+        long file = own ? ed.sourceMs(a.src) : 0, now = a.durationMs > 0 ? a.durationMs : Math.max(500, ed.sourceMs(a.src) - a.srcOffsetMs);
+        // Stretched on the timeline past the end of its file, a sound repeats: then it keeps its length.
+        boolean repeats = file > 0 && now > file - a.srcOffsetMs + 50;
+        java.util.function.DoubleSupplier longest = () -> file > 0 ? Math.max(0.5, Math.max((file - a.srcOffsetMs) / 100 / 10.0, repeats ? Math.ceil(a.durationMs / 100.0) / 10 : 0))
+                : Math.max(20, Math.ceil(now / 1000.0));
+        float max = (float) longest.getAsDouble();
+        final long[] wanted = {now};
+        Ui.Slider length = slider(R.string.length, 0.5f, max, file > 0 ? 0.1f : 0.5f, file > 0 ? max : 5, now / 1000f, "s", v -> a.durationMs = wanted[0] = Math.round(v * 1000));
         if (file > 1000) {
-            slider(I18n.t(ed, "Start in the file", "\u05D4\u05EA\u05D7\u05DC\u05D4 \u05D1\u05E7\u05D5\u05D1\u05E5", "Inicio en el archivo", "D\u00E9but dans le fichier", "Start in der Datei"),
-                    0, (file - 500) / 1000f, 0.1f, 0, a.srcOffsetMs / 1000f, "s", v -> {
-                        a.srcOffsetMs = Math.round(v * 1000);
-                        a.durationMs = Math.max(500, Math.min(now, file - a.srcOffsetMs));
-                        length.set(a.durationMs / 1000f);
-                    });
+            slider(R.string.startInFile, 0, (file - 500) / 100 / 10f, 0.1f, 0, a.srcOffsetMs / 1000f, "s", v -> {
+                a.srcOffsetMs = Math.round(v * 1000);
+                if (!repeats) a.durationMs = Math.max(500, Math.min(wanted[0], file - a.srcOffsetMs));
+                length.show(a.durationMs / 1000f, (float) longest.getAsDouble());
+            });
         }
         section(R.string.fadesLabel);
         slider(R.string.fadeIn, 0, 5, 0.1f, 0, a.fadeInMs / 1000f, "s", v -> a.fadeInMs = Math.round(v * 1000));
         slider(R.string.fadeOut, 0, 5, 0.1f, 0, a.fadeOutMs / 1000f, "s", v -> a.fadeOutMs = Math.round(v * 1000));
-        add(new Ui.SwitchRow(ed, R.drawable.ic_volume_x, ed.getString(R.string.mute), a.muted, on -> ed.commit(() -> a.muted = on)));
-        add(Ui.btn(ed, R.drawable.ic_fold_horizontal, I18n.t(ed, "Cut silence at both ends", "\u05D7\u05D9\u05EA\u05D5\u05DA \u05D4\u05E9\u05E7\u05D8 \u05D1\u05E9\u05E0\u05D9 \u05D4\u05E7\u05E6\u05D5\u05D5\u05EA",
-                "Cortar el silencio de los extremos", "Couper le silence aux deux bouts", "Stille an beiden Enden abschneiden"), () -> ed.sounds.cutSilence(a)));
+        LinearLayout list = Ui.col(ed, 8);
+        list.addView(new Ui.SwitchRow(ed, R.drawable.ic_audio_lines, ed.getString(R.string.duck), a.duck, on -> ed.commit(() -> a.duck = on)));
+        list.addView(new Ui.SwitchRow(ed, R.drawable.ic_volume_x, ed.getString(R.string.mute), a.muted, on -> ed.commit(() -> a.muted = on)));
+        list.addView(Ui.btn(ed, R.drawable.ic_activity, ed.getString(R.string.markBeats), () -> markBeats(a, now)));
+        if (own) list.addView(Ui.btn(ed, R.drawable.ic_fold_horizontal, ed.getString(R.string.cutSilence), () -> ed.sounds.cutSilence(a)));
+        add(list);
+    }
+
+    /** Puts markers where the music hits; cuts then stick to them. */
+    private void markBeats(AudioClip a, long durationMs) {
+        final AudioClip copy = a.copy();
+        new Thread(() -> {
+            java.util.List<Long> found = null;
+            try {
+                found = Beats.of(copy, durationMs);
+            } catch (Exception e) {
+                android.util.Log.w("NovaCut", "no beats", e);
+            }
+            final java.util.List<Long> beats = found;
+            ed.runOnUiThread(() -> {
+                if (ed.isFinishing() || ed.isDestroyed()) return;
+                if (beats == null) {
+                    ed.toast(ed.getString(R.string.mediaLoadFailed));
+                    return;
+                }
+                final int[] added = {0};
+                ed.commit(() -> added[0] = Beats.mark(ed.project, beats));
+                ed.toast(ed.getString(R.string.beatsMarked).replace("{n}", String.valueOf(added[0])));
+            });
+        }, "novacut-beats").start();
     }
 }

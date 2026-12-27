@@ -31,7 +31,7 @@ public class ThemeHelper {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_DARK, dark).commit();
     }
 
-    private static Typeface regular, medium, semi, bold, mono;
+    private static Typeface regular, medium, semi, bold, extra, mono, titleSerif, titleMono, titleDisplay;
 
     /** Loads the typefaces of the web editor: Heebo, and JetBrains Mono for numbers. Called when the app starts. */
     static void loadFonts(Context ctx) {
@@ -40,15 +40,25 @@ public class ThemeHelper {
             medium = ctx.getResources().getFont(R.font.heebo_medium);
             semi = ctx.getResources().getFont(R.font.heebo_semibold);
             bold = ctx.getResources().getFont(R.font.heebo_bold);
+            extra = ctx.getResources().getFont(R.font.heebo_extrabold);
             mono = ctx.getResources().getFont(R.font.jetbrains_mono);
+            titleSerif = ctx.getResources().getFont(R.font.title_serif);
+            titleMono = ctx.getResources().getFont(R.font.title_mono);
+            titleDisplay = ctx.getResources().getFont(R.font.title_display);
         } catch (Exception ignored) {
             // The system font is used instead.
         }
     }
 
-    /** @param weight 400 to 700, or -1 for numbers and code */
+    /** The typeface of a title in a video: the same files as in the web editor, so it is as wide in both. */
+    public static Typeface titleFont(String name) {
+        Typeface t = "serif".equals(name) ? titleSerif : "mono".equals(name) ? titleMono : "display".equals(name) ? titleDisplay : null;
+        return t != null ? t : font(800);
+    }
+
+    /** @param weight 400 to 700, 800 for titles in videos, or -1 for numbers and code */
     public static Typeface font(int weight) {
-        Typeface t = weight == Ui.MONO ? mono : weight >= Ui.BOLD ? bold : weight >= Ui.SEMI ? semi
+        Typeface t = weight == Ui.MONO ? mono : weight > Ui.BOLD ? extra : weight >= Ui.BOLD ? bold : weight >= Ui.SEMI ? semi
                 : weight >= Ui.MEDIUM ? medium : regular;
         if (t != null) return t;
         return weight == Ui.MONO ? Typeface.MONOSPACE : weight >= Ui.SEMI ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;

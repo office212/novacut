@@ -3,6 +3,7 @@ package com.novacut.mobile.ui;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -70,7 +71,7 @@ final class BrandTools {
         ed.imports.pickImage(uri -> new Thread(() -> {
             boolean ok = copyLogo(uri);
             ed.runOnUiThread(() -> {
-                ed.toast(ok ? "Logo uploaded" : "Logo copy failed");
+                ed.toast(ed.getString(ok ? R.string.logoSaved : R.string.logoFailed));
                 ed.renderShelf();
             });
         }).start());
@@ -103,26 +104,50 @@ final class BrandTools {
         return t;
     }
 
-    private Clip logoClip(String path, long startMs, float scale, float posY) {
+    /**
+     * The logo, right above the name. It has the whole frame, of which it takes {@code size}, or less if it is tall.
+     *
+     * @param shape  its width divided by its height
+     * @param bottom where it ends, from 0 (top of the frame) to 1
+     */
+    private Clip logoClip(String path, float shape, long startMs, float size, float bottom) {
+        float tall = Math.min(1, (float) ed.project.outW / ed.project.outH / shape); // the height of the whole logo in the frame, at full size
+        float scale = Math.min(size, 0.24f / tall);
         Clip c = new Clip();
         c.type = "image";
         c.src = path;
-        c.name = "Logo";
+        c.name = ed.getString(R.string.logo);
         c.pip = true;
+        c.pipCorner = Clip.FREE;
+        c.fit = "fit";
         c.startMs = startMs;
         c.durationMs = CARD_MS;
-        c.scale = scale;
-        c.posY = posY;
+        c.scale = Math.round(scale * 1000) / 1000f;
+        c.posY = Math.round((2 * bottom - scale * tall - 1) * 1000) / 1000f;
         return c;
+    }
+
+    /** The width of a picture divided by its height, or 0 if it can't be read. */
+    private static float shapeOf(String path) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        if (path != null) BitmapFactory.decodeFile(path, o);
+        return o.outWidth > 0 && o.outHeight > 0 ? (float) o.outWidth / o.outHeight : 0;
     }
 
     /** The name over the beginning of the video, and a dark card with everything at its end. */
     void addOpeningAndEnding() {
         String logo = logo(), phone = get("phone"), website = get("website");
+        float shape = shapeOf(logo);
         ed.commit(() -> {
-            if (logo != null) ed.project.clips.add(logoClip(logo, 0, 0.35f, -0.28f));
-            ed.project.textLayers.add(line(name(), 0, CARD_MS, 0.48f, 34, WHITE, "zoom"));
-            if (!phone.isEmpty()) ed.project.textLayers.add(line(phone, 300, CARD_MS, 0.62f, 22, Tokens.ACCENT, "fade"));
+            TextLayer name = line(name(), 0, CARD_MS, 0.48f, 34, WHITE, "zoom");
+            name.fx = "shadow"; // to be read over any picture
+            ed.project.textLayers.add(name);
+            if (!phone.isEmpty()) {
+                TextLayer t = line(phone, 300, CARD_MS, 0.62f, 22, Tokens.ACCENT, "fade");
+                t.fx = "shadow";
+                ed.project.textLayers.add(t);
+            }
 
             Clip card = new Clip();
             card.type = "color";
@@ -130,14 +155,17 @@ final class BrandTools {
             card.name = name();
             card.durationMs = CARD_MS;
             ed.project.clips.add(card);
-            ed.relayoutClips();
+            ed.project.relayoutClips();
             long from = card.startMs, to = from + CARD_MS;
-            if (logo != null) ed.project.clips.add(logoClip(logo, from, 0.4f, -0.22f));
             ed.project.textLayers.add(line(name(), from, to, 0.42f, 32, WHITE, "fade"));
             if (!phone.isEmpty()) ed.project.textLayers.add(line(phone, from + 200, to, 0.56f, 28, Tokens.ACCENT, "slide-up"));
             if (!website.isEmpty()) ed.project.textLayers.add(line(website, from + 400, to, 0.68f, 22, WHITE, "fade"));
+            if (shape > 0) {
+                ed.project.clips.add(logoClip(logo, shape, 0, 0.35f, 0.42f));
+                ed.project.clips.add(logoClip(logo, shape, from, 0.4f, 0.36f));
+            }
         });
-        ed.toast("Brand intro/outro added");
+        ed.toast(ed.getString(R.string.brandAdded));
     }
 
     // ---------- Before and after ----------
@@ -145,7 +173,7 @@ final class BrandTools {
     /** Compares two photos and puts them on the timeline one after the other, each with its label. */
     void openBeforeAfter() {
         ed.pause();
-        Sheet s = new Sheet(ed, I18n.t(ed, "Before and after", "\u05DC\u05E4\u05E0\u05D9 \u05D5\u05D0\u05D7\u05E8\u05D9", "Antes y despu\u00E9s", "Avant et apr\u00E8s", "Vorher und nachher"));
+        Sheet s = new Sheet(ed, ed.getString(R.string.beforeAfter));
         final String[] photos = new String[2];
         int found = 0;
         for (Clip c : ed.project.clips) {
@@ -165,7 +193,7 @@ final class BrandTools {
         Ui.Grid pick = Ui.Grid.columns(ed, 2, 8);
         for (int i = 0; i < 2; i++) {
             final int at = i;
-            pick.addView(Ui.btn(ed, R.drawable.ic_image, ed.tr(i == 0 ? "Before photo" : "After photo"), () -> ed.imports.pickImage(uri -> {
+            pick.addView(Ui.btn(ed, R.drawable.ic_image, ed.getString(i == 0 ? R.string.beforePhoto : R.string.afterPhoto), () -> ed.imports.pickImage(uri -> {
                 String path = ed.files.copyPickedImage(uri);
                 if (path == null) return;
                 photos[at] = path;
@@ -181,29 +209,30 @@ final class BrandTools {
         s.show();
     }
 
-    private Clip photo(String src, String name) {
+    private Clip photo(String src, int name) {
         Clip c = new Clip();
         c.type = "image";
         c.src = src;
-        c.name = ed.tr(name);
+        c.name = ed.getString(name);
         c.durationMs = CARD_MS;
         return c;
     }
 
     private void addPair(String before, String after) {
-        Clip a = photo(before, "Before"), b = photo(after, "After");
+        Clip a = photo(before, R.string.beforeName), b = photo(after, R.string.afterName);
         b.transitionIn = "fade";
         ed.commit(() -> {
+            ed.project.dropStarter();
             ed.project.appendClip(a);
             ed.project.appendClip(b);
-            ed.relayoutClips();
+            ed.project.relayoutClips();
             for (Clip c : new Clip[]{a, b}) {
-                TextLayer t = line(BeforeAfterSliderView.label(ed, c == a), c.startMs, c.startMs + CARD_MS, 0.12f, 30, c == a ? WHITE : Tokens.ACCENT, "none");
+                TextLayer t = line(ed.getString(c == a ? R.string.beforeLabel : R.string.afterLabel), c.startMs, c.startMs + CARD_MS, 0.12f, 30, c == a ? WHITE : Tokens.ACCENT, "none");
                 t.bgColor = 0xCC000000;
                 ed.project.textLayers.add(t);
             }
             ed.choose(a);
         });
-        ed.toast("Before/after added to timeline");
+        ed.toast(ed.getString(R.string.beforeAfterAdded));
     }
 }

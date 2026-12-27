@@ -8,6 +8,8 @@ import android.graphics.Rect;
 import android.view.MotionEvent;
 import android.view.View;
 
+import com.novacut.mobile.R;
+
 /** Two photos on top of each other, with a line between them that can be dragged. */
 final class BeforeAfterSliderView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -24,11 +26,6 @@ final class BeforeAfterSliderView extends View {
         this.before = before;
         this.after = after;
         invalidate();
-    }
-
-    static String label(Context ctx, boolean before) {
-        return before ? I18n.t(ctx, "BEFORE", "\u05DC\u05E4\u05E0\u05D9", "ANTES", "AVANT", "VORHER")
-                : I18n.t(ctx, "AFTER", "\u05D0\u05D7\u05E8\u05D9", "DESPU\u00C9S", "APR\u00C8S", "NACHHER");
     }
 
     @Override
@@ -49,7 +46,7 @@ final class BeforeAfterSliderView extends View {
         c.clipRect(0, 0, x, h);
         cover(c, before, w, h);
         c.restore();
-        drawCurtain(c, x, w, h, label(getContext(), true), label(getContext(), false), paint, Ui.dp(getContext(), 1));
+        drawCurtain(c, x, w, h, getContext().getString(R.string.beforeLabel), getContext().getString(R.string.afterLabel), paint, Ui.dp(getContext(), 1));
     }
 
     /** The line with its handle, and a badge on each side (null for none). Also drawn over the editor's preview. */

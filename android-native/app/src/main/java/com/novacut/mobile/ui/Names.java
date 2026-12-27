@@ -3,9 +3,14 @@ package com.novacut.mobile.ui;
 import android.content.Context;
 
 import com.novacut.mobile.R;
+import com.novacut.mobile.StudioData;
 import com.novacut.mobile.models.AudioClip;
 import com.novacut.mobile.models.Clip;
 import com.novacut.mobile.models.TextLayer;
+import com.novacut.mobile.render.Look;
+
+import org.json.JSONArray;
+import org.json.JSONException;
 
 import java.util.Locale;
 
@@ -14,67 +19,78 @@ final class Names {
     private Names() {
     }
 
-    static final String[] FILTERS = {"none", "vivid", "warm", "cool", "bw", "sepia", "vignette", "vhs", "film8mm"};
-    static final String[] TRANSITIONS = {"none", "fade", "slide", "zoom", "wipe", "glitch"};
-    static final String[] ENTRANCES = {"none", "fade", "slide-up", "slide-down", "zoom", "pop", "typewriter"};
+    static final String[] FILTERS = Look.IDS.toArray(new String[0]);
+    static final String[] TRANSITIONS = list(StudioData.TRANSITIONS);
+    static final String[] ENTRANCES = {"none", "fade", "slide-up", "slide-down", "zoom", "pop", "bounce", "typewriter", "karaoke"};
+    static final String[] EXITS = {"none", "fade", "slide-down", "zoom"};
+    static final String[] TEXT_EFFECTS = {"none", "shadow", "glow"};
     static final String[] FONTS = {"sans", "serif", "mono", "display"};
+    static final String[] FITS = {"fill", "blur", "fit"};
     static final String[] SPLITS = {"none", "left", "right", "top", "bottom"};
     static final String[] SHAPES = {"arrow", "circle", "rect", "line", "pixelate"};
-    /** The backgrounds that the renderer draws, with their names on the web. */
-    static final String[][] SCENES = {{"scene:neon", "Neon City"}, {"scene:sunset", "Sunset Waves"}, {"scene:aurora", "Northern Aurora"},
-            {"scene:cyber", "Matrix Grid"}, {"scene:gold", "Luxury Gold"}};
+    static final int[] SHAPE_ICONS = {R.drawable.ic_move_right, R.drawable.ic_circle, R.drawable.ic_square, R.drawable.ic_minus, R.drawable.ic_grid_3x3};
+    /** The built-in backgrounds and their names. */
+    static final String[][] SCENES;
 
-    static String filter(Context ctx, String id) {
-        switch (id == null ? "" : id) {
-            case "vivid": return ctx.getString(R.string.filter_vivid);
-            case "warm": return ctx.getString(R.string.filter_warm);
-            case "cool": return ctx.getString(R.string.filter_cool);
-            case "bw": return ctx.getString(R.string.filter_bw);
-            case "sepia": return ctx.getString(R.string.filter_sepia);
-            case "vignette": return ctx.getString(R.string.filter_vignette);
-            case "vhs": return ctx.getString(R.string.filter_vhs);
-            case "film8mm": return ctx.getString(R.string.filter_film8mm);
-            default: return ctx.getString(R.string.filter_none);
+    static {
+        try {
+            JSONArray scenes = new JSONArray(StudioData.SCENES);
+            SCENES = new String[scenes.length()][];
+            for (int i = 0; i < SCENES.length; i++) SCENES[i] = new String[]{"scene:" + scenes.getJSONArray(i).getString(0), scenes.getJSONArray(i).getString(1)};
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
         }
     }
 
-    /** Transitions, entrances and halves of the picture. */
-    static String choice(Context ctx, String id) {
-        switch (id == null ? "" : id) {
-            case "fade": return ctx.getString(R.string.choice_fade);
-            case "slide": return ctx.getString(R.string.choice_slide);
-            case "slide-up": return ctx.getString(R.string.choice_slide_up);
-            case "slide-down": return ctx.getString(R.string.choice_slide_down);
-            case "zoom": return ctx.getString(R.string.choice_zoom);
-            case "wipe": return ctx.getString(R.string.choice_wipe);
-            case "glitch": return ctx.getString(R.string.choice_glitch);
-            case "pop": return ctx.getString(R.string.choice_pop);
-            case "typewriter": return ctx.getString(R.string.choice_typewriter);
-            case "left": return ctx.getString(R.string.choice_left);
-            case "right": return ctx.getString(R.string.choice_right);
-            case "top": return ctx.getString(R.string.choice_top);
-            case "bottom": return ctx.getString(R.string.choice_bottom);
-            default: return ctx.getString(R.string.choice_none);
+    static String[] list(String json) {
+        try {
+            return MagicEdit.strings(new JSONArray(json));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
         }
+    }
+
+    /** The web's text for something that has an id; {@code rest} for an id that has none. */
+    private static String of(Context ctx, String kind, String id, String rest) {
+        int text = WebText.of(kind + "_" + id);
+        return ctx.getString(text != 0 ? text : WebText.of(kind + "_" + rest));
+    }
+
+    static String filter(Context ctx, String id) {
+        return of(ctx, "filter", id, "none");
+    }
+
+    /** Transitions, entrances, exits and halves of the picture. */
+    static String choice(Context ctx, String id) {
+        return of(ctx, "choice", id, "none");
     }
 
     static String font(Context ctx, String id) {
-        switch (id == null ? "" : id) {
-            case "serif": return ctx.getString(R.string.font_serif);
-            case "mono": return ctx.getString(R.string.font_mono);
-            case "display": return ctx.getString(R.string.font_display);
-            default: return ctx.getString(R.string.font_sans);
-        }
+        return of(ctx, "font", id, "sans");
     }
 
     static String shape(Context ctx, String id) {
-        switch (id == null ? "" : id) {
-            case "circle": return ctx.getString(R.string.shape_circle);
-            case "rect": return ctx.getString(R.string.shape_rect);
-            case "line": return ctx.getString(R.string.shape_line);
-            case "pixelate": return I18n.t(ctx, "Pixelate", "\u05E4\u05D9\u05E7\u05E1\u05D5\u05DC", "Pixelar", "Pixeliser", "Verpixeln");
-            default: return ctx.getString(R.string.shape_arrow);
-        }
+        return of(ctx, "shape", id, "arrow");
+    }
+
+    static String textEffect(Context ctx, String id) {
+        return of(ctx, "fx", id, "none");
+    }
+
+    static String fit(Context ctx, String id) {
+        return of(ctx, "fit", id, "fill");
+    }
+
+    static String motion(Context ctx, String id) {
+        return of(ctx, "motion", id, "none");
+    }
+
+    static String category(Context ctx, String id) {
+        return of(ctx, "musicCat", id, "all");
+    }
+
+    static String effect(Context ctx, String id) {
+        return of(ctx, "sfx", id, "pop");
     }
 
     static String clip(Context ctx, Clip c) {
@@ -97,34 +113,6 @@ final class Names {
 
     static String text(TextLayer t) {
         return t.text == null ? "" : t.text;
-    }
-
-    static String mood(Context ctx, String id) {
-        switch (id) {
-            case "upbeat": return I18n.t(ctx, "Upbeat", "\u05E7\u05E6\u05D1\u05D9", "Alegre", "Entra\u00EEnant", "Fr\u00F6hlich");
-            case "dramatic": return I18n.t(ctx, "Dramatic", "\u05D3\u05E8\u05DE\u05D8\u05D9", "Dram\u00E1tica", "Dramatique", "Dramatisch");
-            default: return I18n.t(ctx, "Calm", "\u05E8\u05D2\u05D5\u05E2", "Tranquila", "Calme", "Ruhig");
-        }
-    }
-
-    static String moodSub(Context ctx, String id) {
-        switch (id) {
-            case "upbeat": return I18n.t(ctx, "Bright arpeggio, 120 BPM", "\u05DE\u05E0\u05D2\u05D9\u05E0\u05D4 \u05DE\u05D4\u05D9\u05E8\u05D4, 120 BPM",
-                    "Arpegio brillante, 120 BPM", "Arp\u00E8ge vif, 120 BPM", "Helles Arpeggio, 120 BPM");
-            case "dramatic": return I18n.t(ctx, "Deep pulse and dark pads", "\u05E4\u05E2\u05D9\u05DE\u05D5\u05EA \u05E2\u05DE\u05D5\u05E7\u05D5\u05EA \u05D5\u05E6\u05DC\u05D9\u05DC\u05D9\u05DD \u05DB\u05D4\u05D9\u05DD",
-                    "Pulso profundo y tonos oscuros", "Pulsation profonde et nappes sombres", "Tiefer Puls, dunkle Fl\u00E4chen");
-            default: return I18n.t(ctx, "Soft piano-like pads", "\u05E6\u05DC\u05D9\u05DC\u05D9\u05DD \u05E8\u05DB\u05D9\u05DD \u05D1\u05E1\u05D2\u05E0\u05D5\u05DF \u05E4\u05E1\u05E0\u05EA\u05E8",
-                    "Tonos suaves tipo piano", "Nappes douces fa\u00E7on piano", "Weiche, klavier\u00E4hnliche Fl\u00E4chen");
-        }
-    }
-
-    static String effect(Context ctx, String id) {
-        switch (id) {
-            case "ding": return ctx.getString(R.string.sfx_ding);
-            case "whoosh": return ctx.getString(R.string.sfx_whoosh);
-            case "click": return ctx.getString(R.string.sfx_click);
-            default: return ctx.getString(R.string.sfx_pop);
-        }
     }
 
     static String cancel(Context ctx) {

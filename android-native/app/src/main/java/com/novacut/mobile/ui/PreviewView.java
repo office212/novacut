@@ -31,7 +31,7 @@ public class PreviewView extends View
     private TimelineRenderer renderer;
 
     private boolean playing = false;
-    private boolean loopPlayback = false;
+    private boolean loopPlayback = true; // as in the web editor
     private long timeMs = 0;
     private volatile long playStartMs = 0;
     private volatile long playStartUptime = 0;
@@ -66,6 +66,11 @@ public class PreviewView extends View
     private final RectF videoRect = new RectF();
     private final android.graphics.Path roundClip = new android.graphics.Path();
     private final RectF tempRect = new RectF();
+
+    /** How loud the sound is right now, of the left (0) or right (1) channel. */
+    float level(int channel) {
+        return playing && previewAudio != null ? previewAudio.level(channel) : 0;
+    }
 
     private Runnable onEnded;
 
@@ -266,7 +271,7 @@ public class PreviewView extends View
                 sb.append(a.id).append(':').append(a.src).append(':').append(a.startMs).append(':')
                         .append(a.durationMs).append(':').append(a.srcOffsetMs).append(':').append(a.volume)
                         .append(':').append(a.muted).append(':').append(a.solo).append(':')
-                        .append(a.fadeInMs).append(':').append(a.fadeOutMs).append('|');
+                        .append(a.fadeInMs).append(':').append(a.fadeOutMs).append(':').append(a.duck).append('|');
             }
         }
         sb.append('#');
@@ -284,7 +289,7 @@ public class PreviewView extends View
 
     public void setProject(Project p) {
         project = p;
-        timeMs = 0;
+        timeMs = p == null ? 0 : Math.min(1200, p.videoDurationMs()); // past the first title's entrance, as on the web
         playing = false;
         removeCallbacks(ticker);
         if (previewAudio != null) {

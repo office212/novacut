@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.graphics.RectF;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -20,6 +21,7 @@ import android.widget.TextView;
 
 import com.novacut.mobile.ProjectStore;
 import com.novacut.mobile.R;
+import com.novacut.mobile.audio.BuiltIn;
 import com.novacut.mobile.models.AudioClip;
 import com.novacut.mobile.models.Clip;
 import com.novacut.mobile.models.Project;
@@ -50,12 +52,15 @@ public class EditorActivity extends Activity {
     final Imports imports = new Imports(this);
     final Sounds sounds = new Sounds(this);
     final BrandTools brand = new BrandTools(this);
+    final MagicDialog magic = new MagicDialog(this);
     private final ExportFlow exports = new ExportFlow(this);
 
     /** The open part of the library, and the open tab of a clip's panel. */
     String shelf = "media", tab = "filter";
     /** The sound library shows effects instead of music. */
     boolean effectsOpen;
+    /** The kind of music the library shows. */
+    String musicOpen = "all";
     private String selectedId;
 
     private Shelf shelfPanel;
@@ -64,7 +69,7 @@ public class EditorActivity extends Activity {
     private ScrollView scroll;
     private TextView title, fps, timeNow, timeTotal, ratioName;
     private FrameLayout ratioSlot, stage;
-    private View playOverlay;
+    private View playOverlay, meter;
     private Ui.Btn playButton, loopButton, snapButton, gridButton, compareButton, undoButton, redoButton;
     private final List<LinearLayout> dockTabs = new ArrayList<>();
 
@@ -86,7 +91,7 @@ public class EditorActivity extends Activity {
     /** What goes on when the screen is made anew, in another language or theme. */
     private static final class Kept {
         Project project;
-        String shelf, tab, selectedId;
+        String shelf, tab, selectedId, musicOpen;
         boolean effectsOpen;
         ArrayDeque<String> undo, redo;
         Set<String> removedAudio;
@@ -102,6 +107,7 @@ public class EditorActivity extends Activity {
         k.tab = tab;
         k.selectedId = selectedId;
         k.effectsOpen = effectsOpen;
+        k.musicOpen = musicOpen;
         k.undo = undoStack;
         k.redo = redoStack;
         k.removedAudio = removedAudio;
@@ -125,6 +131,7 @@ public class EditorActivity extends Activity {
             tab = k.tab;
             selectedId = k.selectedId;
             effectsOpen = k.effectsOpen;
+            musicOpen = k.musicOpen;
             undoStack = k.undo;
             redoStack = k.redo;
             removedAudio = k.removedAudio;
@@ -154,9 +161,9 @@ public class EditorActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (sounds.isRecording()) sounds.stopRecording(); // the microphone never stays open in the background
         pause();
         sounds.stopListening();
-        if (sounds.isRecording()) sounds.stopRecording(); // the microphone never stays open in the background
         store.save(project);
         ProjectStore.flush(); // Android may end the app at any time from here on
     }
@@ -164,7 +171,7 @@ public class EditorActivity extends Activity {
     @Override
     protected void onDestroy() {
         thumbs.close();
-        removedAudio.addAll(sounds.close());
+        sounds.close();
         if (isFinishing()) store.deleteUnusedFiles(removedAudio);
         super.onDestroy();
     }
@@ -293,8 +300,8 @@ public class EditorActivity extends Activity {
             title.setText(name);
         }));
         bar.addView(title, new LinearLayout.LayoutParams(0, Ui.dp(this, Tokens.CONTROL), 1f));
-        undoButton = Ui.iconBtn(this, R.drawable.ic_undo_2, getString(R.string.undoBtn), () -> step(undoStack, redoStack, R.string.nothingToUndo, R.string.undone));
-        redoButton = Ui.iconBtn(this, R.drawable.ic_redo_2, getString(R.string.redoBtn), () -> step(redoStack, undoStack, R.string.nothingToRedo, R.string.redone));
+        undoButton = Ui.iconBtn(this, R.drawable.ic_undo_2, getString(R.string.undoBtn), this::undo);
+        redoButton = Ui.iconBtn(this, R.drawable.ic_redo_2, getString(R.string.redoBtn), this::redo);
         bar.addView(undoButton);
         bar.addView(redoButton);
         if (tablet) {
@@ -379,6 +386,11 @@ public class EditorActivity extends Activity {
         play.setContentDescription(getString(R.string.playPause));
         play.setOnClickListener(v -> togglePlay());
         playOverlay = play;
+        FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(Ui.WRAP, Ui.FILL, Gravity.END);
+        int room = Ui.dp(this, 12) - pad;
+        at.setMargins(room, room, room, room);
+        meter = new VuMeter(this, preview);
+        stage.addView(meter, at);
         stage.addView(play, new FrameLayout.LayoutParams(Ui.FILL, Ui.FILL, Gravity.CENTER));
         panel.addView(stage, wide ? new LinearLayout.LayoutParams(Ui.FILL, 0, 1f) : Ui.size(Ui.FILL, Ui.dp(this, 300)));
         return panel;
@@ -532,6 +544,27 @@ public class EditorActivity extends Activity {
         s.show();
     }
 
+    /** The shortcuts of the web editor, for a keyboard. A text field and a dialog get their keys first. */
+    @Override
+    public boolean onKeyDown(int key, KeyEvent e) {
+        if (e.isAltPressed()) return super.onKeyDown(key, e);
+        boolean ctrl = e.isCtrlPressed() || e.isMetaPressed();
+        Runnable act = null;
+        if (ctrl) {
+            if (key == KeyEvent.KEYCODE_Y || key == KeyEvent.KEYCODE_Z && e.isShiftPressed()) act = this::redo;
+            else if (key == KeyEvent.KEYCODE_Z) act = this::undo;
+        } else if (key == KeyEvent.KEYCODE_SPACE) act = this::togglePlay;
+        else if (key == KeyEvent.KEYCODE_S) act = this::splitSelected;
+        else if (key == KeyEvent.KEYCODE_D) act = this::duplicateSelected;
+        else if (key == KeyEvent.KEYCODE_FORWARD_DEL || key == KeyEvent.KEYCODE_DEL) act = this::deleteSelected;
+        else if (key == KeyEvent.KEYCODE_M) act = this::addMarker;
+        else if (key == KeyEvent.KEYCODE_DPAD_LEFT) act = () -> seek(preview.getTimeMs() - 100);
+        else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) act = () -> seek(preview.getTimeMs() + 100);
+        if (act == null) return super.onKeyDown(key, e);
+        act.run();
+        return true;
+    }
+
     // ---------- What is selected ----------
 
     /** The clip, text, shape or sound whose panel is open; null in an empty project. */
@@ -556,6 +589,11 @@ public class EditorActivity extends Activity {
     /** Selects something as part of a change; {@link #commit} shows it. */
     void choose(Object o) {
         selectedId = idOf(o);
+    }
+
+    /** The moment inside a clip that the playhead is at, or the nearest one. */
+    long timeIn(Clip c) {
+        return Math.max(0, Math.min(c.durationMs, preview.getTimeMs() - c.startMs));
     }
 
     void select(Object o) {
@@ -604,6 +642,14 @@ public class EditorActivity extends Activity {
     private void paintUndo() {
         undoButton.setAlpha(undoStack.isEmpty() ? 0.45f : 1);
         redoButton.setAlpha(redoStack.isEmpty() ? 0.45f : 1);
+    }
+
+    private void undo() {
+        step(undoStack, redoStack, R.string.nothingToUndo, R.string.undone);
+    }
+
+    private void redo() {
+        step(redoStack, undoStack, R.string.nothingToRedo, R.string.redone);
     }
 
     private void step(ArrayDeque<String> from, ArrayDeque<String> to, int nothing, int done) {
@@ -663,7 +709,6 @@ public class EditorActivity extends Activity {
         partly.outW = project.outW;
         partly.outH = project.outH;
         partly.fps = project.fps;
-        partly.canvasMode = project.canvasMode;
         List<Clip> clips = new ArrayList<>();
         for (Clip c : project.clips) {
             if (video || c == null) continue;
@@ -688,25 +733,16 @@ public class EditorActivity extends Activity {
         return partly;
     }
 
-    /** Main clips follow each other without gaps; small pictures stay where they are. */
-    void relayoutClips() {
-        long at = 0;
-        for (Clip c : project.clips) {
-            if (c == null || c.pip) continue;
-            c.startMs = at;
-            at += c.durationMs;
-        }
-    }
-
     /** How long a video or sound file is; 0 if that can't be told. */
     long sourceMs(String src) {
         if (src == null || src.isEmpty()) return 0;
+        if (BuiltIn.is(src)) return BuiltIn.ms(src);
         Long known = sourceMs.get(src);
         if (known == null) sourceMs.put(src, known = files.probeVideoDuration(src));
         return known;
     }
 
-    private long lengthOf(AudioClip a) {
+    long lengthOf(AudioClip a) {
         return a.durationMs > 0 ? a.durationMs : Math.max(0, sourceMs(a.src) - a.srcOffsetMs);
     }
 
@@ -727,25 +763,26 @@ public class EditorActivity extends Activity {
         for (Clip o : project.clips) {
             if (c == null && o != null && !o.pip && at > o.startMs + 200 && at < o.endMs() - 200) c = o;
         }
-        if (c == null || c.durationMs < 400) {
+        if (c == null) {
             toast(getString(R.string.selectClipToSplit));
             return;
         }
         final Clip first = c, second = c.copy();
-        final long cut = at - c.startMs <= 200 || at - c.startMs >= c.durationMs - 200 ? c.durationMs / 2 : at - c.startMs;
+        final long cut = at - c.startMs <= 300 || at - c.startMs >= c.durationMs - 300 ? c.durationMs / 2 : at - c.startMs;
         commit(() -> {
             long rest = first.durationMs - cut;
-            // Each part keeps its own piece of the file. Backwards, the second part shows the earlier piece.
+            // Each part keeps its own piece of the file and of the movement. Backwards, the second part shows the earlier piece.
+            second.sliceKeyframes(cut, first.durationMs);
+            first.sliceKeyframes(0, cut);
             boolean video = "video".equals(first.type) && !first.freezeFrame;
-            double speed = video && first.speed > 0 ? first.speed : 1;
-            if (video && first.reversed) first.srcStartMs += Math.round(rest * speed);
-            else second.srcStartMs += Math.round(cut * speed);
+            if (video && first.reversed) first.trimEnd(rest);
+            else if (video) second.srcStartMs += Math.round(cut * (first.speed > 0 ? first.speed : 1));
             second.durationMs = rest;
             second.startMs = first.startMs + cut;
             second.transitionIn = "none";
             first.durationMs = cut;
             project.clips.add(project.clips.indexOf(first) + 1, second);
-            relayoutClips();
+            project.relayoutClips();
             choose(second);
         });
         toast(getString(R.string.split) + " \u2713");
@@ -754,12 +791,12 @@ public class EditorActivity extends Activity {
     private void splitAudio(AudioClip a, long at) {
         long length = lengthOf(a);
         if (length < 1000) {
-            toast("Cannot split this clip");
+            toast(getString(R.string.cannotSplit));
             return;
         }
         long local = at - a.startMs, cut = local <= 200 || local >= length - 200 ? length / 2 : local;
         commit(() -> {
-            AudioClip second = copyOf(a);
+            AudioClip second = a.copy();
             second.startMs = a.startMs + cut;
             second.durationMs = length - cut;
             second.srcOffsetMs = a.srcOffsetMs + cut;
@@ -772,21 +809,6 @@ public class EditorActivity extends Activity {
         toast(getString(R.string.split) + " \u2713");
     }
 
-    private static AudioClip copyOf(AudioClip a) {
-        AudioClip b = new AudioClip();
-        b.type = a.type;
-        b.src = a.src;
-        b.name = a.name;
-        b.startMs = a.startMs;
-        b.durationMs = a.durationMs;
-        b.srcOffsetMs = a.srcOffsetMs;
-        b.volume = a.volume;
-        b.muted = a.muted;
-        b.fadeInMs = a.fadeInMs;
-        b.fadeOutMs = a.fadeOutMs;
-        return b;
-    }
-
     void duplicateSelected() {
         final Object now = selected();
         if (now == null) return;
@@ -795,40 +817,21 @@ public class EditorActivity extends Activity {
                 Clip c = (Clip) now, copy = c.copy();
                 if (c.pip) copy.startMs = c.endMs();
                 project.clips.add(project.clips.indexOf(c) + 1, copy);
-                relayoutClips();
+                project.relayoutClips();
                 choose(copy);
             } else if (now instanceof AudioClip) {
-                AudioClip a = (AudioClip) now, copy = copyOf(a);
+                AudioClip a = (AudioClip) now, copy = a.copy();
                 copy.startMs += lengthOf(a);
                 project.audioTracks.add(copy);
                 choose(copy);
             } else if (now instanceof TextLayer) {
-                TextLayer t = (TextLayer) now, copy = new TextLayer();
-                copy.text = t.text;
-                copy.startMs = t.startMs + 500;
-                copy.durationMs = t.durationMs;
-                copy.posX = t.posX;
-                copy.posY = t.posY;
-                copy.sizeSp = t.sizeSp;
-                copy.color = t.color;
-                copy.bgColor = t.bgColor;
-                copy.font = t.font;
-                copy.animIn = t.animIn;
-                copy.animOut = t.animOut;
+                TextLayer copy = ((TextLayer) now).copy();
+                copy.startMs += 500;
                 project.textLayers.add(copy);
                 choose(copy);
             } else {
-                ShapeLayer s = (ShapeLayer) now, copy = new ShapeLayer();
-                copy.shape = s.shape;
-                copy.startMs = s.startMs + 500;
-                copy.durationMs = s.durationMs;
-                copy.posX = s.posX;
-                copy.posY = s.posY;
-                copy.size = s.size;
-                copy.rotation = s.rotation;
-                copy.color = s.color;
-                copy.strokeWidth = s.strokeWidth;
-                copy.filled = s.filled;
+                ShapeLayer copy = ((ShapeLayer) now).copy();
+                copy.startMs += 500;
                 project.shapes.add(copy);
                 choose(copy);
             }
@@ -839,13 +842,17 @@ public class EditorActivity extends Activity {
     private void deleteSelected() {
         final Object now = selected();
         if (now == null) return;
+        if (now instanceof Clip && project.clips.size() <= 1) {
+            toast(getString(R.string.keepOneClip));
+            return;
+        }
         commit(() -> {
             if (now instanceof AudioClip && ((AudioClip) now).src != null) removedAudio.add(((AudioClip) now).src); // the file stays for Undo
             project.clips.remove(now);
             project.textLayers.remove(now);
             project.shapes.remove(now);
             project.audioTracks.remove(now);
-            relayoutClips();
+            project.relayoutClips();
             choose(null);
         });
         toast(getString(R.string.delete) + " \u2713");
@@ -869,7 +876,7 @@ public class EditorActivity extends Activity {
         else {
             commit(() -> {
                 for (Clip c : project.clips) c.durationMs = Math.max(500, Math.round(c.durationMs * (double) sound / video));
-                relayoutClips();
+                project.relayoutClips();
             });
             toast(getString(R.string.fitVideoToAudio) + " \u2713");
         }
@@ -947,7 +954,7 @@ public class EditorActivity extends Activity {
                     if (edge != 0) {
                         c.srcStartMs = Math.max(0, offset);
                         c.durationMs = duration;
-                        relayoutClips();
+                        project.relayoutClips();
                     } else if (c.pip) c.startMs = start;
                 } else if (target instanceof AudioClip) {
                     AudioClip a = (AudioClip) target;
@@ -984,7 +991,7 @@ public class EditorActivity extends Activity {
                 project.clips.remove(clip);
                 if (before == null) project.clips.add(clip);
                 else project.clips.add(project.clips.indexOf(before), clip);
-                relayoutClips();
+                project.relayoutClips();
             }
 
             @Override
@@ -1092,7 +1099,8 @@ public class EditorActivity extends Activity {
     }
 
     private void togglePlay() {
-        if (preview.isPlaying()) pause();
+        if (sounds.isRecording()) sounds.stopRecording(); // it plays along
+        else if (preview.isPlaying()) pause();
         else play();
     }
 
@@ -1110,14 +1118,27 @@ public class EditorActivity extends Activity {
     };
 
     /** Playback began or ended, or the playhead was moved. */
-    private void syncPlay() {
+    void syncPlay() {
         boolean on = preview.isPlaying();
+        if (!on && sounds.isRecording() && preview.getTimeMs() >= project.videoDurationMs()) sounds.stopRecording(); // the video is over
         playButton.setIcon(on ? R.drawable.ic_pause_filled : R.drawable.ic_play_filled);
         playOverlay.setVisibility(on ? View.GONE : View.VISIBLE);
         timeline.sync();
+        meter.invalidate();
         preview.removeCallbacks(clock);
         clock.run();
+        preview.removeCallbacks(followMovement);
+        if (!on) preview.postDelayed(followMovement, 80);
     }
+
+    private long movementShown = -1;
+    /** The sliders of a clip that moves show where it is at the playhead. */
+    private final Runnable followMovement = () -> {
+        Clip c = selected() instanceof Clip ? (Clip) selected() : null;
+        if (c == null || c.keyframes.isEmpty() || !(tab.equals("transform") || tab.equals("adjust")) || movementShown == preview.getTimeMs()) return;
+        movementShown = preview.getTimeMs();
+        inspector.render();
+    };
 
     private void showTime() {
         timeNow.setText(Names.time(preview.getTimeMs()));

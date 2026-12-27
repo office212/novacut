@@ -24,13 +24,28 @@ public class TextLayer {
     public String font = "sans";
 
     // Animation
-    /** "none", "fade", "slide-up", "slide-down", "zoom", "typewriter" */
+    /** "none", "shadow" or "glow" */
+    public String fx = "none";
+    /** Width of the outline: 0 to 6. */
+    public float stroke = 0f;
+    public int strokeColor = Color.BLACK;
+
+    /** "none", "fade", "slide-up", "slide-down", "zoom", "pop", "bounce", "typewriter", "karaoke" */
     public String animIn = "none";
-    /** "none", "fade" */
+    /** "none", "fade", "slide-down", "zoom" */
     public String animOut = "none";
+
+    /** Added by Magic Edit: the next run takes it out again. */
+    public boolean magic = false;
 
     public long endMs() {
         return startMs + durationMs;
+    }
+
+    public TextLayer copy() {
+        TextLayer t = fromJson(toJson());
+        t.id = UUID.randomUUID().toString();
+        return t;
     }
 
     public JSONObject toJson() {
@@ -48,6 +63,10 @@ public class TextLayer {
             o.put("font", font);
             o.put("animIn", animIn);
             o.put("animOut", animOut);
+            o.put("fx", fx);
+            o.put("stroke", stroke);
+            o.put("strokeColor", strokeColor);
+            if (magic) o.put("magic", true);
         } catch (Exception ignored) {}
         return o;
     }
@@ -66,6 +85,10 @@ public class TextLayer {
         t.font = o.optString("font", "sans");
         t.animIn = o.optString("animIn", "none");
         t.animOut = o.optString("animOut", "none");
+        t.fx = o.optString("fx", "none");
+        t.magic = o.optBoolean("magic", false);
+        t.stroke = (float) o.optDouble("stroke", 0);
+        t.strokeColor = o.optInt("strokeColor", Color.BLACK);
         return t;
     }
 }

@@ -35,6 +35,9 @@ final class Settings {
         language.addView(Ui.icon(a, R.drawable.ic_globe, t.text, 18));
         s.add(Ui.group(a, a.getString(R.string.language), language));
 
+        s.add(Ui.group(a, a.getString(R.string.shortcuts), Ui.facts(a, key(a, R.string.playPause, "Space"), key(a, R.string.stepKeys, "\u2190  \u2192"), key(a, R.string.split, "S"),
+                key(a, R.string.duplicate, "D"), key(a, R.string.delete, "Del"), key(a, R.string.marker, "M"), key(a, R.string.undoBtn, "Ctrl+Z"), key(a, R.string.redoBtn, "Ctrl+Y"))));
+
         String version = "";
         try {
             version = " v" + a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName;
@@ -54,6 +57,10 @@ final class Settings {
         });
         s.add(link);
         s.show();
+    }
+
+    private static String[] key(Activity a, int name, String key) {
+        return new String[]{a.getString(name), key};
     }
 
     private static void openLanguages(Activity a, boolean thenSettings) {

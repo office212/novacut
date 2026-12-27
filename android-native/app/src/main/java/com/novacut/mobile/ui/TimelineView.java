@@ -18,6 +18,7 @@ import android.view.ViewConfiguration;
 import android.widget.OverScroller;
 
 import com.novacut.mobile.R;
+import com.novacut.mobile.audio.BuiltIn;
 import com.novacut.mobile.audio.SoundFiles;
 import com.novacut.mobile.models.AudioClip;
 import com.novacut.mobile.models.Clip;
@@ -487,6 +488,7 @@ public class TimelineView extends View {
             c.drawText(details((Clip) o), at, top + dp(39), text);
         }
         c.restore();
+        if (o instanceof Clip) drawKeyframes(c, (Clip) o, left, w, top + h - dp(8));
         if (o != selected()) return;
         line.setStyle(Paint.Style.STROKE);
         line.setColor(Tokens.ACCENT);
@@ -497,6 +499,21 @@ public class TimelineView extends View {
         for (float side : new float[]{left - dp(2), left + w - dp(5)}) {
             tile.set(side, top + h * 0.16f, side + dp(7), top + h * 0.84f);
             c.drawRoundRect(tile, dp(3), dp(3), fill);
+        }
+    }
+
+    /** A small diamond where a clip has a keyframe. */
+    private void drawKeyframes(Canvas c, Clip k, float left, float w, float y) {
+        if (w < dp(12)) return;
+        for (Clip.Pose key : k.keyframes) {
+            float at = Math.max(left + dp(6), Math.min(left + w - dp(6), left + Math.min(key.t, k.durationMs) * pxPerMs()));
+            fill.setColor(0xFFFFFFFF);
+            diamond(c, at, y, dp(4.25f), dp(4.25f));
+            line.setStyle(Paint.Style.STROKE);
+            line.setColor(Tokens.ACCENT);
+            line.setStrokeWidth(dp(1.5f));
+            c.drawPath(path, line);
+            line.setStyle(Paint.Style.FILL);
         }
     }
 
@@ -557,7 +574,8 @@ public class TimelineView extends View {
         fill.setColor(0x57FFFFFF);
         for (int i = Math.max(0, (int) ((dp(Tokens.TL_HEADER) - left) / dp(4))); left + i * dp(4) < Math.min(left + w, getWidth()); i++) {
             int at = (int) ((a.srcOffsetMs + i * dp(4) / pxPerMs()) / WAVE_MS);
-            float bar = Math.max(dp(2), (at < p.length ? Math.min(1, p[at]) : 0) * (h - dp(6)));
+            // A sound that is longer than its file begins again.
+            float bar = Math.max(dp(2), (p.length > 0 ? Math.min(1, p[at % p.length]) : 0) * (h - dp(6)));
             c.drawRect(left + i * dp(4), top + (h - bar) / 2, left + i * dp(4) + dp(2.2f), top + (h + bar) / 2, fill);
         }
     }
@@ -652,7 +670,7 @@ public class TimelineView extends View {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             float[] peaks = new float[0];
             try {
-                peaks = SoundFiles.peaks(src, 0, 0, WAVE_MS);
+                peaks = SoundFiles.peaks(BuiltIn.is(src) ? BuiltIn.file(src).getPath() : src, 0, 0, WAVE_MS);
             } catch (Exception ignored) {
                 // No waveform; the block is still usable.
             }
@@ -824,7 +842,8 @@ public class TimelineView extends View {
             }
             long file = listener == null ? 0 : listener.probeNaturalMs(target);
             long before = Math.round(baseOff / pace);
-            long after = file > 0 ? Math.max(0, Math.round((file - baseOff) / pace) - baseDur) : roomAfter;
+            // Sounds begin again when their file is over, so only pictures end with it.
+            long after = file > 0 && target instanceof Clip ? Math.max(0, Math.round((file - baseOff) / pace) - baseDur) : roomAfter;
             roomBefore = backwards ? after : before;
             roomAfter = backwards ? before : after;
         }

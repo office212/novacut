@@ -251,9 +251,9 @@ public abstract class ScreenTour {
     }
 
     final EditorActivity demo(MainActivity home) throws Exception {
-        String lang = home.getResources().getConfiguration().getLocales().get(0).getLanguage();
-        tap(home, lang.equals("iw") || lang.equals("he") ? "\u05E1\u05E8\u05D8\u05D5\u05DF \u05D4\u05D3\u05D2\u05DE\u05D4"
-                : lang.equals("fr") ? "D\u00E9mo" : lang.equals("en") ? "Demo reel" : "Demo");
+        String name = home.getString(R.string.demoReel), lang = home.getString(R.string.code);
+        if (find(home.getWindow().getDecorView(), name) != null) tap(home, name);
+        else tap(home, lang.equals("HE") ? "\u05E1\u05E8\u05D8\u05D5\u05DF \u05D4\u05D3\u05D2\u05DE\u05D4" : lang.equals("FR") ? "D\u00E9mo" : lang.equals("EN") ? "Demo reel" : "Demo"); // all were deleted
         Intent i = Shadows.shadowOf(home).getNextStartedActivity();
         assertTrue(i != null);
         return Robolectric.buildActivity(EditorActivity.class, i).setup().get();
@@ -262,7 +262,7 @@ public abstract class ScreenTour {
     /** From the projects to the editor, and through all its panels and dialogs. */
     final void tour() throws Exception {
         MainActivity home = home();
-        shot(home, "home-empty");
+        shot(home, "home");
         EditorActivity ed = demo(home);
         // The pictures in the timeline load when they are first drawn.
         for (int i = 0; pictures && i < 4; i++) shot(ed, "editor");
@@ -300,6 +300,10 @@ public abstract class ScreenTour {
         shot(ed, "textins");
         tapTrack(ed, TimelineView.SHAPE, 1000);
         shot(ed, "shapeins");
-        shot(home(), "home");
+        tapTrack(ed, TimelineView.AUDIO, 1000);
+        shot(ed, "audioins");
+        ProjectStore store = new ProjectStore(RuntimeEnvironment.getApplication());
+        for (Project p : store.listAll()) store.delete(p.id);
+        shot(home(), "home-empty");
     }
 }

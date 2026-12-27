@@ -2,6 +2,8 @@
 // - Tokens.java: the colors and sizes of app/css/editor.css and the timeline colors of app/js/timeline.js
 // - res/values*/web_strings.xml: the web editor's texts in every language
 // - res/drawable/ic_*.xml: Lucide icons
+// - StudioData.java: the music, sound effects, looks, transitions, movements and Magic Edit styles of app/js
+// - WebText.java: the names of all of these, and their icons, by the web editor's keys
 // To use another text or icon in the app, name it in Java, R.string.<key of app/js/i18n*.js> or
 // R.drawable.ic_<lucide_name>, and run: npm run build:android-design
 // An icon that ends in _filled is drawn as a solid shape.
@@ -95,6 +97,74 @@ ${all.map(n => `        this.${n} = ${n};`).join('\n')}
   return names.length + tl.length;
 }
 
+/** What the web editor's code says about its music, looks and styles, for the app's own synthesizer and renderer. */
+function writeStudio() {
+  // Texts stay keys here, "@demoReel" for example: the app has them in every language.
+  const NAMES = { he: new Proxy({}, { get: (_, key) => `@${String(key)}` }) };
+  const from = (files, names) => JSON.parse(vm.runInNewContext(`${files.map(f => read(`app/js/${f}.js`)).join('\n')}\n;JSON.stringify({ ${names} })`, { I18N: NAMES }));
+  const { SCALES, KITS, VOICES, MUSIC_TRACKS, MUSIC_CATEGORIES, SFX_LIST } = from(['music'], 'SCALES, KITS, VOICES, MUSIC_TRACKS, MUSIC_CATEGORIES, SFX_LIST');
+  const { MAGIC_STYLES, MAGIC_LENGTHS, MAGIC_MOVING } = from(['magic'], 'MAGIC_STYLES, MAGIC_LENGTHS, MAGIC_MOVING');
+  const { LOOKS, TRANSITIONS } = from(['render'], 'LOOKS, TRANSITIONS');
+  const { MOTION_PRESETS } = from(['motion'], 'MOTION_PRESETS');
+  const { SCENES } = from(['shelf'], 'SCENES');
+  const { DEMOS } = from(['state'], 'DEMOS: createDefaultProjects().map(p => Object.assign(p, { createdAt: 0 }))');
+  const data = {
+    SCALES, KITS, VOICES, TRACKS: MUSIC_TRACKS, CATEGORIES: MUSIC_CATEGORIES, EFFECTS: SFX_LIST, LOOKS, TRANSITIONS,
+    MOTIONS: MOTION_PRESETS, SCENES, STYLES: MAGIC_STYLES, LENGTHS: MAGIC_LENGTHS, MOVING: MAGIC_MOVING, DEMOS
+  };
+  const quote = (value) => JSON.stringify(JSON.stringify(value)).replace(/[^\x20-\x7e]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0').toUpperCase()}`);
+  // A list goes on one line per item, so that a change is easy to see.
+  const text = (value) => (Array.isArray(value) && typeof value[0] === 'object'
+    ? `"["\n            + ${value.map(quote).join(' + ","\n            + ')} + "]"` : quote(value));
+  writeFileSync(join(main, 'java/com/novacut/mobile/StudioData.java'), `package com.novacut.mobile;
+
+/**
+ * The music, sound effects, looks, transitions, movements, Magic Edit styles and first projects, as JSON, the same as on the web.
+ * ${NOTE}
+ * They come from music.js, magic.js, render.js, motion.js, shelf.js and state.js in app/js.
+ */
+public final class StudioData {
+    private StudioData() {
+    }
+
+${Object.entries(data).map(([name, value]) => `    public static final String ${name} = ${text(value)};`).join('\n')}
+}
+`);
+  const texts = vm.runInNewContext(`${read('app/js/i18n.js')}\n${read('app/js/i18n-ui.js')}\n;I18N`);
+  const groups = /^(filter|choice|sfx|musicCat|magic|magicSub|motion|fx|font|shape|fit)_/;
+  const cases = (names, line) => names.map(line).join('\n');
+  writeFileSync(join(ui, 'WebText.java'), `package com.novacut.mobile.ui;
+
+import com.novacut.mobile.R;
+
+/**
+ * The web editor's names for everything that has an id, and their icons.
+ * ${NOTE}
+ */
+final class WebText {
+    private WebText() {
+    }
+
+    /** The text with a key of app/js/i18n*.js, or 0. */
+    static int of(String key) {
+        switch (key) {
+${cases(Object.keys(texts.en).filter(k => groups.test(k)).sort(), k => `            case "${k}": return R.string.${k.replace(/-/g, '_')};`)}
+            default: return 0;
+        }
+    }
+
+    /** The icon of a Magic Edit style. */
+    static int icon(String name) {
+        switch (name) {
+${cases([...new Set(MAGIC_STYLES.map(s => s.icon))].sort(), n => `            case "${n}": return R.drawable.ic_${n.replace(/-/g, '_')};`)}
+            default: return R.drawable.ic_sparkles;
+        }
+    }
+}
+`);
+  return MUSIC_TRACKS.length + SFX_LIST.length + Object.keys(LOOKS).length + TRANSITIONS.length + MAGIC_STYLES.length;
+}
+
 /** Every R.<type>.<name> in the app's code. */
 function used(type) {
   const found = new Set();
@@ -167,4 +237,4 @@ ${paths(svg).map(d => `    <path android:pathData="${d}" android:strokeColor="#F
   return names.length;
 }
 
-console.log(`Android design: ${writeTokens()} colors, ${writeStrings()} texts, ${writeIcons()} icons`);
+console.log(`Android design: ${writeTokens()} colors, ${writeStudio()} sounds, looks and styles, ${writeStrings()} texts, ${writeIcons()} icons`);
