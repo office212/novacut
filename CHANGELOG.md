@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.4.0] - 2026-12-27
+
 NovaCut has a new design, and it is the same one in the browser, in NovaCut Web and in NovaCut Pro for Android. So are the tools: what one can do, the other can do too.
 
 ### Added
@@ -235,7 +237,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.3.2...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.4.0...HEAD
+[96.4.0]: https://github.com/office212/novacut/compare/v96.3.2...v96.4.0
 [96.3.2]: https://github.com/office212/novacut/compare/v96.3.1...v96.3.2
 [96.3.1]: https://github.com/office212/novacut/compare/v96.3.0...v96.3.1
 [96.3.0]: https://github.com/office212/novacut/compare/v96.2.3...v96.3.0
