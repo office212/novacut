@@ -39,11 +39,21 @@ def shot(name, wait=1.5):
     print("saved", name, flush=True)
 
 
+def described():
+    """Android's description of the screen. A busy emulator sometimes gives an empty one: then ask again."""
+    for _ in range(5):
+        adb("shell", "rm", "-f", "/sdcard/ui.xml")
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+        parts = re.findall(r"<node [^>]*>", adb("shell", "cat", "/sdcard/ui.xml"))
+        if len(parts) > 3:
+            return parts
+        time.sleep(1.5)
+    return parts
+
+
 def nodes():
-    adb("shell", "rm", "-f", "/sdcard/ui.xml")
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
     out = []
-    for n in re.findall(r"<node [^>]*>", adb("shell", "cat", "/sdcard/ui.xml")):
+    for n in described():
         a = dict(re.findall(r'([\w-]+)="([^"]*)"', n))
         b = list(map(int, re.findall(r"\d+", a.get("bounds", ""))))
         if len(b) == 4 and b[2] > b[0] and b[3] > b[1]:
@@ -170,12 +180,20 @@ def tab(name):
 
 
 def launch():
-    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
-    time.sleep(6)
+    """Opens the app. Android may still be cleaning up after "pm clear" and then stops it again: that is not a crash."""
+    for attempt in range(4):
+        adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
+        time.sleep(6)
+        if adb("shell", "pidof", PKG).strip() and any(f'package="{PKG}"' in n for n in described()):
+            return
+        print("the app is not on the screen yet, attempt", attempt + 1, flush=True)
+    problem("RESULT: the app did not open")
 
 
 def start(lang):
+    adb("shell", "am", "force-stop", PKG)
     adb("shell", "pm", "clear", PKG)
+    time.sleep(3)
     # The app follows the phone's language on first launch; Android 13+ can set it per app.
     adb("shell", "cmd", "locale", "set-app-locales", PKG, "--locales", lang)
     launch()
@@ -185,9 +203,18 @@ def exported():
     return set(adb("shell", "ls", "/sdcard/Movies/NovaCut").split()) if "NovaCut" in adb("shell", "ls", "/sdcard/Movies") else set()
 
 
+def project_length():
+    """The length of the open project in seconds, as the time under the picture says it."""
+    times = [re.fullmatch(r"(\d+):(\d+\.\d)", txt) for txt, _, _, _ in nodes()]
+    return max([int(t[1]) * 60 + float(t[2]) for t in times if t], default=0)
+
+
 def export_video(name, shots=None):
     """Exports the open project at 720p, copies the video out and checks its length."""
-    before = exported()
+    before, wanted = exported(), project_length()
+    if not wanted:  # scrolled out of sight
+        scroll_up()
+        wanted = project_length()
     if not tap("Export Video"):  # the orange button at the top
         return
     if shots:
@@ -206,16 +233,16 @@ def export_video(name, shots=None):
         return
     path = os.path.join(OUT, name + ".mp4")
     adb("pull", f"/sdcard/Movies/NovaCut/{files[-1]}", path)
-    # Three clips of 1.6 s: a slow device must not stretch the video.
+    # A slow device must not stretch the video.
     with open(path, "rb") as f:
         data = f.read()
     i = data.rfind(b"mvhd") + 4
     wide = data[i] == 1
     scale = int.from_bytes(data[i + 20:i + 24] if wide else data[i + 12:i + 16], "big")
     length = int.from_bytes(data[i + 24:i + 32] if wide else data[i + 16:i + 20], "big") / scale
-    print("RESULT exported length:", round(length, 2), "s", flush=True)
-    if not 4.5 <= length <= 5.1:
-        problem("RESULT: the exported video should be about 4.8 s long:", name)
+    print("RESULT exported length:", round(length, 2), "s, the project is", wanted, "s", flush=True)
+    if not wanted or abs(length - wanted) > 0.3:
+        problem(f"RESULT: the exported video should be about {wanted} s long:", name)
 
 
 # Popups about other apps on a slow emulator would cover the screen. Problems in NovaCut
@@ -247,18 +274,19 @@ shot("03-new-project")
 dock("Media")
 shot("04-media")
 if tap("Magic Edit"):
-    tap("Energetic")
-    if tap("Can be left empty"):  # the field for the title
-        adb("shell", "input", "text", "My%strip")
-        if not find("Choose photos and videos"):
-            back()  # hide the keyboard
     shot("05-magic")
     tap("Choose photos and videos", wait=4)
     wait_for("a-video", 60)  # a slow device lists the files late
     shot("06-picker")
     if tap("a-video", hold=900) and tap("b-photo") and tap("c-photo"):
-        tap("Select", wait=2)
-    time.sleep(14)
+        tap("Select", wait=10)
+    shot("06-magic-with-files", 0)
+    if not look("Energetic"):  # a style further down
+        swipe(540, 1800, 540, 1300)
+    tap("Energetic", wait=4)
+    end = time.time() + 90
+    while find("Finding the best moments") and time.time() < end:
+        time.sleep(2)
     shot("07-magic-result", 0)
     scroll_up()
     shot("08-magic-timeline", 0)
@@ -274,9 +302,9 @@ if tap("Magic Edit"):
 back()
 shot("13-home-with-project", 3)
 
-# --- Editor screens on the demo project, which is offered while there are no projects
+# --- Editor screens on one of the two demo projects, which are there when the app is opened for the first time
 start("en")
-tap("Demo reel", wait=5)
+tap("Launch campaign", wait=5)
 shot("14-editor")
 if tap("Aspect ratio: 9:16"):
     shot("15-format")
@@ -285,9 +313,9 @@ for part in ("Audio", "Text", "Stickers", "Filters", "Brand"):
     if dock(part):
         shot(f"16-{part.lower()}")
 if on_timeline(1000, "text"):
-    if not find("NOVACUT PRO", partly=False):
+    if not find("NOVACUT PRO v96", partly=False):
         swipe(540, BOTTOM, 540, BOTTOM - 350)
-    if not find("NOVACUT PRO", partly=False):
+    if not find("NOVACUT PRO v96", partly=False):
         problem("NOT FOUND: the panel of the text that was tapped")
     shot("17-text-tools")
 if on_timeline(1000, "video"):
@@ -299,7 +327,7 @@ shot("19-home-gallery", 3)
 if tap("Settings") and tap("Light", wait=4):
     back()
     shot("20-home-light")
-    tap("NovaCut Studio Reel 9:16", wait=5)
+    tap("Launch campaign", wait=5)
     shot("21-editor-light")
     if tap("Export Video"):
         shot("22-export-light")
@@ -307,7 +335,7 @@ if tap("Settings") and tap("Light", wait=4):
 # --- Hebrew, right to left
 start("he")
 shot("23-home-he")
-if tap("\u05E1\u05E8\u05D8\u05D5\u05DF \u05D4\u05D3\u05D2\u05DE\u05D4", wait=5):  # Demo reel
+if tap("\u05E7\u05DE\u05E4\u05D9\u05D9\u05DF \u05D4\u05E9\u05E7\u05D4", wait=5):  # Launch campaign
     shot("24-editor-he")
     if dock("\u05DE\u05D3\u05D9\u05D4") and tap("\u05E2\u05E8\u05D9\u05DB\u05EA \u05E7\u05E1\u05DD"):  # Media, Magic Edit
         shot("25-magic-he")
