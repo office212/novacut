@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- The remaining pictures and both animations in the README are new captures of the editor as it looks now.
+
 ## [96.3.2] - 2026-12-27
 
 ### Fixed

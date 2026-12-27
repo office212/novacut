@@ -53,7 +53,7 @@
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/finished-video-still.webp">
-  <img align="right" src="docs/assets/finished-video.webp" alt="The finished vertical video: a globe at night titled Spin the globe, a circle around Europe titled Tap a light, then a blue globe titled Hear it live" width="33%">
+  <img align="right" src="docs/assets/finished-video.webp" alt="The finished vertical video: a globe at night titled Spin the globe, a circle around the lights of Europe titled Tap a light, then a blue globe titled Hear it live" width="33%">
 </picture>
 
 The promo on screen began as three screen recordings. This is the video NovaCut made from them, and yours takes the same three steps.
@@ -86,14 +86,14 @@ An image on this page can't play sound. The real file can: it has the music and 
 
 ### Keep the original in view while you change it
 
-Give a clip one of eight looks, or set brightness, contrast, saturation and warmth yourself. The A/B line shows the original on its left and your version on its right, and it can be dragged while the video plays.
+Give a clip one of 15 looks, picked from small pictures of the clip itself, or set brightness, contrast, saturation, warmth and more yourself. The A/B line shows the original on its left and your version on its right, and it can be dragged while the video plays.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/look-and-compare-still.webp">
-  <img src="docs/assets/look-and-compare.webp" alt="A clip is playing. The Sepia look is chosen, A/B Compare is switched on, and the dividing line is dragged across the globe between the original colors and the sepia version" width="100%">
+  <img src="docs/assets/look-and-compare.webp" alt="A clip is playing. The Sepia look is chosen from a grid of thumbnails, A/B Compare is switched on, and the dividing line is dragged across the globe between the original colors and the sepia version" width="100%">
 </picture>
 
-<p align="center"><sub>Recorded in the editor. The cursor and the zoom were added afterwards.</sub></p>
+<p align="center"><sub>Recorded in the editor. The cursor was added afterwards.</sub></p>
 
 ### Drag a title to its place
 
@@ -114,10 +114,10 @@ Shrink a clip into the corner with *Picture-in-Picture*, then press *Green Scree
 <p align="center">
   <img src="docs/assets/green-screen-before.webp" alt="Before: a small globe on a green background, in the corner of a larger clip" width="47%">
   &nbsp;
-  <img src="docs/assets/green-screen-after.webp" alt="After: the green is gone, and Australia from the larger clip shows behind the small globe" width="47%">
+  <img src="docs/assets/green-screen-after.webp" alt="After: the green is gone, and the map of the larger clip shows behind the small globe" width="47%">
 </p>
 
-<p align="center"><sub>The same frame before and after, saved with the editor's own snapshot button.</sub></p>
+<p align="center"><sub>The same frame before and after, as the editor draws it.</sub></p>
 
 ### Leave with a file, not a link
 
