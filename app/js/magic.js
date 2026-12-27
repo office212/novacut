@@ -296,10 +296,11 @@ function openMagicModal() {
   const opts = Object.assign({ targetMs: 0, title: true, sfx: true, seed: 0 }, again && again.opts);
   openModal(t('magicEdit'), (body) => {
     const draw = () => keepFocus(body, () => {
-      const own = (p.clips || []).filter(c => !c.magic && (c.type === 'image' || c.type === 'video')).length;
+      const own = (activeProject().clips || []).filter(c => !c.magic && (c.type === 'image' || c.type === 'video')).length;
       const againStyle = again && MAGIC_STYLES.find(s => s.id === again.style);
       body.innerHTML = `
         <p class="hint">${t(own ? 'magicIntro' : 'magicIntroEmpty')}</p>
+        ${own ? '' : `<button id="btnMagicFiles" class="btn primary block large">${icon('folder-open')}${t('chooseMedia')}</button>`}
         ${againStyle ? `<button id="btnMagicAgain" class="btn tonal block">${icon('dices')}<span>${t('magicAgain').replace('{style}', t('magic_' + againStyle.id))}</span></button>` : ''}
         <div class="group" role="group" aria-label="${t('magicLength')}">
           <div class="group-label">${t('magicLength')}</div>
@@ -318,7 +319,16 @@ function openMagicModal() {
         body.querySelector('.btn-row').appendChild(b);
       });
       body.querySelectorAll('[data-magic-len]').forEach(b => b.addEventListener('click', () => { opts.targetMs = Number(b.dataset.magicLen) * 1000; draw(); }));
-      const go = (style, seed) => { stopSoundPreview(); runMagic(p, style, Object.assign({}, opts, { seed }), body); };
+      if (!own) body.querySelector('#btnMagicFiles').addEventListener('click', () => pickFiles('image/*,video/*', true, async (files) => {
+        const b = body.querySelector('#btnMagicFiles');
+        if (b) {
+          b.disabled = true;
+          b.querySelector('.icon').outerHTML = `<span class="spin">${icon('loader-circle')}</span>`;
+        }
+        await importMediaFiles(files);
+        if (body.querySelector('.magic-grid')) draw(); // the dialog is still open: go on with these files
+      }));
+      const go = (style, seed) => { stopSoundPreview(); runMagic(activeProject(), style, Object.assign({}, opts, { seed }), body); };
       if (againStyle) body.querySelector('#btnMagicAgain').addEventListener('click', () => go(againStyle, (again.opts.seed || 0) + 1));
       const grid = body.querySelector('.magic-grid');
       MAGIC_STYLES.forEach((style) => {
@@ -337,7 +347,7 @@ function openMagicModal() {
           </span>
           <b><button class="cover-btn">${t('magic_' + style.id)}</button></b>
           <small>${t('magicSub_' + style.id)}</small>
-          <span class="magic-track">${icon('music')}<span class="truncate-1" dir="ltr">${esc(track.name)} · ${track.bpm} BPM</span></span>
+          <span class="magic-track">${icon('music')}<span dir="ltr">${esc(track.name)} · ${track.bpm} BPM</span></span>
         `;
         card.querySelector('.cover-btn').addEventListener('click', () => go(style, 0));
         card.querySelector('.magic-play').addEventListener('click', () => {

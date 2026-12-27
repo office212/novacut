@@ -79,23 +79,28 @@ function clipVolume(item, fallback) {
   return item.muted ? 0 : (item.volume !== undefined ? item.volume : fallback);
 }
 
-const DUCK_LEVEL = 0.25;  // how much of the music is left under a video that is heard
+const DUCK_LEVEL = 0.25;  // how much of the music is left while someone speaks
 const DUCK_RAMP_MS = 350;
 
-/** Is a video with sound playing at this moment? */
-function videoHeardNear(p, timeMs) {
-  let near = Infinity; // ms to the nearest video that is heard; 0 inside one
-  (p.clips || []).forEach((c) => {
-    if (c.type !== 'video' || c.freezeFrame || c.reversed || clipVolume(c, 1) <= 0) return;
-    const d = timeMs < c.startMs ? c.startMs - timeMs : timeMs > c.startMs + c.durationMs ? timeMs - c.startMs - c.durationMs : 0;
+/** How far the nearest speech is, in ms: a video that is heard, or a recorded voice. 0 inside one. */
+function speechNear(p, a, timeMs) {
+  let near = Infinity;
+  const look = (item, durationMs) => {
+    const d = timeMs < item.startMs ? item.startMs - timeMs : Math.max(0, timeMs - item.startMs - durationMs);
     if (d < near) near = d;
-  });
+  };
+  if (!state.trackMuted.video) {
+    (p.clips || []).forEach((c) => {
+      if (c.type === 'video' && !c.freezeFrame && !c.reversed && clipVolume(c, 1) > 0) look(c, c.durationMs);
+    });
+  }
+  (p.audioTracks || []).forEach((v) => { if (v.voice && v !== a && clipVolume(v, 0.9) > 0) look(v, v.durationMs || 5000); });
   return near;
 }
 
 /**
  * How loud a sound of the audio lane is at a moment: its volume, its fades at both ends, and, if
- * asked for, lowered while a video speaks. Playback and export both ask here, so they sound the same.
+ * asked for, lowered while someone speaks. Playback and export both ask here, so they sound the same.
  */
 function audioGainAt(p, a, timeMs) {
   let gain = clipVolume(a, 0.9);
@@ -103,8 +108,8 @@ function audioGainAt(p, a, timeMs) {
   const left = a.startMs + (a.durationMs || 5000) - timeMs;
   if (a.fadeInMs > 0 && local < a.fadeInMs) gain *= Math.max(0, local / a.fadeInMs);
   if (a.fadeOutMs > 0 && left < a.fadeOutMs) gain *= Math.max(0, left / a.fadeOutMs);
-  if (a.duck && !state.trackMuted.video) {
-    const near = videoHeardNear(p, timeMs);
+  if (a.duck) {
+    const near = speechNear(p, a, timeMs);
     if (near < DUCK_RAMP_MS) gain *= DUCK_LEVEL + (1 - DUCK_LEVEL) * (near / DUCK_RAMP_MS);
   }
   return gain;
@@ -175,6 +180,31 @@ function hydrateAudioBuffer(mediaKey) {
     uploadedAudioBuffers[mediaKey] = await audioCtx.decodeAudioData(await blob.arrayBuffer());
     if (state.view === 'editor') renderTimeline();
   }).catch(() => missingMedia.add(mediaKey)).finally(() => pendingAudioLoads.delete(mediaKey));
+}
+
+const QUIET_LEVEL = 0.01; // -40 dB
+
+/** The part of a sound between its quiet ends, found in steps of 100 ms, or null if there is nothing to cut off. */
+function loudPart(a) {
+  const buf = soundBuffer(a);
+  if (!buf) return null;
+  const from = a.srcStartMs || 0;
+  const lengthMs = Math.min(a.durationMs, buf.duration * 1000 - from);
+  const sampleAt = (ms) => Math.min(buf.length, Math.round((from + ms) / 1000 * buf.sampleRate));
+  const channels = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
+  const last = Math.ceil(lengthMs / 100) - 1;
+  const loud = (step) => channels.some((data) => {
+    for (let i = sampleAt(step * 100), end = sampleAt((step + 1) * 100); i < end; i++) if (Math.abs(data[i]) > QUIET_LEVEL) return true;
+    return false;
+  });
+  let first = 0;
+  while (first <= last && !loud(first)) first++;
+  if (first > last) return null;
+  let end = last;
+  while (!loud(end)) end--;
+  const fromMs = first * 100;
+  const toMs = Math.min((end + 1) * 100, Math.round(lengthMs));
+  return (first === 0 && end === last) || toMs - fromMs < 100 ? null : { fromMs, toMs };
 }
 
 /** Loudest sample of every 50 ms of an imported sound (0 to 1), or null until it is loaded. */
@@ -402,7 +432,7 @@ async function startVoiceOver() {
     const type = (recorder.mimeType || 'audio/webm').replace(/^video\//, 'audio/');
     const file = new File(chunks, `${t('voiceOver')}.${type.includes('mp4') ? 'm4a' : 'webm'}`, { type });
     if (!file.size || activeProject().id !== rec.projectId) return;
-    await importMediaFiles([file], { startMs: rec.startMs, name: t('voiceOver') });
+    await importMediaFiles([file], { startMs: rec.startMs, name: t('voiceOver'), voice: true });
   };
   voiceRecording = rec;
   recorder.start(250);

@@ -99,7 +99,7 @@ function pickRecordingFormat(wantMp4, hasAudio) {
  * leave a frozen picture in the file.
  */
 async function recordProject(p, shortSide, wantMp4, { signal, onProgress, onHidden, fps }) {
-  await loadProjectMedia(p);
+  await Promise.all([loadProjectMedia(p), loadTitleFonts(p)]);
   if (signal.aborted) return null;
 
   // Frames are drawn on a work canvas and copied to the recorded canvas. Recording a canvas
@@ -193,6 +193,59 @@ async function recordProject(p, shortSide, wantMp4, { signal, onProgress, onHidd
   }
 }
 
+const EXPORT_LOG = 'novacut_exports';
+
+/** The last 50 exports, newest first: { at, name, size }. */
+function earlierExports() {
+  try {
+    const list = JSON.parse(localStorage.getItem(EXPORT_LOG) || '[]');
+    return Array.isArray(list) ? list.filter(x => x && typeof x.name === 'string' && isFinite(x.at) && isFinite(x.size)).slice(0, 50) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function rememberExport(name, size) {
+  try { localStorage.setItem(EXPORT_LOG, JSON.stringify([{ at: Date.now(), name, size }].concat(earlierExports()).slice(0, 50))); } catch (e) {}
+}
+
+function fmtSize(bytes) {
+  return bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function openEarlierExportsModal() {
+  openModal(t('earlierExports'), (body) => {
+    const two = (n) => String(n).padStart(2, '0');
+    const rows = earlierExports().map(({ at, name, size }) => {
+      const d = new Date(at);
+      const when = `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`;
+      return `<li class="list-row"><span class="list-icon">${icon('film')}</span><span class="list-text"><b dir="auto">${esc(name)}</b><small><bdi dir="ltr">${when}</bdi> · <bdi dir="ltr">${fmtSize(size)}</bdi></small></span></li>`;
+    });
+    body.innerHTML = rows.length ? `<ul class="stack plain-list">${rows.join('')}</ul>` : `<p class="hint">${t('noExports')}</p>`;
+  });
+}
+
+/** What came out, and a button to share it where the browser can share files. */
+function showExportDone(box, video, fileName, lengthMs) {
+  box.innerHTML = `
+    <div class="group-label">${t('exportDone')}</div>
+    <dl class="facts">
+      <div><dt>${t('magicLength')}</dt><dd class="mono" dir="ltr">${fmtTimeShort(lengthMs)}</dd></div>
+      <div><dt>${t('fileSize')}</dt><dd class="mono" dir="ltr">${fmtSize(video.size)}</dd></div>
+    </dl>
+  `;
+  box.classList.remove('hidden');
+  const file = new File([video], fileName, { type: video.type.split(';')[0] });
+  if (isNativeApp() || !navigator.canShare || !navigator.canShare({ files: [file] })) return;
+  const share = makeButton('btn tonal block large', icon('share-2') + t('share'), () => {
+    navigator.share({ files: [file], title: fileName }).catch((e) => {
+      if (e.name !== 'AbortError') showToast(t('shareFailed')); // closing the share sheet is no error
+    });
+  });
+  share.id = 'btnShareExport';
+  box.appendChild(share);
+}
+
 function openExportModal() {
   pausePlayback();
   refreshEditorUI();
@@ -218,6 +271,7 @@ function openExportModal() {
         </div>
         <div class="progress"><div id="exportBar"></div></div>
       </div>
+      <div id="exportDone" class="hidden group" role="status"></div>
       <button id="btnRunExport" class="btn primary block large">${icon('film')}${t('startExportVideoBtn')}</button>
       <button id="btnCancelExport" class="hidden btn block large">${t('cancelExport')}</button>
       <div id="exportExtras" class="group" role="group" aria-label="${t('moreExports')}">
@@ -227,6 +281,7 @@ function openExportModal() {
           <button id="btnRunSrtExport" class="btn">${icon('captions')}${t('exportSrt')}</button>
         </div>
         <button id="btnRunJsonExport" class="btn block">${icon('save')}${t('startExportJsonBtn')}</button>
+        <button id="btnEarlierExports" class="btn block">${icon('history')}${t('earlierExports')}</button>
       </div>
     `;
     const $ = (sel) => body.querySelector(sel);
@@ -247,6 +302,7 @@ function openExportModal() {
       }
     });
 
+    $('#btnEarlierExports').addEventListener('click', openEarlierExportsModal);
     $('#btnRunSrtExport').addEventListener('click', () => {
       const srt = buildSrt(p);
       if (!srt) { showToast(t('noTitles')); return; }
@@ -258,7 +314,10 @@ function openExportModal() {
       btn.disabled = true;
       try {
         const wav = await renderSoundOnly(p);
-        if (wav) downloadBlob(wav, `${safeFileName(p.name)}.wav`);
+        if (wav) {
+          downloadBlob(wav, `${safeFileName(p.name)}.wav`);
+          rememberExport(`${p.name} (audio)`, wav.size);
+        }
         showToast(t(wav ? 'soundSaved' : 'noSound'));
       } catch (err) {
         console.warn('NovaCut: sound export failed', err);
@@ -283,6 +342,7 @@ function openExportModal() {
         cancelExport = busy ? () => controller.abort() : null;
         $('#exportProgWrap').classList.toggle('hidden', !busy);
         $('#btnCancelExport').classList.toggle('hidden', !busy);
+        if (busy) $('#exportDone').classList.add('hidden');
         ['#exportOptions', '#btnRunExport', '#exportExtras'].forEach(s => $(s).classList.toggle('hidden', busy));
         document.getElementById('btnModalClose').classList.toggle('hidden', busy);
       };
@@ -299,7 +359,10 @@ function openExportModal() {
           onHidden: (hidden) => { $('#exportStageLbl').textContent = t(hidden ? 'exportPaused' : 'exporting'); }
         });
         if (video) {
-          downloadBlob(video, `${safeFileName(p.name)}_${quality}.${video.type.includes('mp4') ? 'mp4' : 'webm'}`);
+          const fileName = `${safeFileName(p.name)}_${quality}.${video.type.includes('mp4') ? 'mp4' : 'webm'}`;
+          downloadBlob(video, fileName);
+          rememberExport(p.name, video.size);
+          showExportDone($('#exportDone'), video, fileName, videoDurationMs(p));
           showToast(t('exportDone'));
         } else {
           showToast(t('exportCancelled'));

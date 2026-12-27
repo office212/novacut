@@ -162,16 +162,7 @@ function createNewProjectWithRatio(w, h) {
     outW: w,
     outH: h,
     fps: 30,
-    clips: [
-      {
-        id: uid(), type: 'scene', scenePreset: 'neonCity', name: 'Scene 1',
-        startMs: 0, durationMs: 4000, srcStartMs: 0, speed: 1.0, volume: 1.0, muted: false,
-        scale: 1.0, rotation: 0, posX: 0, posY: 0, flipH: false, flipV: false,
-        brightness: 0, contrast: 1.0, saturation: 1.0, warmth: 0, opacity: 1.0,
-        filter: 'none', transitionIn: 'none', transitionMs: 600,
-        reversed: false, freezeFrame: false, chromaKey: false, pip: false, splitMode: 'none', pipCorner: 0
-      }
-    ],
+    clips: [starterScene()],
     textLayers: [],
     shapes: [],
     audioTracks: [],

@@ -16,6 +16,7 @@ function refreshEditorUI() {
   if (!p) return;
   const ratio = ratioString(p.outW, p.outH);
   document.getElementById('lblRatioBadge').textContent = ratio;
+  showUndo();
   document.getElementById('ratioShape').style.setProperty('--ratio', `${p.outW} / ${p.outH}`);
   document.getElementById('previewInfoBadge').textContent = `${p.fps || 30} fps`;
   document.getElementById('btnTransportPlay').innerHTML = icon(state.playing ? 'pause' : 'play');
@@ -70,7 +71,7 @@ function fillInspector() {
   if (state.selectedType === 'clip') {
     iconEl.innerHTML = icon('film');
     titleEl.textContent = sel.name || 'Clip';
-    badgeEl.textContent = `${(sel.durationMs / 1000).toFixed(1)}s`;
+    showItemLength(sel);
 
     const clipTabs = [
       { id: 'filter', icon: 'palette', label: t('tabFilter') },
@@ -102,7 +103,7 @@ function fillInspector() {
   } else if (state.selectedType === 'text') {
     iconEl.innerHTML = icon('type');
     titleEl.textContent = t('shelfText');
-    badgeEl.textContent = `${(sel.durationMs / 1000).toFixed(1)}s`;
+    showItemLength(sel);
     renderTextInspector(body, sel, p);
   } else if (state.selectedType === 'shape') {
     iconEl.innerHTML = icon('shapes');
@@ -161,6 +162,14 @@ function addSliderControl(parent, label, min, max, step, value, defaultVal, unit
   };
   input.addEventListener('dblclick', reset);
   resetBtn.addEventListener('click', reset);
+  /** Shows another value, for example when another slider changed it, and maybe another largest one. */
+  wrap.show = (v, newMax = max) => {
+    if (defaultVal === max) defaultVal = newMax;
+    max = newMax;
+    input.max = max;
+    input.value = v;
+    paint();
+  };
   parent.appendChild(wrap);
   return wrap;
 }
@@ -194,45 +203,63 @@ function commitEdit(change) {
   refreshEditorUI();
 }
 
-let lookThumbTimer = 0;
-/**
- * Tiles that show the clip under the playhead in every look. They are drawn a moment after the panel,
- * so dragging the playhead stays smooth.
- */
+/** Tiles that show the clip under the playhead in every look. */
 function addLookTiles(parent, c, onPick) {
+  return addClipTiles(parent, c, 'look', LOOK_IDS.map(id => ({ id, name: t('filter_' + id), on: (c.filter || 'none') === id, change: { filter: id } })), onPick);
+}
+
+// Looks and colors that go together, in one tap.
+const GRADES = [
+  { id: 'none', name: 'filter_none', change: { filter: 'none', brightness: 0, contrast: 1, saturation: 1, warmth: 0 } },
+  { id: 'cinematic', name: 'magic_cinematic', change: { filter: 'warm', brightness: -0.1, contrast: 1.1, saturation: 0.9, warmth: 0.2 } },
+  { id: 'vibrant', name: 'grade_vibrant', change: { filter: 'vivid', brightness: 0.05, contrast: 1.2, saturation: 1.4, warmth: 0 } },
+  { id: 'moody', name: 'grade_moody', change: { filter: 'cool', brightness: -0.15, contrast: 0.9, saturation: 0.7, warmth: 0 } },
+  { id: 'film', name: 'grade_film', change: { filter: 'bw', brightness: 0, contrast: 1.1, saturation: 0, warmth: 0 } }
+];
+
+function hasGrade(c, { filter, ...values }) {
+  const rest = { brightness: 0, contrast: 1, saturation: 1, warmth: 0 };
+  const off = Object.keys(values).reduce((sum, k) => sum + Math.abs((c[k] !== undefined ? c[k] : rest[k]) - values[k]), 0);
+  return (c.filter || 'none') === filter && off < 0.01;
+}
+
+/**
+ * Tiles that show a clip with one change each: { id, name, on, change }. `kind` is what they are called in
+ * the page. They are drawn a moment after the panel, so dragging the playhead stays smooth.
+ */
+function addClipTiles(parent, c, kind, choices, onPick) {
   const grid = document.createElement('div');
   grid.className = 'tile-grid';
   const p = activeProject();
   const { w: W, h: H } = previewSize(p);
-  const tiles = LOOK_IDS.map((id) => {
-    const b = setOn(makeButton('tile', `<canvas width="112" height="112"></canvas><span>${t('filter_' + id)}</span>`, () => onPick(id)), (c.filter || 'none') === id);
-    b.dataset.look = id;
+  const tiles = choices.map(({ id, name, on, change }) => {
+    const b = setOn(makeButton('tile', `<canvas width="112" height="112"></canvas><span>${name}</span>`, () => onPick(id)), on);
+    b.dataset[kind] = id;
     grid.appendChild(b);
-    return { id, canvas: b.firstChild };
+    return { change, canvas: b.firstChild };
   });
   parent.appendChild(grid);
   const draw = (again) => {
     if (!grid.isConnected) return;
-    // The picture of a recording may not be there on the first try, for example when the playhead
-    // is on another clip: draw twice more, shortly after.
-    if (c.type === 'video' && !again) [250, 900].forEach(ms => setTimeout(() => draw(true), ms));
+    // The picture may not be there on the first try, for example of a file that was just added, or of a
+    // recording when the playhead is on another clip: draw twice more, shortly after.
+    if ((c.type === 'video' || (c.type === 'image' && !clipImage(c))) && !again) [250, 900].forEach(ms => setTimeout(() => draw(true), ms));
     const localMs = clipLocalMs(c);
     videoLookOnly = true; // the thumbnails must not move the player that the preview uses
     try {
-    tiles.forEach(({ id, canvas }) => {
+    tiles.forEach(({ change, canvas }) => {
       const ctx = canvas.getContext('2d');
       const k = canvas.width / Math.min(W, H);
       ctx.setTransform(k, 0, 0, k, (canvas.width - W * k) / 2, (canvas.height - H * k) / 2);
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, W, H);
-      drawSingleClipContent(ctx, Object.assign({}, c, { filter: id, keyframes: undefined, posX: 0, posY: 0, scale: 1, opacity: 1, chromaKey: false }), localMs, W, H);
+      drawSingleClipContent(ctx, Object.assign({}, c, change, { keyframes: undefined, posX: 0, posY: 0, scale: 1, opacity: 1, chromaKey: false }), localMs, W, H);
     });
     } finally {
       videoLookOnly = false;
     }
   };
-  clearTimeout(lookThumbTimer);
-  lookThumbTimer = setTimeout(draw, state.playing ? 400 : 60);
+  setTimeout(draw, state.playing ? 400 : 60);
   return grid;
 }
 
@@ -276,21 +303,45 @@ function addTransitionTiles(parent, current, onPick) {
   parent.appendChild(grid);
 }
 
+/** The length of what is selected, in the title row. */
+function showItemLength(item) {
+  document.getElementById('inspectorTargetBadge').textContent = `${(item.durationMs / 1000).toFixed(1)}s`;
+}
+
 function renderClipInspectorTab(body, c, p) {
   const tab = state.activeClipTab;
   const redraw = () => { saveProjects(); renderPreviewFrame(); };
   if (tab === 'trim') {
-    const longest = maxClipDurationMs(c) / 1000;
-    const max = isFinite(longest) ? Math.max(0.5, Math.floor(longest * 10) / 10) : Math.max(15, Math.ceil(c.durationMs / 1000));
-    addSliderControl(body, t('length'), 0.5, max, 0.1, (c.durationMs / 1000).toFixed(1), Math.min(max, c.type === 'video' ? max : 3.5), 's', (v) => {
-      const ms = Math.round(v * 1000);
-      trimSource(c, 'end', c.durationMs - ms);
-      c.durationMs = ms;
+    const longest = () => {
+      const s = maxClipDurationMs(c) / 1000;
+      return isFinite(s) ? Math.max(0.5, Math.floor(s * 10) / 10) : Math.max(15, Math.ceil(c.durationMs / 1000));
+    };
+    const changed = () => {
       relayoutMainClips(p);
-      saveProjects();
-      renderPreviewFrame();
+      redraw();
       renderTimeline();
+      showItemLength(c);
+    };
+    const file = c.type === 'video' && !c.freezeFrame ? c.sourceDurationMs || 0 : 0;
+    let wanted = c.durationMs; // comes back when the start is moved away and back again
+    let start = null;
+    const max = longest();
+    const length = addSliderControl(body, t('length'), 0.5, max, 0.1, (c.durationMs / 1000).toFixed(1), Math.min(max, c.type === 'video' ? max : 3.5), 's', (v) => {
+      wanted = Math.round(v * 1000);
+      trimSource(c, 'end', c.durationMs - wanted);
+      c.durationMs = wanted;
+      if (start) start.show(((c.srcStartMs || 0) / 1000).toFixed(1));
+      changed();
     });
+    if (file > 1000) {
+      start = addSliderControl(body, t('startInVideo'), 0, Math.floor((file - 500) / 100) / 10, 0.1, ((c.srcStartMs || 0) / 1000).toFixed(1), 0, 's', (v) => {
+        c.srcStartMs = Math.round(v * 1000);
+        c.durationMs = Math.max(MIN_ITEM_MS, Math.min(wanted, maxClipDurationMs(c)));
+        length.show((c.durationMs / 1000).toFixed(1), longest());
+        changed();
+      });
+      start.dataset.start = '';
+    }
     const btnRow = document.createElement('div');
     btnRow.className = 'btn-row';
     btnRow.append(
@@ -370,6 +421,10 @@ function renderClipInspectorTab(body, c, p) {
       renderTimeline();
       showToast(t('applyAll') + ' ✓');
     }));
+
+    addSectionLabel(body, t('gradesLabel'));
+    addClipTiles(body, c, 'grade', GRADES.map(g => ({ id: g.id, name: t(g.name), on: hasGrade(c, g.change), change: g.change })),
+      (id) => commitEdit(() => { Object.assign(c, GRADES.find(g => g.id === id).change); }));
   } else if (tab === 'adjust') {
     const slider = (label, key, min, max, scale, fallback, unit) =>
       addSliderControl(body, t(label), min, max, key === 'blur' ? 0.5 : 2, Math.round((c[key] !== undefined ? c[key] : fallback) * scale * 10) / 10, fallback * scale, unit, (v) => {
@@ -487,7 +542,7 @@ function addColorRow(parent, colors, current, onPick, none) {
   });
   const any = document.createElement('label');
   any.className = `swatch swatch-any ${current && current !== 'transparent' && !colors.includes(current) ? 'active' : ''}`;
-  any.innerHTML = `<input type="color" value="${/^#[0-9a-f]{6}$/i.test(current || '') ? current : '#ff7a1a'}" aria-label="${t('customColor')}" />`;
+  any.innerHTML = `<input type="color" value="${/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(current || '') ? current.slice(0, 7) : '#ff7a1a'}" aria-label="${t('customColor')}" />`;
   any.title = t('customColor');
   any.firstChild.addEventListener('change', (e) => onPick(e.target.value.toUpperCase()));
   row.appendChild(any);
@@ -536,7 +591,7 @@ function renderTextInspector(body, tl, p) {
   addSectionLabel(body, t('animInLabel'));
   const aGrid = document.createElement('div');
   aGrid.className = 'btn-row fit';
-  ['none', 'fade', 'slide-up', 'zoom', 'pop', 'bounce', 'typewriter', 'karaoke'].forEach(an => {
+  ['none', 'fade', 'slide-up', 'slide-down', 'zoom', 'pop', 'bounce', 'typewriter', 'karaoke'].forEach(an => {
     const b = setOn(makeButton('btn', t('choice_' + an), () => commitEdit(() => { tl.animIn = an; })), (tl.animIn || 'none') === an);
     b.dataset.anim = an;
     aGrid.appendChild(b);
@@ -549,7 +604,14 @@ function renderTextInspector(body, tl, p) {
 }
 
 function renderShapeInspector(body, s, p) {
-  addSegmented(body, ['arrow', 'circle', 'rect', 'line'].map(tp => [tp, t('shape_' + tp)]), s.shape, (tp) => commitEdit(() => { s.shape = tp; }));
+  const kinds = document.createElement('div');
+  kinds.className = 'btn-row fill stacked';
+  Object.keys(SHAPE_ICONS).forEach((tp) => {
+    const b = setOn(makeButton('btn', icon(SHAPE_ICONS[tp]) + t('shape_' + tp), () => commitEdit(() => { s.shape = tp; })), s.shape === tp);
+    b.dataset.shape = tp;
+    kinds.appendChild(b);
+  });
+  body.appendChild(kinds);
 
   addSliderControl(body, t('shapeSize'), 10, 65, 1, Math.round((s.size || 0.25) * 100), 25, '%', (v) => {
     s.size = v / 100;
@@ -557,6 +619,7 @@ function renderShapeInspector(body, s, p) {
     renderPreviewFrame();
   });
 
+  if (s.shape === 'pixelate') return; // it is always upright and has no color of its own
   addSliderControl(body, t('rotation'), 0, 360, 5, Math.round(s.rotation || 0), 0, '°', (v) => {
     s.rotation = v;
     saveProjects();
@@ -581,11 +644,25 @@ function renderAudioInspector(body, a, p) {
     saveProjects();
     renderTimeline();
   });
-  addSliderControl(body, t('length'), 0.5, Math.max(20, Math.ceil((a.sourceDurationMs || a.durationMs || 0) / 1000)), 0.5, ((a.durationMs || 4000) / 1000).toFixed(1), 5.0, 's', (v) => {
-    a.durationMs = Math.round(v * 1000);
-    saveProjects();
-    renderTimeline();
+  const file = a.type === 'file' ? a.sourceDurationMs || 0 : 0;
+  // Stretched on the timeline past the end of its file, a sound repeats: then it keeps its length.
+  const repeats = file > 0 && a.durationMs > file - (a.srcStartMs || 0) + 50;
+  const longest = () => (file ? Math.max(0.5, Math.floor((file - (a.srcStartMs || 0)) / 100) / 10, repeats ? Math.ceil(a.durationMs / 100) / 10 : 0)
+    : Math.max(20, Math.ceil((a.durationMs || 0) / 1000)));
+  const changed = () => { saveProjects(); renderTimeline(); };
+  let wanted = a.durationMs || 4000;
+  const length = addSliderControl(body, t('length'), 0.5, longest(), file ? 0.1 : 0.5, (wanted / 1000).toFixed(1), file ? longest() : 5.0, 's', (v) => {
+    a.durationMs = wanted = Math.round(v * 1000);
+    changed();
   });
+  if (file > 1000) {
+    addSliderControl(body, t('startInFile'), 0, Math.floor((file - 500) / 100) / 10, 0.1, ((a.srcStartMs || 0) / 1000).toFixed(1), 0, 's', (v) => {
+      a.srcStartMs = Math.round(v * 1000);
+      if (!repeats) a.durationMs = Math.max(MIN_ITEM_MS, Math.min(wanted, file - a.srcStartMs));
+      length.show((a.durationMs / 1000).toFixed(1), longest());
+      changed();
+    }).dataset.start = '';
+  }
   addSectionLabel(body, t('fadesLabel'));
   const fade = (label, key) => addSliderControl(body, t(label), 0, 5, 0.1, ((a[key] || 0) / 1000).toFixed(1), 0, 's', (v) => {
     a[key] = Math.round(v * 1000);
@@ -610,5 +687,19 @@ function renderAudioInspector(body, a, p) {
   const row = document.createElement('div');
   row.className = 'stack';
   row.append(duck, mute, beats);
+  if (a.type === 'file') {
+    const quiet = makeButton('btn block', icon('fold-horizontal') + t('cutSilence'), () => {
+      if (!soundBuffer(a)) { showToast(t('stillLoading')); return; }
+      const loud = loudPart(a);
+      if (!loud) { showToast(t('nothingToTrim')); return; }
+      commitEdit(() => {
+        a.srcStartMs = (a.srcStartMs || 0) + loud.fromMs;
+        a.durationMs = loud.toMs - loud.fromMs;
+      });
+      showToast(t('silenceCut'));
+    });
+    quiet.dataset.quiet = '';
+    row.append(quiet);
+  }
   body.appendChild(row);
 }

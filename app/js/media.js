@@ -48,7 +48,7 @@ function isMediaKeyUsed(key) {
     (proj.clips || []).some(c => c.imgKey === key || c.mediaKey === key) ||
     (proj.audioTracks || []).some(a => a.mediaKey === key)
   );
-  return inProject || state.undoStack.concat(state.redoStack).some(json => json.includes(`"${key}"`));
+  return inProject || state.brand.logoKey === key || state.undoStack.concat(state.redoStack).some(json => json.includes(`"${key}"`));
 }
 
 function deleteUnusedMediaKey(key) {
@@ -117,7 +117,7 @@ function clipImage(c) {
   if (!key) return null;
   if (!uploadedImages[key] && c.imgData) {
     const img = new Image();
-    img.onload = redrawWhenIdle;
+    img.onload = () => { redrawWhenIdle(); redrawTimelineSoon(); };
     img.src = c.imgData;
     uploadedImages[key] = img;
   }
@@ -127,7 +127,7 @@ function clipImage(c) {
       if (!url) return;
       const img = new Image();
       img.fullSize = true;
-      img.onload = () => { uploadedImages[key] = img; pendingImages.delete(key); redrawWhenIdle(); };
+      img.onload = () => { uploadedImages[key] = img; pendingImages.delete(key); redrawWhenIdle(); redrawTimelineSoon(); };
       img.onerror = () => { missingMedia.add(key); pendingImages.delete(key); redrawWhenIdle(); };
       img.src = url;
     });
@@ -301,27 +301,61 @@ function imageFallbackData(img) {
   return cv.toDataURL('image/jpeg', 0.85);
 }
 
+let onFilesPicked = null;
+/** Opens the file picker and gives the chosen files to `then`. */
+function pickFiles(accept, multiple, then) {
+  const input = document.getElementById('fileInputPick');
+  input.accept = accept;
+  input.multiple = multiple;
+  onFilesPicked = then;
+  input.click();
+}
+
+/** Opens a picture and keeps its file. Returns the fields with which a clip shows it. */
+async function keepImage(key, file, url) {
+  const img = await loadElement(new Image(), 'load', url);
+  registerMedia(key, file);
+  return await saveMediaBlob(key, file) ? { imgKey: key } : { imgKey: key, imgData: imageFallbackData(img) };
+}
+
+/** The scene a new project starts with, so that there is something to see. */
+function starterScene() {
+  return {
+    id: uid(), type: 'scene', scenePreset: 'neonCity', name: 'Scene 1',
+    startMs: 0, durationMs: 4000, srcStartMs: 0, speed: 1.0, volume: 1.0, muted: false,
+    scale: 1.0, rotation: 0, posX: 0, posY: 0, flipH: false, flipV: false,
+    brightness: 0, contrast: 1.0, saturation: 1.0, warmth: 0, opacity: 1.0,
+    filter: 'none', transitionIn: 'none', transitionMs: 600,
+    reversed: false, freezeFrame: false, chromaKey: false, pip: false, splitMode: 'none', pipCorner: 0, starter: true
+  };
+}
+
+/** The first own picture takes the place of that scene, unless it was edited or something was added to it. */
+function dropStarterScene(p) {
+  if (p.clips.length !== 1 || !p.clips[0].starter) return;
+  const plain = (c) => JSON.stringify(Object.assign({}, c, { id: '' }));
+  if (plain(p.clips[0]) === plain(starterScene())) p.clips = [];
+}
+
+/** Adds files to the open project, as one undo step. Returns how many were added. */
 async function importMediaFiles(files, placed) {
   const kindOf = (f) => ['image', 'video', 'audio'].find(k => f.type.startsWith(k + '/'));
   const supported = files.filter(kindOf);
   if (supported.length < files.length) showToast(t('imageOnly'));
   const p = activeProject();
-  if (!supported.length || !p) return;
+  if (!supported.length || !p) return 0;
 
   let undoSaved = false;
+  let added = 0;
   for (const file of supported) {
     const kind = kindOf(file);
     const key = uid();
     const url = URL.createObjectURL(file);
     try {
       // Open the file first: nothing is added to the project unless it can really be used.
-      let item, list, stored;
+      let item;
       if (kind === 'image') {
-        const img = await loadElement(new Image(), 'load', url);
-        registerMedia(key, file);
-        stored = await saveMediaBlob(key, file);
-        item = newMediaClip('image', file, { imgKey: key });
-        if (!stored) item.imgData = imageFallbackData(img);
+        item = newMediaClip('image', file, await keepImage(key, file, url));
       } else if (kind === 'video') {
         const vid = document.createElement('video');
         vid.muted = true;
@@ -330,26 +364,28 @@ async function importMediaFiles(files, placed) {
         const durMs = Math.max(500, Math.round(await readVideoDuration(vid) * 1000));
         vid.removeAttribute('src');
         registerMedia(key, file);
-        stored = await saveMediaBlob(key, file);
+        await saveMediaBlob(key, file);
         item = newMediaClip('video', file, { mediaKey: key, durationMs: durMs, sourceDurationMs: durMs });
       } else {
         ensureAudioCtx();
         const decoded = await audioCtx.decodeAudioData(await file.arrayBuffer());
         uploadedAudioBuffers[key] = decoded;
         registerMedia(key, file);
-        stored = await saveMediaBlob(key, file);
+        await saveMediaBlob(key, file);
         const durMs = Math.max(500, Math.round(decoded.duration * 1000));
         item = {
           id: uid(), type: 'file', mediaKey: key, name: (placed && placed.name) || file.name,
-          startMs: placed ? placed.startMs : Math.round(state.timeMs) || 0, srcStartMs: 0, durationMs: durMs, sourceDurationMs: durMs, volume: 0.9, muted: false
+          startMs: placed ? placed.startMs : Math.round(state.timeMs) || 0, srcStartMs: 0, durationMs: durMs, sourceDurationMs: durMs, volume: 0.9, muted: false,
+          ...(placed && placed.voice ? { voice: true } : {}) // music that ducks gets quieter under it
         };
       }
       // Undo or another edit may have replaced the project object while the file was loading.
       const target = state.projects.find(x => x.id === p.id);
-      if (!target) { deleteUnusedMediaKey(key); return; }
+      if (!target) { deleteUnusedMediaKey(key); return added; }
       if (!undoSaved && target === activeProject()) { pushUndo(); undoSaved = true; }
-      list = kind === 'audio' ? target.audioTracks : target.clips;
-      list.push(item);
+      if (kind !== 'audio') dropStarterScene(target);
+      (kind === 'audio' ? target.audioTracks : target.clips).push(item);
+      added++;
       relayoutMainClips(target);
       if (target === activeProject()) {
         state.selectedType = kind === 'audio' ? 'audio' : 'clip';
@@ -364,4 +400,6 @@ async function importMediaFiles(files, placed) {
       URL.revokeObjectURL(url);
     }
   }
+  if (added && added === files.length && !placed) showToast(t('filesAdded').replace('{n}', added));
+  return added;
 }

@@ -317,16 +317,22 @@ function drawTransformGizmo(ctx, x, y, w, h) {
   ctx.restore();
 }
 
+// All come with the editor, so a title is as wide on every device, and in the Android app.
 const TEXT_FONTS = {
   sans: "'Heebo', 'Inter', sans-serif",
-  serif: "Georgia, 'Times New Roman', 'Frank Ruehl CLM', serif",
-  mono: "'JetBrains Mono', 'Courier New', monospace",
-  display: "Impact, 'Arial Narrow', 'Heebo', sans-serif"
+  serif: "'Frank Ruhl Libre', Georgia, 'Times New Roman', serif",
+  mono: "'JetBrains Mono', 'Heebo', 'Courier New', monospace",
+  display: "'Anton', 'Heebo', Impact, sans-serif"
 };
 const TEXT_ANIM_MS = 400;
 
 function textFont(tl, fontPx) {
   return `${tl.font === 'serif' ? 700 : 800} ${fontPx}px ${TEXT_FONTS[tl.font] || TEXT_FONTS.sans}`;
+}
+
+/** Loads the fonts of a project's titles. A canvas doesn't wait for them: it would draw in another font. */
+function loadTitleFonts(p) {
+  return Promise.all((p.textLayers || []).map(tl => document.fonts.load(textFont(tl, 30), tl.text || ' ').catch(() => {})));
 }
 
 /** The lines of a title and the box they take, in the renderer's own units. */
@@ -336,6 +342,12 @@ function measureTextLayer(ctx, tl, H, text) {
   const lines = String(text !== undefined ? text : tl.text).split('\n').slice(0, 8);
   const lineH = fontPx * 1.25;
   return { fontPx, lines, lineH, w: Math.max(...lines.map(l => ctx.measureText(l).width)), h: lineH * lines.length };
+}
+
+/** Whether a line is read from the right: its first letter decides, whatever the language of the page is. */
+function lineDirection(line) {
+  const first = /\p{L}/u.exec(line);
+  return first && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(first[0]) ? 'rtl' : 'ltr';
 }
 
 /** One title, at a moment inside it: its entrance, its exit, and its style. */
@@ -386,6 +398,7 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
   const drawLines = (fill) => {
     lines.forEach((line, i) => {
       const y = (i - (lines.length - 1) / 2) * lineH;
+      ctx.direction = lineDirection(line);
       if (tl.stroke > 0) {
         ctx.strokeStyle = tl.strokeColor || '#000000';
         ctx.lineWidth = tl.stroke * (H / 640) * 2;
@@ -425,6 +438,7 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
       ctx.rect(rtl ? lw / 2 - shown : -lw / 2, y - lineH / 2, shown, lineH);
       ctx.clip();
       ctx.fillStyle = color;
+      ctx.direction = lineDirection(line);
       ctx.fillText(line, 0, y);
       ctx.restore();
     });
@@ -516,6 +530,44 @@ function visibleClips(p, timeMs) {
 
 // Draws one frame. With no options it draws the editor preview (with guides and selection).
 // opts.canvas + opts.scale render the same frame at a higher resolution; opts.clean hides editor overlays.
+const MOSAIC_BLOCKS = 8;
+const mosaicSteps = []; // canvases of 8, 16, 32 … pixels
+
+/** Hides what is under a square: it becomes 8 by 8 blocks, each in the average color of what it covers. */
+function drawMosaic(ctx, cx, cy, size) {
+  const { a: k } = ctx.getTransform();
+  const px = size * k;
+  if (!(px >= 1)) return;
+  const x = cx * k - px / 2;
+  const y = cy * k - px / 2;
+  const draw = (step, ...picture) => {
+    const w = MOSAIC_BLOCKS * 2 ** step;
+    if (!mosaicSteps[step]) {
+      mosaicSteps[step] = document.createElement('canvas');
+      mosaicSteps[step].width = mosaicSteps[step].height = w;
+    }
+    const c2 = mosaicSteps[step].getContext('2d');
+    c2.clearRect(0, 0, w, w);
+    c2.drawImage(...picture, 0, 0, w, w);
+  };
+  // Halving a picture gives exact averages: start near its size and halve until 8 are left.
+  let step = Math.max(0, Math.min(7, Math.round(Math.log2(px / MOSAIC_BLOCKS))));
+  draw(step, ctx.canvas, x, y, px, px);
+  for (; step > 0; step--) draw(step - 1, mosaicSteps[step]);
+  const small = mosaicSteps[0];
+  if (x < 0 || y < 0 || x + px > ctx.canvas.width || y + px > ctx.canvas.height) {
+    // Blocks at the edge are partly outside the frame. They show the average of the part inside it.
+    const c2 = small.getContext('2d');
+    const blocks = c2.getImageData(0, 0, MOSAIC_BLOCKS, MOSAIC_BLOCKS);
+    for (let i = 3; i < blocks.data.length; i += 4) if (blocks.data[i]) blocks.data[i] = 255;
+    c2.putImageData(blocks, 0, 0);
+  }
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(small, cx - size / 2, cy - size / 2, size, size);
+  ctx.restore();
+}
+
 function renderPreviewFrame(opts) {
   opts = opts || {};
   const canvas = opts.canvas || document.getElementById('previewCanvas');
@@ -602,6 +654,11 @@ function renderPreviewFrame(opts) {
         drawSingleClipContent(ctx, c, localMs, W, H);
         ctx.restore();
       } else if (c.pip) {
+        // 4: free. The clip has the whole frame, and only its own size and place decide where it is.
+        if (c.pipCorner === 4) {
+          drawSingleClipContent(ctx, c, localMs, W, H);
+          return;
+        }
         const pw = W * 0.36;
         const ph = H * 0.36;
         const pad = 16;
@@ -630,13 +687,16 @@ function renderPreviewFrame(opts) {
       const cx = (s.posX || 0.5) * W;
       const cy = (s.posY || 0.5) * H;
       const sz = (s.size || 0.22) * Math.min(W, H);
+      if (s.shape === 'pixelate') drawMosaic(ctx, cx, cy, sz);
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(((s.rotation || 0) * Math.PI) / 180);
+      if (s.shape !== 'pixelate') ctx.rotate(((s.rotation || 0) * Math.PI) / 180);
       ctx.strokeStyle = s.color || '#6366F1';
       ctx.fillStyle = s.color || '#6366F1';
       ctx.lineWidth = s.strokeWidth || 5;
-      if (s.shape === 'circle') {
+      if (s.shape === 'pixelate') {
+        // Drawn above: it is made of the picture under it.
+      } else if (s.shape === 'circle') {
         ctx.beginPath();
         ctx.arc(0, 0, sz / 2, 0, Math.PI * 2);
         s.filled ? ctx.fill() : ctx.stroke();

@@ -27,6 +27,8 @@ function applyThemeAndLocale() {
   document.getElementById('lblRecentProjects').textContent = t('recentProjects');
   document.getElementById('inputSearchProjects').placeholder = t('searchPlaceholder');
   document.getElementById('lblImportProject').textContent = t('importProject');
+  document.getElementById('lblChooseProjects').textContent = t('selectBtn');
+  document.getElementById('lblDeleteChosen').textContent = t('delete');
 
   // Editor labels
   document.getElementById('lblGridBtn').textContent = t('gridBtn');
@@ -59,7 +61,7 @@ function applyThemeAndLocale() {
     btnSettingsOpen: 'settingsBtn', btnExportOpen: 'export', btnGridToggle: 'gridBtn', btnSplitCompareToggle: 'compareBtn', btnSnapshot: 'snapshotBtn',
     btnPreviewPlayOverlay: 'playPause', btnTransportPlay: 'playPause', btnStepStart: 'toStart', btnStepBack: 'stepBack', btnStepFwd: 'stepFwd',
     btnLoopToggle: 'loopBtn', btnQuickSplit: 'split', btnQuickDuplicate: 'duplicate', btnQuickDelete: 'delete', btnAddMarker: 'marker',
-    btnSnapToggle: 'snap', btnZoomIn: 'zoomIn', btnZoomOut: 'zoomOut', btnZoomFit: 'fit', btnModalClose: 'closeBtn', vuMeter: 'meterLabel'
+    btnSnapToggle: 'snap', btnZoomIn: 'zoomIn', btnZoomOut: 'zoomOut', btnZoomFit: 'fit', btnModalClose: 'closeBtn', btnChooseClose: 'closeBtn', vuMeter: 'meterLabel'
   }).forEach(([id, key]) => {
     const el = document.getElementById(id);
     el.title = t(key);

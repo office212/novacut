@@ -10,6 +10,8 @@ const SHELVES = { media: 'Media', text: 'Text', stickers: 'Shapes', audio: 'Audi
 const SCENES = [['neonCity', 'Neon City'], ['sunsetWaves', 'Sunset Waves'], ['aurora', 'Northern Aurora'], ['cyberGrid', 'Matrix Grid'],
   ['goldAbstract', 'Luxury Gold'], ['cosmicNebula', 'Cosmic Nebula']];
 
+const SHAPE_ICONS = { arrow: 'move-right', circle: 'circle', rect: 'square', line: 'minus', pixelate: 'grid-3x3' };
+
 function renderShelf() {
   Object.keys(SHELVES).forEach((k) => {
     [document.querySelector(`[data-shelf="${k}"]`), document.getElementById('dockBtn' + SHELVES[k])].forEach((b) => {
@@ -46,7 +48,15 @@ function fillShelf(body, p) {
       <span class="list-text"><b>${t('magicEdit')}</b><small>${t('magicEditSub')}</small></span>
     `, openMagicModal);
     magicBtn.id = 'btnMagicEdit';
-    body.appendChild(magicBtn);
+    const pairBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('contrast')}</span>
+      <span class="list-text"><b>${t('beforeAfter')}</b><small>${t('beforeAfterSub')}</small></span>
+    `, openBeforeAfterModal);
+    pairBtn.id = 'btnBeforeAfter';
+    const tools = document.createElement('div');
+    tools.className = 'stack';
+    tools.append(magicBtn, pairBtn);
+    body.appendChild(tools);
 
     addSectionLabel(body, t('builtInScenes'));
     const grid = document.createElement('div');
@@ -159,18 +169,24 @@ function fillShelf(body, p) {
 
     const srtBtn = makeButton('btn block', `${icon('captions')}${t('importCaptions')}`, () => document.getElementById('fileInputCaptions').click());
     srtBtn.id = 'btnImportCaptions';
-    body.appendChild(srtBtn);
+    const typeBtn = makeButton('btn block', `${icon('pencil')}${t('typeCaptions')}`, openCaptionsModal);
+    typeBtn.id = 'btnTypeCaptions';
+    const tools = document.createElement('div');
+    tools.className = 'stack';
+    tools.append(typeBtn, srtBtn);
+    body.appendChild(tools);
   } else if (state.activeShelf === 'stickers') {
     const shapes = [
       { shape: 'circle', label: t('shape_circle'), col: '#FF6B35' },
       { shape: 'rect', label: t('shape_rect'), col: '#6366F1' },
       { shape: 'arrow', label: t('shape_arrow'), col: '#10B981' },
-      { shape: 'line', label: t('shape_line'), col: '#FFD60A' }
+      { shape: 'line', label: t('shape_line'), col: '#FFD60A' },
+      { shape: 'pixelate', label: t('shape_pixelate'), col: '#FFFFFF' }
     ];
     addSectionLabel(body, t('laneShapes'));
     const sGrid = document.createElement('div');
-    sGrid.className = 'btn-row four stacked';
-    shapes.forEach(sh => sGrid.appendChild(makeButton('btn', icon({ circle: 'circle', rect: 'square', arrow: 'move-right', line: 'minus' }[sh.shape]) + sh.label, () => addLayer('shape', {
+    sGrid.className = 'btn-row fill stacked';
+    shapes.forEach(sh => sGrid.appendChild(makeButton('btn', icon(SHAPE_ICONS[sh.shape]) + sh.label, () => addLayer('shape', {
       id: uid(), shape: sh.shape, startMs: state.timeMs, durationMs: 3200,
       posX: 0.5, posY: 0.5, size: 0.26, rotation: 0, color: sh.col, strokeWidth: 5, filled: false
     }, sh.label + ' +'))));
@@ -303,11 +319,14 @@ function fillShelf(body, p) {
     const name = addField(body, 'brandNameIn', t('businessName'), state.brand.name);
     const phone = addField(body, 'brandPhoneIn', t('phone'), state.brand.phone);
     const website = addField(body, 'brandWebIn', t('website'), state.brand.website);
-    const applyBtn = makeButton('btn tonal block', t('saveApplyBrand'), () => {
+    const save = () => {
       state.brand.name = name.value.trim() || 'NovaCut Studio';
       state.brand.phone = phone.value.trim();
       state.brand.website = website.value.trim();
-      try { localStorage.setItem('novacut_brand', JSON.stringify(state.brand)); } catch (e) {}
+      saveBrand();
+    };
+    const applyBtn = makeButton('btn tonal block', t('saveApplyBrand'), () => {
+      save();
       addLayer('text', {
         id: uid(), text: `${state.brand.name} • ${state.brand.phone}`,
         startMs: state.timeMs, durationMs: 3500, posX: 0.5, posY: 0.85, sizeSp: 28,
@@ -316,5 +335,28 @@ function fillShelf(body, p) {
     });
     applyBtn.id = 'btnApplyBrandKit';
     body.appendChild(applyBtn);
+
+    const logo = brandLogo();
+    const logoBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('image')}</span>
+      <span class="list-text"><b>${t('logo')}</b><small>${t(logo ? 'logoChange' : 'logoChoose')}</small></span>
+    `, () => {
+      save();
+      pickFiles('image/*', false, ([file]) => setBrandLogo(file).then(renderShelf));
+    });
+    logoBtn.id = 'btnBrandLogo';
+    if (logo) {
+      mediaUrl(logo).then((url) => {
+        if (!url) { renderShelf(); return; } // its file is gone
+        logoBtn.firstElementChild.innerHTML = '<img alt="" />';
+        logoBtn.querySelector('img').src = url;
+      });
+    }
+    const cardsBtn = makeButton('btn block', `${icon('badge-check')}${t('addBrandCards')}`, () => { save(); addOpeningAndEnding(); });
+    cardsBtn.id = 'btnBrandCards';
+    const more = document.createElement('div');
+    more.className = 'stack';
+    more.append(logoBtn, cardsBtn);
+    body.appendChild(more);
   }
 }

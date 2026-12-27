@@ -130,6 +130,10 @@ window.addEventListener('DOMContentLoaded', () => {
   });
   initTimeline();
 
+  document.getElementById('btnChooseProjects').addEventListener('click', () => chooseProjects(true));
+  document.getElementById('btnChooseClose').addEventListener('click', () => chooseProjects(false));
+  document.getElementById('btnDeleteChosen').addEventListener('click', deleteChosenProjects);
+
   // Import a project from a .novacut.json backup (made with Export, project backup).
   document.getElementById('btnImportProject').addEventListener('click', () => document.getElementById('fileInputProject').click());
   document.getElementById('fileInputProject').addEventListener('change', async (e) => {
@@ -149,6 +153,12 @@ window.addEventListener('DOMContentLoaded', () => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     importMediaFiles(files);
+  });
+
+  document.getElementById('fileInputPick').addEventListener('change', (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length && onFilesPicked) onFilesPicked(files);
   });
 
   document.getElementById('fileInputCaptions').addEventListener('change', async (e) => {
@@ -247,6 +257,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (e.key === 'Escape') closeModal();
       return;
     }
+    if (state.view === 'home' && chosenProjects && e.key === 'Escape') chooseProjects(false);
     if (state.view !== 'editor') return;
     const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
     if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
@@ -337,14 +348,16 @@ window.addEventListener('DOMContentLoaded', () => {
     AppPlugin.addListener('backButton', () => {
       const backdrop = document.getElementById('modalBackdrop');
       if (backdrop && !backdrop.classList.contains('hidden')) closeModal();
+      else if (chosenProjects) chooseProjects(false);
       else if (state.view === 'editor') returnToHome();
       else AppPlugin.exitApp();
     });
   }
 
-  // Redraw once the self-hosted fonts are ready so canvas text uses them.
+  // Redraw once the self-hosted fonts are ready so canvas text uses them. A title's font is loaded when it is first used.
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(() => { if (state.view === 'editor') refreshEditorUI(); });
+    document.fonts.addEventListener('loadingdone', redrawWhenIdle);
   }
 
   // Offline support and "Install app" (needs http(s); skipped when opened from disk).

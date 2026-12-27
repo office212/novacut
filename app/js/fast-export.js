@@ -373,11 +373,7 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps })
   }
   const ME = await loadMediaEngine();
   const still = { clips: (p.clips || []).filter(c => c.type !== 'video'), audioTracks: p.audioTracks };
-  const text = (p.textLayers || []).map(tl => tl.text).join('') || ' ';
-  await Promise.all([
-    loadProjectMedia(still),
-    ...['Heebo', 'Inter'].map(f => document.fonts.load(`800 30px ${f}`, text).catch(() => {}))
-  ]);
+  await Promise.all([loadProjectMedia(still), loadTitleFonts(p)]);
 
   const canvas = document.createElement('canvas');
   const scale = exportScale(p, shortSide);

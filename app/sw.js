@@ -3,17 +3,23 @@
 // browser downloads the new copy in the background and the next visit uses it.
 
 // <generated> by tools/build-sw.mjs (npm run build). Don't edit by hand.
-const CACHE_VERSION = 'novacut-v96.3.2-1e1cae45df';
+const CACHE_VERSION = 'novacut-v96.3.2-4a9c7e6fa4';
 const PRECACHE = [
   './',
   './css/editor.css',
   './css/tailwind.css',
+  './fonts/anton-latin-400-normal.woff2',
+  './fonts/anton-latin-ext-400-normal.woff2',
   './fonts/fonts.css',
+  './fonts/frank-ruhl-libre-hebrew-wght-normal.woff2',
+  './fonts/frank-ruhl-libre-latin-ext-wght-normal.woff2',
+  './fonts/frank-ruhl-libre-latin-wght-normal.woff2',
   './fonts/heebo-hebrew-wght-normal.woff2',
   './fonts/heebo-latin-ext-wght-normal.woff2',
   './fonts/heebo-latin-wght-normal.woff2',
   './fonts/inter-latin-ext-wght-normal.woff2',
   './fonts/inter-latin-wght-normal.woff2',
+  './fonts/jetbrains-mono-latin-ext-wght-normal.woff2',
   './fonts/jetbrains-mono-latin-wght-normal.woff2',
   './icons/apple-touch-icon.png',
   './icons/favicon-32.png',
@@ -23,6 +29,7 @@ const PRECACHE = [
   './index.html',
   './js/actions.js',
   './js/audio.js',
+  './js/brand.js',
   './js/captions.js',
   './js/export.js',
   './js/fast-export.js',

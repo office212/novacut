@@ -31,7 +31,8 @@ const state = {
   brand: {
     name: 'NovaCut Studio',
     phone: '050-1234567',
-    website: 'www.novacut.pro'
+    website: 'www.novacut.pro',
+    logoKey: '' // the media key of the logo
   }
 };
 
@@ -168,7 +169,7 @@ function loadState() {
     }
     const savedBrand = JSON.parse(localStorage.getItem('novacut_brand') || 'null');
     if (savedBrand && typeof savedBrand === 'object') {
-      ['name', 'phone', 'website'].forEach(k => { if (typeof savedBrand[k] === 'string') state.brand[k] = savedBrand[k]; });
+      ['name', 'phone', 'website', 'logoKey'].forEach(k => { if (typeof savedBrand[k] === 'string') state.brand[k] = savedBrand[k]; });
     }
   } catch (e) {
     console.warn('NovaCut: could not read saved data', e);
@@ -292,6 +293,13 @@ function pushUndo() {
   state.undoStack.push(JSON.stringify(p));
   if (state.undoStack.length > 40) state.undoStack.shift();
   state.redoStack = [];
+  showUndo();
+}
+
+/** Undo and redo are dim while there is nothing to bring back. */
+function showUndo() {
+  document.getElementById('btnUndo').setAttribute('aria-disabled', String(!state.undoStack.length));
+  document.getElementById('btnRedo').setAttribute('aria-disabled', String(!state.redoStack.length));
 }
 
 function undo() {

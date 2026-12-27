@@ -35,12 +35,54 @@ function fmtTimeShort(ms) {
   return `${String(mins).padStart(2, '0')}:${secs}`;
 }
 
+let chosenProjects = null; // while several projects are being chosen: a Set of their ids
+
+/** Starts or ends choosing several projects. */
+function chooseProjects(on) {
+  chosenProjects = on ? new Set() : null;
+  renderHomeProjects();
+  document.getElementById(on ? 'btnChooseClose' : 'btnChooseProjects').focus();
+}
+
+function showChosenCount() {
+  document.getElementById('homeTools').classList.toggle('hidden', !!chosenProjects);
+  document.getElementById('chooseBar').classList.toggle('hidden', !chosenProjects);
+  const n = chosenProjects ? chosenProjects.size : 0;
+  document.getElementById('lblChosen').textContent = t('chosenCount').replace('{n}', n);
+  document.getElementById('btnDeleteChosen').disabled = !n;
+}
+
+/** Deletes projects and the files that only they used. At least one project stays. */
+function deleteProjects(ids, question) {
+  if (state.projects.every(p => ids.includes(p.id))) {
+    showToast(t('keepOneProject'));
+    return false;
+  }
+  if (!confirm(question)) return false;
+  const gone = state.projects.filter(p => ids.includes(p.id));
+  if (ids.includes(state.activeProjectId)) { state.undoStack = []; state.redoStack = []; }
+  state.projects = state.projects.filter(p => !ids.includes(p.id));
+  gone.flatMap(p => (p.clips || []).concat(p.audioTracks || [])).map(mediaKeyOf).forEach(deleteUnusedMediaKey);
+  saveProjects();
+  renderHomeProjects();
+  showToast(t('delete') + ' ✓');
+  return true;
+}
+
+function deleteChosenProjects() {
+  const ids = [...chosenProjects];
+  if (deleteProjects(ids, t('confirmDeleteChosen').replace('{n}', ids.length))) chooseProjects(false);
+}
+
 function renderHomeProjects() {
   const grid = document.getElementById('projectsGrid');
   grid.innerHTML = '';
   const q = (state.searchQuery || '').toLowerCase();
   const filtered = state.projects.filter(p => !q || (p.name || '').toLowerCase().includes(q));
   document.getElementById('projectCountBadge').textContent = String(filtered.length);
+  // Another tab may have deleted some of them.
+  if (chosenProjects) chosenProjects.forEach((id) => { if (!state.projects.some(p => p.id === id)) chosenProjects.delete(id); });
+  showChosenCount();
 
   if (!filtered.length) {
     const empty = document.createElement('div');
@@ -72,6 +114,26 @@ function renderHomeProjects() {
         <div></div>
       </div>
     `;
+    if (chosenProjects) {
+      // The whole card is one switch: chosen or not.
+      const b = card.querySelector('[data-open]');
+      const mark = document.createElement('span');
+      mark.className = 'chosen-mark';
+      mark.innerHTML = icon('check');
+      card.querySelector('.project-cover').appendChild(mark);
+      const show = () => {
+        setOn(b, chosenProjects.has(p.id));
+        card.classList.toggle('chosen', chosenProjects.has(p.id));
+        showChosenCount();
+      };
+      b.addEventListener('click', () => {
+        if (!chosenProjects.delete(p.id)) chosenProjects.add(p.id);
+        show();
+      });
+      show();
+      grid.appendChild(card);
+      return;
+    }
     card.querySelector('[data-open]').addEventListener('click', () => openProjectInEditor(p.id));
     const action = (iconName, label, onClick) => {
       const b = makeButton('btn ghost icon-only', icon(iconName), onClick);
@@ -91,23 +153,7 @@ function renderHomeProjects() {
       renderHomeProjects();
       showToast(t('duplicate') + ' ✓');
     });
-    action('trash-2', 'delete', () => {
-      if (state.projects.length <= 1) {
-        showToast(t('keepOneProject'));
-        return;
-      }
-      if (!confirm(t('confirmDeleteProject').replace('{name}', p.name))) return;
-      if (p.id === state.activeProjectId) { state.undoStack = []; state.redoStack = []; }
-      const orphanedKeys = [
-        ...(p.clips || []).map(c => c.imgKey || c.mediaKey),
-        ...(p.audioTracks || []).map(a => a.mediaKey)
-      ].filter(Boolean);
-      state.projects = state.projects.filter(x => x.id !== p.id);
-      orphanedKeys.forEach(deleteUnusedMediaKey);
-      saveProjects();
-      renderHomeProjects();
-      showToast(t('delete') + ' ✓');
-    }).classList.add('danger');
+    action('trash-2', 'delete', () => deleteProjects([p.id], t('confirmDeleteProject').replace('{name}', p.name))).classList.add('danger');
     grid.appendChild(card);
   });
   paintProjectCovers();
@@ -158,6 +204,7 @@ function openProjectInEditor(projectId) {
   state.timeMs = Math.min(state.timeMs, videoDurationMs(activeProject()));
   releaseOtherVideos(activeProject());
   state.view = 'editor';
+  chosenProjects = null;
   document.body.classList.add('in-editor');
   pausePlayback();
   const p = activeProject();

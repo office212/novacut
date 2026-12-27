@@ -12,6 +12,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="NovaCut" />
+  <!-- The chosen theme before anything is drawn, so that the page does not open in the dark and then fade. -->
+  <script>try { if (localStorage.getItem('novacut_theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}</script>
   <link rel="stylesheet" href="fonts/fonts.css" />
   <!-- Compiled Tailwind (npm run build:css), then the editor's own styles. -->
   <link rel="stylesheet" href="css/tailwind.css" />
@@ -61,10 +63,16 @@
     <section aria-labelledby="lblRecentProjects">
       <div class="home-head">
         <h2><span id="lblRecentProjects"></span><span id="projectCountBadge" class="count">0</span></h2>
-        <div class="home-tools">
+        <div id="homeTools" class="home-tools">
           <div class="search"><i data-icon="search"></i><input id="inputSearchProjects" type="search" class="input" /></div>
+          <button id="btnChooseProjects" class="btn"><i data-icon="check"></i><span id="lblChooseProjects"></span></button>
           <button id="btnImportProject" class="btn"><i data-icon="download"></i><span id="lblImportProject"></span></button>
           <input id="fileInputProject" type="file" accept=".json,.novacut,application/json,application/octet-stream" class="hidden" />
+        </div>
+        <div id="chooseBar" class="home-tools hidden">
+          <button id="btnChooseClose" class="btn icon-only"><i data-icon="x"></i></button>
+          <b id="lblChosen" role="status"></b>
+          <button id="btnDeleteChosen" class="btn danger"><i data-icon="trash-2"></i><span id="lblDeleteChosen"></span></button>
         </div>
       </div>
       <div id="projectsGrid" class="project-grid"></div>
@@ -76,7 +84,7 @@
 
     <section id="shelfPanel" class="area-shelf panel">
       <nav id="shelfRail" class="shelf-tabs rail">
-        <button data-shelf="media" class="shelf-tab"><i data-icon="film"></i><span id="lblShelfMedia"></span></button>
+        <button data-shelf="media" class="shelf-tab active" aria-current="true"><i data-icon="film"></i><span id="lblShelfMedia"></span></button>
         <button data-shelf="text" class="shelf-tab"><i data-icon="type"></i><span id="lblShelfText"></span></button>
         <button data-shelf="stickers" class="shelf-tab"><i data-icon="shapes"></i><span id="lblShelfStickers"></span></button>
         <button data-shelf="audio" class="shelf-tab"><i data-icon="music"></i><span id="lblShelfAudio"></span></button>
@@ -135,11 +143,11 @@
         <button id="btnStepBack" class="btn ghost"><i data-icon="chevron-left"></i></button>
         <button id="btnTransportPlay" class="btn play-btn"></button>
         <button id="btnStepFwd" class="btn ghost"><i data-icon="chevron-right"></i></button>
-        <button id="btnLoopToggle" class="btn ghost"><i data-icon="repeat"></i></button>
+        <button id="btnLoopToggle" class="btn ghost active" aria-pressed="true"><i data-icon="repeat"></i></button>
         <div class="timecode mono"><span id="tcCurrent">00:00.0</span><span class="muted">/</span><span id="tcTotal" class="muted">00:00.0</span></div>
       </div>
       <div>
-        <button id="btnSnapToggle" class="btn ghost"><i data-icon="magnet"></i><span id="lblSnap" class="btn-label"></span></button>
+        <button id="btnSnapToggle" class="btn ghost active" aria-pressed="true"><i data-icon="magnet"></i><span id="lblSnap" class="btn-label"></span></button>
         <button id="btnZoomOut" class="btn ghost"><i data-icon="zoom-out"></i></button>
         <button id="btnZoomFit" class="btn ghost"><i data-icon="move-horizontal"></i><span id="lblZoomFit" class="btn-label wide-only"></span></button>
         <button id="btnZoomIn" class="btn ghost"><i data-icon="zoom-in"></i></button>
@@ -155,7 +163,7 @@
     </section>
 
     <nav id="dock" class="area-dock dock">
-      <button id="dockBtnMedia" class="dock-btn"><i data-icon="film"></i><span id="lblDockMedia"></span></button>
+      <button id="dockBtnMedia" class="dock-btn active" aria-current="true"><i data-icon="film"></i><span id="lblDockMedia"></span></button>
       <button id="dockBtnAudio" class="dock-btn"><i data-icon="music"></i><span id="lblDockAudio"></span></button>
       <button id="dockBtnText" class="dock-btn"><i data-icon="type"></i><span id="lblDockText"></span></button>
       <button id="dockBtnShapes" class="dock-btn"><i data-icon="shapes"></i><span id="lblDockShapes"></span></button>
@@ -165,6 +173,7 @@
   </main>
 
   <input id="fileInputMedia" type="file" accept="image/*,video/*,audio/*" multiple class="hidden" />
+  <input id="fileInputPick" type="file" class="hidden" />
   <input id="fileInputCaptions" type="file" accept=".srt,.vtt,text/vtt,application/x-subrip,text/plain" class="hidden" />
 
   <div id="modalBackdrop" class="modal-backdrop hidden">
@@ -198,6 +207,7 @@
   <script src="js/inspector.js"></script>
   <script src="js/actions.js"></script>
   <script src="js/captions.js"></script>
+  <script src="js/brand.js"></script>
   <script src="js/magic.js"></script>
   <script src="js/modals.js"></script>
   <script src="js/export.js"></script>
