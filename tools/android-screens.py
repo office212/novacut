@@ -62,6 +62,11 @@ def find(text):
 
 def tap(text, hold=0, wait=1.5):
     pos = find(text)
+    for _ in range(5):  # a slow emulator may still be drawing the screen
+        if pos:
+            break
+        time.sleep(2)
+        pos = find(text)
     if not pos:
         problem("NOT FOUND:", text)
         return False

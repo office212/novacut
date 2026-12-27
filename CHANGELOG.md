@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.3.1] - 2026-12-27
+
+### Added
+- **NovaCut Web for Android: voice-over recording.** The app now asks for the microphone the first time you press *Record a voice-over*. The recording stays on the phone, as everything else does.
+
 ## [96.3.0] - 2026-12-26
 
 A large step for the web editor, in the browser and in its Android app (NovaCut Web). NovaCut Pro, the native Android app, is not changed apart from its version number.
@@ -185,7 +190,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.3.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.3.1...HEAD
+[96.3.1]: https://github.com/office212/novacut/compare/v96.3.0...v96.3.1
 [96.3.0]: https://github.com/office212/novacut/compare/v96.2.3...v96.3.0
 [96.2.3]: https://github.com/office212/novacut/compare/v96.2.2...v96.2.3
 [96.2.2]: https://github.com/office212/novacut/compare/v96.2.1...v96.2.2
