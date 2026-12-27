@@ -137,7 +137,7 @@ The video is made in your browser, on your own computer. An [automated test](tes
 
 ## On Android, two apps
 
-**NovaCut Web** is the browser editor as an Android app, with everything described above except voice-over recording. **NovaCut Pro** is a separate app, written for Android: it is small, exports MP4 with the phone's own encoder, and has a Magic Edit of its own in four styles, voice-over and text-to-speech. The newest tools of the web editor (keyframes, the music library, the eight Magic Edit styles) are not in it yet. Both are on the releases page.
+**NovaCut Web** is the browser editor as an Android app, with everything described above. It asks for the microphone only when you record a voice-over. **NovaCut Pro** is a separate app, written for Android: it is small, exports MP4 with the phone's own encoder, and has a Magic Edit of its own in four styles, voice-over and text-to-speech. The newest tools of the web editor (keyframes, the music library, the eight Magic Edit styles) are not in it yet. Both are on the releases page.
 
 <p align="center">
   <img src="assets/landing/home.jpg" alt="NovaCut Pro home screen: a New project button, the Magic Edit styles Energetic, Cinematic and Calm, and recent projects" width="30%">
@@ -155,7 +155,7 @@ The video is made in your browser, on your own computer. An [automated test](tes
 | **Magic Edit** | Yes, eight styles | Yes, four styles |
 | **Music library** | 30 tracks and 12 effects | Three tunes |
 | **Keyframes** | Yes | No |
-| **Voice-over** | In a browser, not in its Android app | Yes |
+| **Voice-over** | Yes | Yes |
 | **Text-to-speech** | No | Yes |
 | **Sound-only and SRT subtitle export** | Yes | Yes |
 | **Your own photos, videos and music** | Yes | Yes |
