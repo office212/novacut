@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.3.2] - 2026-12-27
+
+### Fixed
+- Web: opening the audio shelf on a computer made the tools panel wider and pushed the rest of the editor off the screen.
+- Web: the thumbnails of the looks could be black for a video clip that was not under the playhead, and drawing them moved the video that the preview plays, which could hold up the start of playback.
+
+### Changed
+- The screenshots in the README show the editor as it looks now, with Magic Edit and the music library.
+
 ## [96.3.1] - 2026-12-27
 
 ### Added
@@ -190,7 +199,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.3.1...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.3.2...HEAD
+[96.3.2]: https://github.com/office212/novacut/compare/v96.3.1...v96.3.2
 [96.3.1]: https://github.com/office212/novacut/compare/v96.3.0...v96.3.1
 [96.3.0]: https://github.com/office212/novacut/compare/v96.2.3...v96.3.0
 [96.2.3]: https://github.com/office212/novacut/compare/v96.2.2...v96.2.3

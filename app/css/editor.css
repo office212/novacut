@@ -285,7 +285,8 @@ button.brand-grad:hover { background: #FF8C38; }
 .magic-bar span { display: block; height: 100%; width: 0; border-radius: 99px; background: linear-gradient(90deg, #FF7A1A, #FF2D78, #7C3AED); transition: width 0.3s ease; }
 
 /* The sound library */
-.cat-row { display: flex; gap: 0.375rem; overflow-x: auto; padding-bottom: 0.25rem; scrollbar-width: none; }
+/* contain: the long row of kinds scrolls inside the shelf and never makes the shelf wider */
+.cat-row { display: flex; gap: 0.375rem; overflow-x: auto; padding-bottom: 0.25rem; scrollbar-width: none; contain: inline-size; }
 .cat-row::-webkit-scrollbar { display: none; }
 .cat-row button {
   flex: none; padding: 0.3125rem 0.75rem; border-radius: 99px;

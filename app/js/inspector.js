@@ -192,9 +192,14 @@ function addLookTiles(parent, c, onPick) {
     return { id, canvas: b.firstChild };
   });
   parent.appendChild(grid);
-  const draw = () => {
+  const draw = (again) => {
     if (!grid.isConnected) return;
+    // The picture of a recording may not be there on the first try, for example when the playhead
+    // is on another clip: draw twice more, shortly after.
+    if (c.type === 'video' && !again) [250, 900].forEach(ms => setTimeout(() => draw(true), ms));
     const localMs = clipLocalMs(c);
+    videoLookOnly = true; // the thumbnails must not move the player that the preview uses
+    try {
     tiles.forEach(({ id, canvas }) => {
       const ctx = canvas.getContext('2d');
       const k = canvas.width / Math.min(W, H);
@@ -203,6 +208,9 @@ function addLookTiles(parent, c, onPick) {
       ctx.fillRect(0, 0, W, H);
       drawSingleClipContent(ctx, Object.assign({}, c, { filter: id, keyframes: undefined, posX: 0, posY: 0, scale: 1, opacity: 1, chromaKey: false }), localMs, W, H);
     });
+    } finally {
+      videoLookOnly = false;
+    }
   };
   clearTimeout(lookThumbTimer);
   lookThumbTimer = setTimeout(draw, state.playing ? 400 : 60);

@@ -168,12 +168,14 @@ function videoReady(entry) {
 }
 
 /** The player of a clip, moved to the wanted source time. Null while it is still loading. */
+let videoLookOnly = false; // true while small pictures are drawn: they take the frame that is there and move nothing
+
 function clipVideo(c, sourceMs) {
   const entry = videoEntry(c);
   if (!videoReady(entry)) return null;
   const v = entry.el;
   const sec = sourceMs / 1000;
-  if (v.paused && !v.seeking && Math.abs(v.currentTime - sec) > 0.03 && Math.abs(entry.target - sec) > 0.005) seekVideo(entry, sec);
+  if (!videoLookOnly && v.paused && !v.seeking && Math.abs(v.currentTime - sec) > 0.03 && Math.abs(entry.target - sec) > 0.005) seekVideo(entry, sec);
   return v;
 }
 
