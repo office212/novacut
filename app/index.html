@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>NovaCut Pro — Studio Video Editor</title>
   <meta name="description" content="NovaCut Pro: an open-source, privacy-first video editor that runs entirely in your browser." />
-  <meta name="theme-color" content="#0B0B0D" />
+  <meta name="theme-color" content="#111114" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
@@ -22,145 +22,139 @@
 <body class="min-h-screen flex flex-col">
 
   <!-- Texts are filled in by js/locale.js, in the chosen language. -->
-  <header class="app-header sticky top-0 z-30 px-2 sm:px-5 py-2 flex items-center justify-between gap-2">
-    <div class="flex items-center gap-2 min-w-0">
-      <button id="btnNavBack" class="hidden chip-btn tool shrink-0"><span id="navBackArrow"></span></button>
-      <img src="icons/icon-192.png" alt="" width="36" height="36" class="hidden sm:block rounded-xl shrink-0" />
+  <header class="app-header">
+    <div class="app-id">
+      <button id="btnNavBack" class="hidden btn ghost icon-only"><span id="navBackArrow" class="inline-flex"></span></button>
+      <img src="icons/icon-192.png" alt="" width="32" height="32" />
       <div class="min-w-0">
-        <h1 id="topTitle" class="font-extrabold text-sm sm:text-base truncate tracking-tight">NovaCut Pro</h1>
-        <p id="topSubtitle" class="text-[11px] truncate muted"></p>
+        <h1 id="topTitle" class="truncate-1">NovaCut Pro</h1>
+        <p id="topSubtitle" class="truncate-1 muted"></p>
       </div>
     </div>
 
-    <div class="flex items-center gap-1.5 shrink-0">
-      <div id="editorTopControls" class="hidden items-center gap-1.5">
-        <button id="btnRatioTop" class="chip-btn tool px-2.5"><i data-icon="ratio"></i><span id="lblRatioBadge" class="mono"></span></button>
-        <button id="btnUndo" class="chip-btn tool "><i data-icon="undo-2"></i></button>
-        <button id="btnRedo" class="chip-btn tool "><i data-icon="redo-2"></i></button>
+    <div class="app-actions">
+      <div id="editorTopControls" class="hidden flex items-center gap-1">
+        <button id="btnUndo" class="btn ghost icon-only"><i data-icon="undo-2"></i></button>
+        <button id="btnRedo" class="btn ghost icon-only"><i data-icon="redo-2"></i></button>
+        <span class="sep"></span>
       </div>
-      <button id="btnThemeToggle" class="chip-btn tool"><span id="themeIcon"></span><span id="themeLabel" class="hidden md:inline"></span></button>
-      <button id="btnLangOpen" class="chip-btn tool "><i data-icon="globe"></i><span id="langBadge" class="mono hidden sm:inline"></span></button>
-      <button id="btnSettingsOpen" class="chip-btn tool "><i data-icon="settings"></i></button>
-      <button id="btnExportOpen" class="hidden brand-grad tool font-extrabold"><i data-icon="upload"></i><span id="lblExportTop" class="hidden sm:inline"></span></button>
+      <button id="btnThemeToggle" class="btn ghost icon-only"><span id="themeIcon" class="inline-flex"></span></button>
+      <button id="btnLangOpen" class="btn ghost"><i data-icon="globe"></i><span id="langBadge" class="mono"></span></button>
+      <button id="btnSettingsOpen" class="btn ghost icon-only"><i data-icon="settings"></i></button>
+      <button id="btnExportOpen" class="hidden btn primary"><i data-icon="upload"></i><span id="lblExportTop" class="btn-label"></span></button>
     </div>
   </header>
 
   <!-- PROJECTS -->
-  <main id="viewHome" class="hidden flex-1 max-w-6xl w-full mx-auto px-4 py-5 space-y-5">
-    <section class="surface-card hero rounded-3xl p-6 sm:p-7">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-        <div class="space-y-2">
-          <span id="lblHeroBadge" class="inline-block px-3 py-1 rounded-full accent-soft text-accent text-xs font-bold"></span>
-          <h2 id="lblHeroTitle" class="text-2xl sm:text-3xl font-extrabold tracking-tight"></h2>
-          <p id="lblHeroSub" class="text-xs sm:text-sm muted max-w-xl leading-relaxed"></p>
+  <main id="viewHome" class="hidden home flex-1">
+    <section aria-labelledby="lblHeroTitle">
+      <div class="home-head">
+        <div>
+          <h2 id="lblHeroTitle"></h2>
+          <p id="lblHeroSub"></p>
         </div>
-        <button id="btnHeroNewProject" class="brand-grad font-extrabold px-6 py-3.5 rounded-2xl flex items-center justify-center gap-2 text-sm sm:text-base shrink-0"><i data-icon="plus"></i><span id="lblNewProjectBtn"></span></button>
+        <button id="btnHeroNewProject" class="btn primary large"><i data-icon="plus"></i><span id="lblNewProjectBtn"></span></button>
       </div>
-      <div class="mt-5 pt-4 border-t line flex items-center gap-2 overflow-x-auto no-scrollbar">
-        <span id="lblQuickPresets" class="text-xs font-bold muted shrink-0"></span>
-        <button data-ratio="1080x1920" class="quick-ratio-btn chip-btn text-xs font-bold px-3.5 py-2 rounded-xl shrink-0 flex items-center gap-1.5"><i data-icon="smartphone"></i>9:16 Reels / TikTok</button>
-        <button data-ratio="1920x1080" class="quick-ratio-btn chip-btn text-xs font-bold px-3.5 py-2 rounded-xl shrink-0 flex items-center gap-1.5"><i data-icon="monitor"></i>16:9 YouTube</button>
-        <button data-ratio="1080x1080" class="quick-ratio-btn chip-btn text-xs font-bold px-3.5 py-2 rounded-xl shrink-0 flex items-center gap-1.5"><i data-icon="square"></i>1:1</button>
-        <button data-ratio="1080x1350" class="quick-ratio-btn chip-btn text-xs font-bold px-3.5 py-2 rounded-xl shrink-0 flex items-center gap-1.5"><i data-icon="rectangle-vertical"></i>4:5</button>
-      </div>
+      <div id="formatGrid" class="format-grid"></div>
     </section>
 
-    <section class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div class="flex items-center gap-2">
-        <h3 id="lblRecentProjects" class="font-extrabold text-base sm:text-lg"></h3>
-        <span id="projectCountBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold accent-soft text-accent">0</span>
+    <section aria-labelledby="lblRecentProjects">
+      <div class="home-head">
+        <h2><span id="lblRecentProjects"></span><span id="projectCountBadge" class="count">0</span></h2>
+        <div class="home-tools">
+          <div class="search"><i data-icon="search"></i><input id="inputSearchProjects" type="search" class="input" /></div>
+          <button id="btnImportProject" class="btn"><i data-icon="download"></i><span id="lblImportProject"></span></button>
+          <input id="fileInputProject" type="file" accept=".json,.novacut,application/json,application/octet-stream" class="hidden" />
+        </div>
       </div>
-      <div class="flex items-center gap-2 w-full sm:w-auto">
-        <input id="inputSearchProjects" type="search" class="surface-input px-3.5 py-2 rounded-xl text-xs sm:text-sm w-full sm:w-72 outline-none" />
-        <button id="btnImportProject" class="chip-btn px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 flex items-center gap-1.5"><i data-icon="download"></i><span id="lblImportProject"></span></button>
-        <input id="fileInputProject" type="file" accept=".json,.novacut,application/json,application/octet-stream" class="hidden" />
-      </div>
+      <div id="projectsGrid" class="project-grid"></div>
     </section>
-
-    <section id="projectsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></section>
   </main>
 
-  <!-- EDITOR. On phones: preview, playback, timeline, then the tools (see .editor in css/editor.css). -->
-  <main id="viewEditor" class="editor flex-1 max-w-[1440px] w-full mx-auto px-2 sm:px-3 py-2">
+  <!-- EDITOR. The order on phones and the columns of wide screens are in css/editor.css. -->
+  <main id="viewEditor" class="editor">
 
-    <section id="shelfPanel" class="area-shelf surface-card rounded-2xl p-2.5 flex flex-col">
-      <div class="shelf-tabs grid grid-cols-3 gap-1 pb-2 mb-2 border-b line">
-          <button data-shelf="media" class="shelf-tab chip-btn py-1.5 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5"><i data-icon="film"></i><span id="lblShelfMedia"></span></button>
-          <button data-shelf="text" class="shelf-tab chip-btn py-1.5 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5"><i data-icon="type"></i><span id="lblShelfText"></span></button>
-          <button data-shelf="stickers" class="shelf-tab chip-btn py-1.5 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5"><i data-icon="shapes"></i><span id="lblShelfStickers"></span></button>
-          <button data-shelf="audio" class="shelf-tab chip-btn py-1.5 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5"><i data-icon="music"></i><span id="lblShelfAudio"></span></button>
-          <button data-shelf="filters" class="shelf-tab chip-btn py-1.5 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5"><i data-icon="palette"></i><span id="lblShelfFilters"></span></button>
-          <button data-shelf="brand" class="shelf-tab chip-btn py-1.5 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5"><i data-icon="star"></i><span id="lblShelfBrand"></span></button>
+    <section id="shelfPanel" class="area-shelf panel">
+      <nav id="shelfRail" class="shelf-tabs rail">
+        <button data-shelf="media" class="shelf-tab"><i data-icon="film"></i><span id="lblShelfMedia"></span></button>
+        <button data-shelf="text" class="shelf-tab"><i data-icon="type"></i><span id="lblShelfText"></span></button>
+        <button data-shelf="stickers" class="shelf-tab"><i data-icon="shapes"></i><span id="lblShelfStickers"></span></button>
+        <button data-shelf="audio" class="shelf-tab"><i data-icon="music"></i><span id="lblShelfAudio"></span></button>
+        <button data-shelf="filters" class="shelf-tab"><i data-icon="palette"></i><span id="lblShelfFilters"></span></button>
+        <button data-shelf="brand" class="shelf-tab"><i data-icon="star"></i><span id="lblShelfBrand"></span></button>
+      </nav>
+      <div class="shelf-main">
+        <div class="panel-bar"><h2 id="shelfTitle"></h2></div>
+        <div id="shelfBody" class="panel-body"></div>
       </div>
-      <div id="shelfBody" class="panel-body flex-1 overflow-y-auto space-y-2"></div>
     </section>
 
-    <section class="area-preview surface-card rounded-2xl p-2.5 flex flex-col">
-      <div class="flex items-center justify-between gap-1.5 mb-2">
-        <span id="previewInfoBadge" class="mono text-[11px] font-bold muted"></span>
-        <div class="flex items-center gap-1">
-          <button id="btnGridToggle" class="chip-btn tool small"><i data-icon="layout-grid"></i><span id="lblGridBtn" class="hidden sm:inline"></span></button>
-          <button id="btnSplitCompareToggle" class="chip-btn tool small"><i data-icon="contrast"></i><span id="lblCompareBtn" class="hidden sm:inline"></span></button>
-          <button id="btnSnapshot" class="chip-btn tool small"><i data-icon="camera"></i></button>
+    <section class="area-preview panel">
+      <div class="panel-bar">
+        <div class="preview-tools">
+          <button id="btnRatioTop" class="btn ghost ratio-btn" aria-haspopup="dialog"><span id="ratioShape" class="ratio-shape"></span><span id="lblRatioBadge" class="mono" dir="ltr"></span><i data-icon="chevron-down"></i></button>
+          <span id="previewInfoBadge" class="mono text-xs muted" dir="ltr"></span>
+        </div>
+        <div class="preview-tools">
+          <button id="btnGridToggle" class="btn ghost"><i data-icon="layout-grid"></i><span id="lblGridBtn" class="btn-label"></span></button>
+          <button id="btnSplitCompareToggle" class="btn ghost"><i data-icon="contrast"></i><span id="lblCompareBtn" class="btn-label"></span></button>
+          <button id="btnSnapshot" class="btn ghost icon-only"><i data-icon="camera"></i></button>
         </div>
       </div>
-      <div class="stage relative flex-1 flex items-center justify-center gap-2 rounded-xl overflow-hidden p-1.5">
-        <canvas id="previewCanvas" width="360" height="640" aria-label="Video preview" role="img" class="max-w-full rounded-lg cursor-grab"></canvas>
-        <button id="btnPreviewPlayOverlay" class="play-overlay absolute z-20 rounded-full flex items-center justify-center"><i data-icon="play"></i></button>
-        <div id="onCanvasTip" class="canvas-tip absolute z-20 bottom-2 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full text-[11px] font-medium pointer-events-none whitespace-nowrap"></div>
-        <div id="vuMeter" class="vu absolute z-20" role="img"><span><span id="vuBarL"></span></span><span><span id="vuBarR"></span></span></div>
+      <div class="stage">
+        <canvas id="previewCanvas" width="360" height="640" role="img"></canvas>
+        <button id="btnPreviewPlayOverlay" class="play-overlay"><i data-icon="play"></i></button>
+        <div id="onCanvasTip" class="canvas-tip truncate-1"></div>
+        <div id="vuMeter" class="vu" role="img"><span><span id="vuBarL"></span></span><span><span id="vuBarR"></span></span></div>
       </div>
     </section>
 
-    <section class="area-inspector surface-card rounded-2xl p-3 flex flex-col">
-      <div class="flex items-center justify-between border-b line pb-2 mb-2 gap-2">
-        <div class="flex items-center gap-2 min-w-0">
-          <span id="inspectorIcon" class="w-7 h-7 rounded-lg accent-soft text-accent flex items-center justify-center shrink-0"></span>
-          <div class="min-w-0">
-            <h3 id="inspectorTitle" class="font-extrabold text-xs sm:text-sm truncate"></h3>
-            <p id="inspectorSubHint" class="text-[11px] truncate muted"></p>
-          </div>
+    <section class="area-inspector panel">
+      <div class="panel-bar">
+        <div class="inspector-id">
+          <span id="inspectorIcon" class="inline-flex"></span>
+          <h2 id="inspectorTitle" class="truncate-1"></h2>
         </div>
-        <span id="inspectorTargetBadge" class="mono text-[11px] font-bold px-2 py-0.5 rounded-lg surface-alt shrink-0 muted"></span>
+        <span id="inspectorTargetBadge" class="mono text-xs muted shrink-0"></span>
       </div>
-      <div id="inspectorTabs" class="pb-2 mb-2 border-b line flex items-center gap-1 overflow-x-auto no-scrollbar"></div>
-      <div id="inspectorBody" class="panel-body flex-1 overflow-y-auto space-y-2.5"></div>
-    </section>
-
-    <section class="area-transport surface-card rounded-2xl px-2 sm:px-3 py-1.5 no-scrollbar flex flex-wrap items-center justify-between gap-1.5">
-      <div class="flex items-center gap-1.5" dir="ltr">
-        <button id="btnStepStart" class="chip-btn tool small"><i data-icon="skip-back"></i></button>
-        <button id="btnStepBack" class="chip-btn tool small"><i data-icon="chevron-left"></i></button>
-        <button id="btnTransportPlay" class="brand-grad tool small px-4"></button>
-        <button id="btnStepFwd" class="chip-btn tool small"><i data-icon="chevron-right"></i></button>
-        <button id="btnLoopToggle" class="chip-btn tool small active"><i data-icon="repeat"></i></button>
-        <div class="px-2 py-1 rounded-lg mono text-xs font-bold flex items-center gap-1">
-          <span id="tcCurrent" class="text-accent">00:00.0</span><span class="muted">/</span><span id="tcTotal" class="muted">00:00.0</span>
-        </div>
-      </div>
-      <div class="flex items-center gap-1.5">
-        <button id="btnQuickSplit" class="chip-btn tool small"><i data-icon="scissors"></i><span id="lblQuickSplit" class="hidden sm:inline"></span></button>
-        <button id="btnQuickDuplicate" class="chip-btn tool small"><i data-icon="copy"></i><span id="lblQuickDup" class="hidden sm:inline"></span></button>
-        <button id="btnQuickDelete" class="chip-btn tool small danger"><i data-icon="trash-2"></i><span id="lblQuickDel" class="hidden sm:inline"></span></button>
-        <button id="btnAddMarker" class="chip-btn tool small"><i data-icon="flag"></i><span id="lblMarker" class="hidden sm:inline"></span></button>
-      </div>
-      <div class="flex items-center gap-1.5">
-        <button id="btnSnapToggle" class="chip-btn tool small active"><i data-icon="magnet"></i><span id="lblSnap"></span></button>
-        <button id="btnZoomOut" class="chip-btn tool small"><i data-icon="minus"></i></button>
-        <button id="btnZoomFit" class="chip-btn tool small px-2.5"></button>
-        <button id="btnZoomIn" class="chip-btn tool small"><i data-icon="plus"></i></button>
+      <div class="inspector-main">
+        <nav id="inspectorTabs" class="rail no-scrollbar"></nav>
+        <div id="inspectorBody" class="panel-body"></div>
       </div>
     </section>
 
-    <section class="area-timeline surface-card rounded-2xl p-1.5 overflow-hidden">
+    <section class="area-transport panel transport">
+      <div>
+        <button id="btnQuickSplit" class="btn ghost"><i data-icon="scissors"></i><span id="lblQuickSplit" class="btn-label"></span></button>
+        <button id="btnQuickDuplicate" class="btn ghost"><i data-icon="copy"></i><span id="lblQuickDup" class="btn-label wide-only"></span></button>
+        <button id="btnAddMarker" class="btn ghost"><i data-icon="flag"></i><span id="lblMarker" class="btn-label wide-only"></span></button>
+        <button id="btnQuickDelete" class="btn ghost danger"><i data-icon="trash-2"></i><span id="lblQuickDel" class="btn-label"></span></button>
+      </div>
+      <div dir="ltr">
+        <button id="btnStepStart" class="btn ghost"><i data-icon="skip-back"></i></button>
+        <button id="btnStepBack" class="btn ghost"><i data-icon="chevron-left"></i></button>
+        <button id="btnTransportPlay" class="btn play-btn"></button>
+        <button id="btnStepFwd" class="btn ghost"><i data-icon="chevron-right"></i></button>
+        <button id="btnLoopToggle" class="btn ghost"><i data-icon="repeat"></i></button>
+        <div class="timecode mono"><span id="tcCurrent">00:00.0</span><span class="muted">/</span><span id="tcTotal" class="muted">00:00.0</span></div>
+      </div>
+      <div>
+        <button id="btnSnapToggle" class="btn ghost"><i data-icon="magnet"></i><span id="lblSnap" class="btn-label"></span></button>
+        <button id="btnZoomOut" class="btn ghost"><i data-icon="zoom-out"></i></button>
+        <button id="btnZoomFit" class="btn ghost"><i data-icon="move-horizontal"></i><span id="lblZoomFit" class="btn-label wide-only"></span></button>
+        <button id="btnZoomIn" class="btn ghost"><i data-icon="zoom-in"></i></button>
+      </div>
+    </section>
+
+    <section class="area-timeline panel">
       <!-- The canvas stays in view and draws the part of the timeline that is scrolled to; the spacer gives the scroll bar its length. -->
-      <div id="timelineScrollWrap" class="timeline-scroll rounded-xl" dir="ltr">
-        <canvas id="timelineCanvas" height="208" aria-label="Timeline" role="img"></canvas>
+      <div id="timelineScrollWrap" class="timeline-scroll" dir="ltr">
+        <canvas id="timelineCanvas" height="208" role="img"></canvas>
         <div id="timelineSpacer"></div>
       </div>
     </section>
 
-    <nav class="area-dock dock">
+    <nav id="dock" class="area-dock dock">
       <button id="dockBtnMedia" class="dock-btn"><i data-icon="film"></i><span id="lblDockMedia"></span></button>
       <button id="dockBtnAudio" class="dock-btn"><i data-icon="music"></i><span id="lblDockAudio"></span></button>
       <button id="dockBtnText" class="dock-btn"><i data-icon="type"></i><span id="lblDockText"></span></button>
@@ -173,23 +167,24 @@
   <input id="fileInputMedia" type="file" accept="image/*,video/*,audio/*" multiple class="hidden" />
   <input id="fileInputCaptions" type="file" accept=".srt,.vtt,text/vtt,application/x-subrip,text/plain" class="hidden" />
 
-  <div id="modalBackdrop" class="fixed inset-0 modal-backdrop z-50 hidden items-center justify-center p-4">
-    <div role="dialog" aria-modal="true" aria-labelledby="modalTitle" class="surface-card w-full max-w-lg rounded-3xl p-5 space-y-4 max-h-[88vh] flex flex-col">
-      <div class="flex items-center justify-between border-b line pb-3">
-        <h3 id="modalTitle" class="font-extrabold text-base sm:text-lg"></h3>
-        <button id="btnModalClose" class="chip-btn tool "><i data-icon="x"></i></button>
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div id="modalDialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1" class="dialog">
+      <div class="dialog-head">
+        <h2 id="modalTitle"></h2>
+        <button id="btnModalClose" class="btn ghost icon-only"><i data-icon="x"></i></button>
       </div>
-      <div id="modalBody" class="flex-1 overflow-y-auto space-y-3 pr-1"></div>
+      <div id="modalBody" class="dialog-body"></div>
     </div>
   </div>
 
-  <div id="toastBox" role="status" class="toast fixed left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl font-bold text-xs sm:text-sm pointer-events-none opacity-0 transition-opacity duration-200"></div>
+  <div id="toastBox" role="status" class="toast"></div>
 
   <script src="js/version.js"></script>
   <script src="js/icons.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/i18n-ui.js"></script>
   <script src="js/platform.js"></script>
+  <script src="js/ui.js"></script>
   <script src="js/media.js"></script>
   <script src="js/state.js"></script>
   <script src="js/motion.js"></script>

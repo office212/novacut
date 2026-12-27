@@ -37,6 +37,7 @@ function mediaUrl(key) {
 }
 
 function redrawWhenIdle() {
+  paintProjectCovers();
   if (state.view === 'editor' && !state.playing && !exportInProgress) renderPreviewFrame();
 }
 

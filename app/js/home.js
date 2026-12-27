@@ -1,6 +1,26 @@
 /********************************************************************
  * 5. HOME DASHBOARD RENDERING
  ********************************************************************/
+/** The formats of a project: width, height and where they are used. */
+const FORMATS = [
+  [1080, 1920, 'Reels, TikTok, Shorts'],
+  [1920, 1080, 'YouTube'],
+  [1080, 1080, 'Instagram, Facebook'],
+  [1080, 1350, 'Instagram']
+];
+
+function renderFormatCards() {
+  const grid = document.getElementById('formatGrid');
+  FORMATS.forEach(([w, h, where]) => {
+    // Every frame has about the same area, so none of the formats looks more important.
+    const height = Math.min(4.75, 3.75 * Math.sqrt(h / w));
+    grid.appendChild(makeButton('format-card', `
+      <span class="format-frame"><span class="ratio-shape" style="--ratio: ${w} / ${h}; --h: ${height.toFixed(2)}rem"></span></span>
+      <span class="format-text"><b class="mono" dir="ltr">${ratioString(w, h)}</b><small dir="ltr">${where}</small></span>
+    `, () => createNewProjectWithRatio(w, h)));
+  });
+}
+
 function ratioString(w, h) {
   if (w === 1920 && h === 1080) return '16:9';
   if (w === 1080 && h === 1080) return '1:1';
@@ -22,36 +42,46 @@ function renderHomeProjects() {
   const filtered = state.projects.filter(p => !q || (p.name || '').toLowerCase().includes(q));
   document.getElementById('projectCountBadge').textContent = String(filtered.length);
 
+  if (!filtered.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.innerHTML = `<p class="m-0">${t('noProjectsFound')}</p>`;
+    empty.appendChild(makeButton('btn', t('clearSearch'), () => {
+      const search = document.getElementById('inputSearchProjects');
+      search.value = '';
+      state.searchQuery = '';
+      renderHomeProjects();
+      search.focus();
+    }));
+    grid.appendChild(empty);
+  }
+
   filtered.forEach(p => {
-    const dur = fmtTimeShort(videoDurationMs(p));
-    const ratio = ratioString(p.outW, p.outH);
-    const card = document.createElement('div');
-    card.className = 'surface-card rounded-2xl p-4 flex flex-col justify-between gap-3 transition hover-accent cursor-pointer group';
+    const card = document.createElement('article');
+    card.className = 'project-card';
+    // The name is the button; it stretches over the whole card (see .cover-btn).
     card.innerHTML = `
-      <div class="flex items-center gap-3.5 min-w-0" data-open="${esc(p.id)}">
-        <div class="w-16 h-16 rounded-2xl brand-grad flex flex-col items-center justify-center shrink-0 group-hover:scale-105 transition">
-          ${icon('film')}
-          <span class="text-[10px] font-black mono mt-0.5">${ratio}</span>
-        </div>
-        <div class="min-w-0 flex-1">
-          <h4 class="font-black text-sm sm:text-base truncate">${esc(p.name)}</h4>
-          <p class="text-xs mt-1 mono" style="color: var(--text-2);">
-            ${(p.clips || []).length} ${t('clipsWord')} • ${dur} • ${Number(p.fps) || 30}fps
-          </p>
-          <span class="inline-block mt-2 text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg accent-soft text-accent">
-            ${t('openEditor')}
-          </span>
-        </div>
+      <div class="project-cover">
+        <canvas width="480" height="270" data-cover="${esc(p.id)}" aria-hidden="true"></canvas>
+        <span class="ratio mono" dir="ltr">${ratioString(p.outW, p.outH)}</span>
+        <span class="length mono" dir="ltr">${fmtTimeShort(videoDurationMs(p))}</span>
       </div>
-      <div class="flex items-center justify-end gap-1.5 pt-2 border-t" style="border-color: var(--line);">
-        <button data-dup class="chip-btn px-2.5 h-8 rounded-xl flex items-center gap-1 text-xs font-bold" title="${t('duplicate')}">${icon('copy')}${t('duplicate')}</button>
-        <button data-ren class="chip-btn w-8 h-8 rounded-xl flex items-center justify-center text-xs" title="${t('rename')}" aria-label="${t('rename')}">${icon('pencil')}</button>
-        <button data-del class="chip-btn w-8 h-8 rounded-xl flex items-center justify-center text-xs text-rose-400" title="${t('delete')}" aria-label="${t('delete')}">${icon('trash-2')}</button>
+      <h3 class="project-name"><button class="cover-btn truncate-1" data-open="${esc(p.id)}">${esc(p.name)}</button></h3>
+      <div class="project-foot">
+        <span>${(p.clips || []).length} ${t('clipsWord')} · <bdi dir="ltr">${Number(p.fps) || 30} fps</bdi></span>
+        <div></div>
       </div>
     `;
-    card.querySelector(`[data-open]`).addEventListener('click', () => openProjectInEditor(p.id));
-    card.querySelector(`[data-dup]`).addEventListener('click', (e) => {
-      e.stopPropagation();
+    card.querySelector('[data-open]').addEventListener('click', () => openProjectInEditor(p.id));
+    const action = (iconName, label, onClick) => {
+      const b = makeButton('btn ghost icon-only', icon(iconName), onClick);
+      b.title = t(label);
+      b.setAttribute('aria-label', `${t(label)}: ${p.name}`);
+      card.querySelector('.project-foot div').appendChild(b);
+      return b;
+    };
+    action('pencil', 'rename', () => openRenameProjectModal(p));
+    action('copy', 'duplicate', () => {
       const copy = JSON.parse(JSON.stringify(p));
       copy.id = uid();
       copy.name = `${p.name} (${t('copySuffix')})`;
@@ -61,12 +91,7 @@ function renderHomeProjects() {
       renderHomeProjects();
       showToast(t('duplicate') + ' ✓');
     });
-    card.querySelector(`[data-ren]`).addEventListener('click', (e) => {
-      e.stopPropagation();
-      openRenameProjectModal(p);
-    });
-    card.querySelector(`[data-del]`).addEventListener('click', (e) => {
-      e.stopPropagation();
+    action('trash-2', 'delete', () => {
       if (state.projects.length <= 1) {
         showToast(t('keepOneProject'));
         return;
@@ -82,9 +107,46 @@ function renderHomeProjects() {
       saveProjects();
       renderHomeProjects();
       showToast(t('delete') + ' ✓');
-    });
+    }).classList.add('danger');
     grid.appendChild(card);
   });
+  paintProjectCovers();
+}
+
+/** Draws the covers again, for example when a picture of a video has arrived. */
+function paintProjectCovers() {
+  if (state.view !== 'home') return;
+  document.querySelectorAll('#projectsGrid canvas').forEach((canvas) => {
+    const p = state.projects.find(x => x.id === canvas.dataset.cover);
+    if (p) drawProjectCover(canvas, p);
+  });
+}
+
+/** The first clip of a project in its own format, on a blurred copy of itself. */
+function drawProjectCover(canvas, p) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+  ctx.filter = 'none';
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  const c = (p.clips || []).find(x => !x.pip) || (p.clips || [])[0];
+  const w = Math.min(W, Math.round(H * p.outW / p.outH));
+  const picture = c && clipCover(c, w, H);
+  if (!picture) return;
+  const pw = picture.naturalWidth || picture.width;
+  const ph = picture.naturalHeight || picture.height;
+  const fill = (x, boxW) => {
+    const k = Math.max(boxW / pw, H / ph);
+    ctx.drawImage(picture, (pw - boxW / k) / 2, (ph - H / k) / 2, boxW / k, H / k, x, 0, boxW, H);
+  };
+  if (w < W) {
+    ctx.filter = 'blur(18px) brightness(0.45)';
+    fill(0, W);
+  }
+  ctx.filter = buildCssFilter(c);
+  fill((W - w) / 2, w);
+  ctx.filter = 'none';
 }
 
 function openProjectInEditor(projectId) {
@@ -110,9 +172,7 @@ function openProjectInEditor(projectId) {
   document.getElementById('viewEditor').classList.remove('hidden');
   document.getElementById('btnNavBack').classList.remove('hidden');
   document.getElementById('editorTopControls').classList.remove('hidden');
-  document.getElementById('editorTopControls').classList.add('flex');
   document.getElementById('btnExportOpen').classList.remove('hidden');
-  document.getElementById('btnExportOpen').classList.add('flex');
   applyThemeAndLocale();
 }
 
@@ -124,8 +184,6 @@ function returnToHome() {
   document.getElementById('viewHome').classList.remove('hidden');
   document.getElementById('btnNavBack').classList.add('hidden');
   document.getElementById('editorTopControls').classList.add('hidden');
-  document.getElementById('editorTopControls').classList.remove('flex');
   document.getElementById('btnExportOpen').classList.add('hidden');
-  document.getElementById('btnExportOpen').classList.remove('flex');
   applyThemeAndLocale();
 }

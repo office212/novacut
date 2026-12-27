@@ -11,14 +11,16 @@ const LANES = [
   { key: 'shape', type: 'shape', list: 'shapes', label: 'laneShapes', top: 130, h: 32 },
   { key: 'audio', type: 'audio', list: 'audioTracks', label: 'shelfAudio', top: 166, h: 34 }
 ];
+// The colors of the blocks: the same in both themes, with white text on them at 4.5:1 or more.
+const BLOCK_COLORS = { video: '#52525B', pip: '#6D28D9', text: '#2563EB', shape: '#7C3AED', audio: '#047857', sfx: '#B45309', off: '#5B6472' };
 const TIMELINE_COLORS = {
   dark: {
-    bg: '#0B0B0D', ruler: '#121214', header: '#121214', lane: '#18181B', laneOff: '#101012', pill: '#242428', text: '#FFFFFF', text2: '#A0A0A8',
-    tick: '#3F3F46', playhead: '#FFFFFF', ghost: 'rgba(255,255,255,0.28)', clip: ['#3F3F46', '#52525B'], pip: '#6D28D9'
+    bg: '#08080A', ruler: '#111114', header: '#111114', lane: '#131317', laneOff: '#0C0C0F', line: '#26262C', text: '#F6F6F8', text2: '#A7A7B2',
+    tick: '#3D3D47', playhead: '#FFFFFF', ghost: 'rgba(255,255,255,0.35)', off: '#FF8A8A'
   },
   light: {
-    bg: '#FFFFFF', ruler: '#F3F3F5', header: '#F3F3F5', lane: '#ECECEF', laneOff: '#DCDCE1', pill: '#E3E3E8', text: '#111114', text2: '#5B5B64',
-    tick: '#B4B4BC', playhead: '#111114', ghost: 'rgba(17,17,20,0.3)', clip: ['#52525B', '#6B6B74'], pip: '#6D28D9'
+    bg: '#EDEDF0', ruler: '#FBFBFC', header: '#FBFBFC', lane: '#E4E4E9', laneOff: '#D6D6DD', line: '#DCDCE2', text: '#131316', text2: '#565660',
+    tick: '#BDBDC7', playhead: '#131316', ghost: 'rgba(19,19,22,0.35)', off: '#B91C1C'
   }
 };
 let tlDrag = null;
@@ -93,7 +95,7 @@ function renderTimeline() {
   LANES.forEach((ln) => {
     ctx.fillStyle = state.trackMuted[ln.key] ? col.laneOff : col.lane;
     ctx.beginPath();
-    ctx.roundRect(HEADER_W + 3, ln.top, W - HEADER_W - 6, ln.h, 7);
+    ctx.rect(HEADER_W, ln.top - 1, W - HEADER_W, ln.h + 2);
     ctx.fill();
   });
 
@@ -107,16 +109,16 @@ function renderTimeline() {
   const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
   const stepSec = steps.find(s => s * state.pxPerSec >= 56) || 600;
   const tickSec = stepSec >= 5 ? stepSec / 5 : 1;
-  ctx.font = `600 10px 'JetBrains Mono', monospace`;
+  ctx.font = `500 12px 'JetBrains Mono', monospace`;
   ctx.textAlign = 'left';
   const firstTick = Math.max(0, Math.floor(xToTime(scrollX + HEADER_W) / 1000 / stepSec) * stepSec - stepSec);
   for (let s = firstTick; timeToX(s * 1000) < scrollX + W; s += tickSec) {
     const x = timeToX(s * 1000);
     const major = s % stepSec === 0;
     ctx.strokeStyle = col.tick;
-    ctx.lineWidth = major ? 1.3 : 0.75;
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x, major ? 6 : 15);
+    ctx.moveTo(x, major ? 8 : 19);
     ctx.lineTo(x, RULER_H);
     ctx.stroke();
     if (major) {
@@ -145,7 +147,7 @@ function renderTimeline() {
     ctx.save();
     ctx.fillStyle = fill;
     ctx.beginPath();
-    ctx.roundRect(x + 1, top, w - 2, h, 7);
+    ctx.roundRect(x + 1, top, w - 2, h, 6);
     ctx.fill();
     ctx.save();
     ctx.clip();
@@ -159,11 +161,11 @@ function renderTimeline() {
     const tx = Math.min(Math.max(x + 10, scrollX + HEADER_W + 8), x + w - 24);
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'left';
-    ctx.font = `700 11px 'Heebo', 'Inter', sans-serif`;
+    ctx.font = `600 12px 'Heebo', 'Inter', sans-serif`;
     ctx.fillText(label.slice(0, 40), Math.max(x + 8, tx), details ? top + 21 : top + h / 2 + 4);
     if (details) {
-      ctx.font = `500 10px 'JetBrains Mono', monospace`;
-      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.font = `500 12px 'JetBrains Mono', monospace`;
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.fillText(details, Math.max(x + 8, tx), top + 39);
     }
     ctx.restore();
@@ -171,7 +173,7 @@ function renderTimeline() {
       ctx.strokeStyle = '#FF7A1A';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.roundRect(x + 1, top, w - 2, h, 7);
+      ctx.roundRect(x + 1, top, w - 2, h, 6);
       ctx.stroke();
       ctx.fillStyle = '#FF7A1A';
       ctx.beginPath();
@@ -182,9 +184,9 @@ function renderTimeline() {
     ctx.restore();
   };
 
-  (p.clips || []).forEach((c, idx) => {
+  (p.clips || []).forEach((c) => {
     const filter = c.filter && c.filter !== 'none' ? ` • ${t('filter_' + c.filter)}` : '';
-    drawItem(c, 'clip', 33, 52, c.pip ? col.pip : col.clip[idx % 2], (c.pip ? 'PIP · ' : '') + (c.name || 'Clip'),
+    drawItem(c, 'clip', 33, 52, c.pip ? BLOCK_COLORS.pip : BLOCK_COLORS.video, (c.pip ? 'PIP · ' : '') + (c.name || 'Clip'),
       `${(c.durationMs / 1000).toFixed(1)}s • ${c.speed || 1}x${filter}`);
     // Keyframes: a small diamond at each one.
     (c.keyframes || []).forEach((k) => {
@@ -214,9 +216,9 @@ function renderTimeline() {
     ctx.closePath();
     ctx.fill();
   });
-  (p.textLayers || []).forEach(tl => drawItem(tl, 'text', 93, 32, '#0F766E', tl.text || t('shelfText')));
-  (p.shapes || []).forEach(s => drawItem(s, 'shape', 131, 30, '#7C3AED', t('shape_' + s.shape)));
-  (p.audioTracks || []).forEach(a => drawItem(a, 'audio', 167, 32, a.muted ? '#64748B' : (a.type === 'sfx' ? '#B45309' : '#047857'), a.name || a.type || ''));
+  (p.textLayers || []).forEach(tl => drawItem(tl, 'text', 93, 32, BLOCK_COLORS.text, tl.text || t('shelfText')));
+  (p.shapes || []).forEach(s => drawItem(s, 'shape', 131, 30, BLOCK_COLORS.shape, t('shape_' + s.shape)));
+  (p.audioTracks || []).forEach(a => drawItem(a, 'audio', 167, 32, BLOCK_COLORS[a.muted ? 'off' : a.type === 'sfx' ? 'sfx' : 'audio'], a.name || a.type || ''));
 
   const line = (x, color, width, from, dash) => {
     ctx.strokeStyle = color;
@@ -244,25 +246,26 @@ function renderTimeline() {
   ctx.fill();
   ctx.restore();
 
-  // Track names stay in place. Clicking one hides or mutes the track.
+  // Track names stay in place, each with the color of its blocks. Clicking one hides or mutes the track.
   ctx.fillStyle = col.header;
   ctx.fillRect(0, 0, HEADER_W, H);
+  ctx.fillStyle = col.line;
+  ctx.fillRect(HEADER_W - 1, 0, 1, H);
+  ctx.fillRect(0, RULER_H, W, 1);
   LANES.forEach((ln) => {
     const off = state.trackMuted[ln.key];
-    ctx.fillStyle = col.pill;
+    ctx.fillStyle = off ? col.tick : ln.key === 'video' ? '#FF7A1A' : BLOCK_COLORS[ln.key];
     ctx.beginPath();
-    ctx.roundRect(4, ln.top + 2, HEADER_W - 8, ln.h - 4, 6);
+    ctx.roundRect(8, ln.top + 7, 3, ln.h - 14, 1.5);
     ctx.fill();
-    ctx.font = `700 11px 'Heebo', 'Inter', sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = off ? '#EF4444' : col.text;
+    ctx.font = `600 12px 'Heebo', 'Inter', sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = off ? col.off : col.text;
     const label = t(ln.label);
     const y = ln.top + ln.h / 2 + 4;
-    ctx.fillText(label, HEADER_W / 2, y, HEADER_W - 14);
-    if (off) {
-      const half = Math.min(HEADER_W - 14, ctx.measureText(label).width) / 2;
-      ctx.fillRect(HEADER_W / 2 - half, y - 4, half * 2, 1.5);
-    }
+    const room = HEADER_W - 26;
+    ctx.fillText(label, 18, y, room);
+    if (off) ctx.fillRect(18, y - 4, Math.min(room, ctx.measureText(label).width), 1.5);
   });
 }
 
@@ -291,7 +294,7 @@ function drawFades(ctx, a, x, w, top, h) {
  ********************************************************************/
 const THUMB_H = 96;
 const clipThumbs = new Map();   // key -> canvas
-const thumbJobs = [];           // video pictures still to make: { key, sec, id }
+const thumbJobs = [];           // video pictures still to make: { key, sec, id, h }
 const thumbVideos = new Map();  // media key -> a player used only for these pictures
 let thumbBusy = false;
 let thumbRedraw = 0;
@@ -305,6 +308,7 @@ function thumbCanvas(w, h, paint) {
 }
 
 function redrawTimelineSoon() {
+  if (state.view === 'home') paintProjectCovers();
   if (thumbRedraw || state.view !== 'editor') return;
   thumbRedraw = requestAnimationFrame(() => { thumbRedraw = 0; renderTimeline(); });
 }
@@ -340,13 +344,36 @@ async function makeVideoThumbs() {
         });
       }
       if (!v.videoWidth) continue;
-      clipThumbs.set(job.id, thumbCanvas(THUMB_H * v.videoWidth / v.videoHeight, THUMB_H, (ctx, w, h) => ctx.drawImage(v, 0, 0, w, h)));
+      clipThumbs.set(job.id, thumbCanvas(job.h * v.videoWidth / v.videoHeight, job.h, (ctx, w, h) => ctx.drawImage(v, 0, 0, w, h)));
       redrawTimelineSoon();
     } catch (e) {
       // A file that can't be opened simply has no pictures.
     }
   }
   thumbBusy = false;
+}
+
+function wantVideoThumb(key, sec, id, h) {
+  if (!key || missingMedia.has(key) || exportInProgress || thumbJobs.some(j => j.id === id)) return;
+  thumbJobs.push({ key, sec, id, h });
+  makeVideoThumbs();
+}
+
+/** A larger picture of a clip, for the cover of its project, or null while it is being made. */
+function clipCover(c, w, h) {
+  if (c.type === 'image') return clipImage(c) || null;
+  if (c.type === 'video') {
+    const key = mediaKeyOf(c);
+    const sec = ((c.srcStartMs || 0) + Math.min(1000, c.durationMs / 2)) / 1000;
+    const id = `cover:${key}:${sec}`;
+    if (!clipThumbs.has(id)) wantVideoThumb(key, sec, id, h);
+    return clipThumbs.get(id) || null;
+  }
+  return thumbCanvas(w, h, (ctx) => {
+    if (c.type !== 'color') return drawProceduralScene(ctx, c.scenePreset || 'neonCity', 1200, w, h);
+    ctx.fillStyle = c.src || '#6366F1';
+    ctx.fillRect(0, 0, w, h);
+  });
 }
 
 /** A small picture of a clip at a moment of its source, or null while it is being made. */
@@ -368,10 +395,7 @@ function clipThumb(c, sourceMs) {
     const sec = Math.floor(sourceMs / 1000 / step) * step;
     const id = `vid:${key}:${sec}`;
     if (clipThumbs.has(id)) return clipThumbs.get(id);
-    if (key && !missingMedia.has(key) && !exportInProgress && !thumbJobs.some(j => j.id === id)) {
-      thumbJobs.push({ key, sec: sec + 0.05, id });
-      makeVideoThumbs();
-    }
+    wantVideoThumb(key, sec + 0.05, id, THUMB_H);
     return clipThumbs.get(`vid:${key}:0`) || null;
   }
   if (c.type === 'color') return null;

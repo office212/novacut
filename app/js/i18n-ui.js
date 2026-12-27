@@ -13,7 +13,6 @@ const I18N_UI = {
   frameSaved: ['הפריים נשמר ✓', 'Frame saved ✓', 'Fotograma guardado ✓', 'Image enregistrée ✓', 'Bild gespeichert ✓'],
   resetDone: ['אופס', 'Reset', 'Restablecido', 'Réinitialisé', 'Zurückgesetzt'],
   mute: ['השתק', 'Mute', 'Silenciar', 'Couper le son', 'Stummschalten'],
-  unmute: ['בטל השתקה', 'Unmute', 'Activar sonido', 'Rétablir le son', 'Ton einschalten'],
   playPause: ['נגן / השהה', 'Play / Pause', 'Reproducir / Pausa', 'Lecture / Pause', 'Wiedergabe / Pause'],
   toStart: ['להתחלה', 'Jump to start', 'Ir al inicio', 'Aller au début', 'Zum Anfang'],
   stepBack: ['צעד אחורה', 'Step back', 'Paso atrás', 'Reculer', 'Schritt zurück'],
@@ -31,6 +30,7 @@ const I18N_UI = {
   checkAudio: ['מנוע שמע', 'Audio engine', 'Motor de audio', 'Moteur audio', 'Audio-Engine'],
   checkOffline: ['עבודה בלי אינטרנט', 'Works offline', 'Funciona sin conexión', 'Fonctionne hors ligne', 'Offline nutzbar'],
   checkSaved: ['נתוני פרויקטים', 'Project data', 'Datos de proyectos', 'Données des projets', 'Projektdaten'],
+  available: ['זמין', 'Available', 'Disponible', 'Disponible', 'Verfügbar'],
   notAvailable: ['לא זמין', 'Unavailable', 'No disponible', 'Indisponible', 'Nicht verfügbar'],
   copySuffix: ['עותק', 'copy', 'copia', 'copie', 'Kopie'],
   newProjectName: ['פרויקט חדש', 'New project', 'Proyecto nuevo', 'Nouveau projet', 'Neues Projekt'],
@@ -205,7 +205,21 @@ const I18N_UI = {
   srtSaved: ['קובץ הכתוביות נשמר ✓', 'Subtitle file saved ✓', 'Archivo de subtítulos guardado ✓', 'Fichier de sous-titres enregistré ✓', 'Untertiteldatei gespeichert ✓'],
   soundSaved: ['קובץ הקול נשמר ✓', 'Sound file saved ✓', 'Archivo de sonido guardado ✓', 'Fichier son enregistré ✓', 'Tondatei gespeichert ✓'],
   noTitles: ['אין בפרויקט טקסטים לייצוא', 'This project has no titles to export', 'Este proyecto no tiene textos que exportar', 'Ce projet n\'a aucun texte à exporter', 'Dieses Projekt hat keine Texte zum Exportieren'],
-  noSound: ['אין בפרויקט קול לייצוא', 'This project has no sound to export', 'Este proyecto no tiene sonido que exportar', 'Ce projet n\'a aucun son à exporter', 'Dieses Projekt hat keinen Ton zum Exportieren']
+  noSound: ['אין בפרויקט קול לייצוא', 'This project has no sound to export', 'Este proyecto no tiene sonido que exportar', 'Ce projet n\'a aucun son à exporter', 'Dieses Projekt hat keinen Ton zum Exportieren'],
+  libraryLabel: ['ספריית הכלים', 'Library', 'Biblioteca', 'Bibliothèque', 'Bibliothek'],
+  clipToolsLabel: ['כלי הקליפ', 'Clip tools', 'Herramientas del clip', 'Outils du clip', 'Clip-Werkzeuge'],
+  previewLabel: ['תצוגה מקדימה', 'Preview', 'Vista previa', 'Aperçu', 'Vorschau'],
+  timelineLabel: ['ציר הזמן', 'Timeline', 'Línea de tiempo', 'Timeline', 'Zeitleiste'],
+  noProjectsFound: ['אין פרויקט שמתאים לחיפוש הזה', 'No project matches that search', 'Ningún proyecto coincide con la búsqueda', 'Aucun projet ne correspond à cette recherche', 'Kein Projekt passt zu dieser Suche'],
+  clearSearch: ['ניקוי החיפוש', 'Clear search', 'Borrar búsqueda', 'Effacer la recherche', 'Suche löschen'],
+  projectNameLabel: ['שם הפרויקט', 'Project name', 'Nombre del proyecto', 'Nom du projet', 'Projektname'],
+  resetValue: ['איפוס', 'Reset', 'Restablecer', 'Réinitialiser', 'Zurücksetzen'],
+  magicEditSub: ['חיתוך, מוזיקה ומעברים בלחיצה אחת', 'Cuts, music and transitions in one go', 'Cortes, música y transiciones de una vez', 'Coupes, musique et transitions en un geste', 'Schnitt, Musik und Übergänge auf einmal'],
+  stepKeys: ['צעד קדימה או אחורה', 'Step forward or back', 'Avanzar o retroceder', 'Avancer ou reculer', 'Schritt vor oder zurück'],
+  saveBtn: ['שמירה', 'Save', 'Guardar', 'Enregistrer', 'Speichern'],
+  qualityLabel: ['איכות', 'Quality', 'Calidad', 'Qualité', 'Qualität'],
+  fpsLabel: ['קצב פריימים', 'Frame rate', 'Velocidad de fotogramas', 'Fréquence d\'images', 'Bildrate'],
+  moreExports: ['ייצוא של חלק מהפרויקט, או גיבוי', 'Export a part of it, or a backup', 'Exportar una parte o una copia', 'Exporter une partie ou une sauvegarde', 'Nur einen Teil oder ein Backup exportieren']
 };
 ['he', 'en', 'es', 'fr', 'de'].forEach((code, i) => {
   Object.keys(I18N_UI).forEach((key) => { I18N[code][key] = I18N_UI[key][i]; });

@@ -65,12 +65,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btnHeroNewProject').addEventListener('click', () => createNewProjectWithRatio(1080, 1920));
-  document.querySelectorAll('.quick-ratio-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const [w, h] = btn.getAttribute('data-ratio').split('x').map(Number);
-      createNewProjectWithRatio(w, h);
-    });
-  });
+  renderFormatCards();
   document.getElementById('inputSearchProjects').addEventListener('input', (e) => {
     state.searchQuery = e.target.value;
     renderHomeProjects();
@@ -78,19 +73,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btnUndo').addEventListener('click', undo);
   document.getElementById('btnRedo').addEventListener('click', redo);
-  document.getElementById('btnRatioTop').addEventListener('click', () => {
-    const p = activeProject();
-    if (!p) return;
-    pushUndo();
-    const dims = [[1080, 1920], [1920, 1080], [1080, 1080], [1080, 1350]];
-    const idx = dims.findIndex(d => d[0] === p.outW && d[1] === p.outH);
-    const next = dims[(idx + 1) % dims.length];
-    p.outW = next[0];
-    p.outH = next[1];
-    saveProjects();
-    refreshEditorUI();
-    showToast(ratioString(p.outW, p.outH));
-  });
+  document.getElementById('btnRatioTop').addEventListener('click', openRatioModal);
 
   const togglePlay = () => {
     const p = activeProject();
@@ -106,9 +89,10 @@ window.addEventListener('DOMContentLoaded', () => {
   };
   document.getElementById('btnTransportPlay').addEventListener('click', togglePlay);
   document.getElementById('btnPreviewPlayOverlay').addEventListener('click', togglePlay);
-  document.getElementById('btnLoopToggle').addEventListener('click', (e) => {
+  const loopBtn = setOn(document.getElementById('btnLoopToggle'), state.loopPlayback);
+  loopBtn.addEventListener('click', () => {
     state.loopPlayback = !state.loopPlayback;
-    e.currentTarget.classList.toggle('active', state.loopPlayback);
+    setOn(loopBtn, state.loopPlayback);
   });
   document.getElementById('btnStepStart').addEventListener('click', () => {
     pausePlayback();
@@ -139,9 +123,10 @@ window.addEventListener('DOMContentLoaded', () => {
     renderTimeline();
     showToast(t('marker') + ' ✓');
   });
-  document.getElementById('btnSnapToggle').addEventListener('click', (e) => {
+  const snapBtn = setOn(document.getElementById('btnSnapToggle'), state.snapEnabled);
+  snapBtn.addEventListener('click', () => {
     state.snapEnabled = !state.snapEnabled;
-    e.currentTarget.classList.toggle('active', state.snapEnabled);
+    setOn(snapBtn, state.snapEnabled);
   });
   initTimeline();
 

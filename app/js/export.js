@@ -200,37 +200,39 @@ function openExportModal() {
     const p = activeProject();
     const canRecord = typeof MediaRecorder !== 'undefined' && !!HTMLCanvasElement.prototype.captureStream;
     const supportsMp4 = canRecord && !!pickRecordingFormat(true, true).startsWith('video/mp4');
-    const option = (attr, value, label, active, off) =>
-      `<button data-${attr}="${value}" class="${attr}-btn chip-btn ${active ? 'active' : ''} ${off ? 'is-off' : ''} py-2.5 rounded-xl text-xs font-bold" ${off ? 'disabled' : ''}>${label}</button>`;
+    const choice = (kind, label, options) => `
+      <div class="group" role="group" aria-label="${label}">
+        <div class="group-label">${label}</div>
+        <div class="seg">${options.map(([value, text, on, off]) => `<button data-${kind}="${value}" ${onAttrs(kind + '-btn', on)} ${off ? 'disabled' : ''}>${text}</button>`).join('')}</div>
+      </div>`;
     body.innerHTML = `
-      <div id="exportOptions" class="space-y-2">
-        <div class="grid grid-cols-3 gap-2">${option('q', '720p', '720p')}${option('q', '1080p', '1080p', true)}${option('q', '4K', '4K')}</div>
-        <div class="grid grid-cols-2 gap-2">${option('fmt', 'webm', t('formatAuto'), true)}${option('fmt', 'mp4', t('formatMp4'), false, !supportsMp4)}</div>
-        <div class="grid grid-cols-2 gap-2">${option('fps', '30', '30 fps', true)}${option('fps', '60', '60 fps')}</div>
+      <div id="exportOptions" class="grid gap-4">
+        ${choice('q', t('qualityLabel'), [['720p', '720p'], ['1080p', '1080p', true], ['4K', '4K']])}
+        ${choice('fmt', t('exportFormatLabel'), [['webm', t('formatAuto'), true], ['mp4', t('formatMp4'), false, !supportsMp4]])}
+        ${choice('fps', t('fpsLabel'), [['30', '<bdi dir="ltr">30 fps</bdi>', true], ['60', '<bdi dir="ltr">60 fps</bdi>']])}
       </div>
-      <div id="exportProgWrap" class="hidden space-y-1.5 pt-2" role="status">
-        <div class="flex justify-between text-xs font-bold">
+      <div id="exportProgWrap" class="hidden stack" role="status">
+        <div class="flex justify-between font-semibold">
           <span id="exportStageLbl"></span>
-          <span id="exportPctLbl" class="mono text-accent">0%</span>
+          <span id="exportPctLbl" class="mono">0%</span>
         </div>
-        <div class="w-full h-2.5 rounded-full overflow-hidden surface-alt">
-          <div id="exportBar" class="h-full brand-grad w-0"></div>
-        </div>
+        <div class="progress"><div id="exportBar"></div></div>
       </div>
-      <div class="space-y-2 pt-2">
-        <button id="btnRunExport" class="brand-grad w-full py-3.5 rounded-2xl text-sm font-extrabold flex items-center justify-center gap-2">${icon('film')}${t('startExportVideoBtn')}</button>
-        <button id="btnCancelExport" class="hidden chip-btn w-full py-3 rounded-2xl text-sm font-bold">${t('cancelExport')}</button>
-        <div id="exportExtras" class="grid grid-cols-2 gap-2">
-          <button id="btnRunSoundExport" class="chip-btn py-2.5 px-2 rounded-2xl text-xs font-bold flex items-center justify-center gap-2">${icon('music')}<span class="truncate">${t('exportSound')}</span></button>
-          <button id="btnRunSrtExport" class="chip-btn py-2.5 px-2 rounded-2xl text-xs font-bold flex items-center justify-center gap-2">${icon('captions')}<span class="truncate">${t('exportSrt')}</span></button>
+      <button id="btnRunExport" class="btn primary block large">${icon('film')}${t('startExportVideoBtn')}</button>
+      <button id="btnCancelExport" class="hidden btn block large">${t('cancelExport')}</button>
+      <div id="exportExtras" class="group" role="group" aria-label="${t('moreExports')}">
+        <div class="group-label">${t('moreExports')}</div>
+        <div class="btn-row">
+          <button id="btnRunSoundExport" class="btn">${icon('music')}${t('exportSound')}</button>
+          <button id="btnRunSrtExport" class="btn">${icon('captions')}${t('exportSrt')}</button>
         </div>
-        <button id="btnRunJsonExport" class="chip-btn w-full py-2.5 rounded-2xl text-xs font-bold flex items-center justify-center gap-2">${icon('save')}${t('startExportJsonBtn')}</button>
+        <button id="btnRunJsonExport" class="btn block">${icon('save')}${t('startExportJsonBtn')}</button>
       </div>
     `;
     const $ = (sel) => body.querySelector(sel);
     ['q', 'fmt', 'fps'].forEach((kind) => {
       body.querySelectorAll(`.${kind}-btn`).forEach((b) => b.addEventListener('click', () => {
-        body.querySelectorAll(`.${kind}-btn`).forEach(x => x.classList.toggle('active', x === b));
+        body.querySelectorAll(`.${kind}-btn`).forEach(x => setOn(x, x === b));
       }));
     });
 
@@ -281,7 +283,7 @@ function openExportModal() {
         cancelExport = busy ? () => controller.abort() : null;
         $('#exportProgWrap').classList.toggle('hidden', !busy);
         $('#btnCancelExport').classList.toggle('hidden', !busy);
-        ['#exportOptions', '#btnRunExport', '#btnRunJsonExport', '#exportExtras'].forEach(s => $(s).classList.toggle('hidden', busy));
+        ['#exportOptions', '#btnRunExport', '#exportExtras'].forEach(s => $(s).classList.toggle('hidden', busy));
         document.getElementById('btnModalClose').classList.toggle('hidden', busy);
       };
       setBusy(true);

@@ -283,7 +283,7 @@ Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.c
 | <kbd>Ctrl</kbd> + <kbd>Z</kbd> | Undo |
 | <kbd>Ctrl</kbd> + <kbd>Y</kbd>, or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> | Redo |
 | <kbd>Esc</kbd> | Close a dialog |
-| Double-click a slider | Back to its default |
+| Double-click a slider, or click the number beside its name | Back to its default |
 
 On a Mac, <kbd>⌘</kbd> works in place of <kbd>Ctrl</kbd>.
 

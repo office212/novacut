@@ -262,11 +262,11 @@ async function runMagic(p, style, opts, body) {
   const keys = [...new Set(videos.map(c => c.mediaKey))];
   if (keys.length) {
     body.innerHTML = `
-      <div class="magic-progress">
+      <div class="magic-progress" role="status">
         <span class="magic-orb">${icon('wand-sparkles')}</span>
-        <p class="font-extrabold text-sm">${t('magicLooking')}</p>
-        <p class="text-[11px] muted" id="magicStep"></p>
-        <div class="magic-bar"><span id="magicBar"></span></div>
+        <b>${t('magicLooking')}</b>
+        <span class="hint mono" id="magicStep" dir="ltr"></span>
+        <div class="progress"><div id="magicBar"></div></div>
       </div>`;
     for (const [i, key] of keys.entries()) {
       body.querySelector('#magicStep').textContent = `${i + 1} / ${keys.length}`;
@@ -295,28 +295,29 @@ function openMagicModal() {
   const again = lastMagic && lastMagic.projectId === p.id ? lastMagic : null;
   const opts = Object.assign({ targetMs: 0, title: true, sfx: true, seed: 0 }, again && again.opts);
   openModal(t('magicEdit'), (body) => {
-    const draw = () => {
+    const draw = () => keepFocus(body, () => {
       const own = (p.clips || []).filter(c => !c.magic && (c.type === 'image' || c.type === 'video')).length;
       const againStyle = again && MAGIC_STYLES.find(s => s.id === again.style);
       body.innerHTML = `
-        <p class="text-xs muted leading-relaxed">${t(own ? 'magicIntro' : 'magicIntroEmpty')}</p>
-        ${againStyle ? `<button id="btnMagicAgain" class="magic-btn w-full py-2.5 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-1.5">${icon('dices')}<span>${t('magicAgain').replace('{style}', t('magic_' + againStyle.id))}</span></button>` : ''}
-        <div class="magic-opts">
-          <div>
-            <div class="sec-label">${t('magicLength')}</div>
-            <div class="seg" id="magicLen">${MAGIC_LENGTHS.map(s => `<button data-magic-len="${s}" class="${opts.targetMs === s * 1000 ? 'active' : ''}">${s ? s + ' ' + t('secondsShort') : t('magicAuto')}</button>`).join('')}</div>
-          </div>
-          <div class="flex gap-1.5">
-            <button data-magic-opt="title" class="chip-btn flex-1 py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 ${opts.title ? 'active' : ''}">${icon('type')}<span>${t('magicTitle')}</span></button>
-            <button data-magic-opt="sfx" class="chip-btn flex-1 py-2 px-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 ${opts.sfx ? 'active' : ''}">${icon('audio-lines')}<span>${t('magicSfx')}</span></button>
-          </div>
+        <p class="hint">${t(own ? 'magicIntro' : 'magicIntroEmpty')}</p>
+        ${againStyle ? `<button id="btnMagicAgain" class="btn tonal block">${icon('dices')}<span>${t('magicAgain').replace('{style}', t('magic_' + againStyle.id))}</span></button>` : ''}
+        <div class="group" role="group" aria-label="${t('magicLength')}">
+          <div class="group-label">${t('magicLength')}</div>
+          <div class="seg">${MAGIC_LENGTHS.map(s => `<button data-magic-len="${s}" ${onAttrs('', opts.targetMs === s * 1000)}>${s ? s + ' ' + t('secondsShort') : t('magicAuto')}</button>`).join('')}</div>
         </div>
-        <div class="sec-label">${t('magicPick')}</div>
-        <div class="magic-grid"></div>
-        <p class="text-[11px] muted">${t('magicUndoHint')}</p>
+        <div class="btn-row"></div>
+        <div class="group">
+          <div class="group-label">${t('magicPick')}</div>
+          <div class="magic-grid"></div>
+        </div>
+        <p class="hint">${t('magicUndoHint')}</p>
       `;
+      [['title', 'type', 'magicTitle'], ['sfx', 'audio-lines', 'magicSfx']].forEach(([key, iconName, label]) => {
+        const b = makeSwitch(iconName, t(label), opts[key], () => { opts[key] = !opts[key]; draw(); });
+        b.dataset.magicOpt = key;
+        body.querySelector('.btn-row').appendChild(b);
+      });
       body.querySelectorAll('[data-magic-len]').forEach(b => b.addEventListener('click', () => { opts.targetMs = Number(b.dataset.magicLen) * 1000; draw(); }));
-      body.querySelectorAll('[data-magic-opt]').forEach(b => b.addEventListener('click', () => { opts[b.dataset.magicOpt] = !opts[b.dataset.magicOpt]; draw(); }));
       const go = (style, seed) => { stopSoundPreview(); runMagic(p, style, Object.assign({}, opts, { seed }), body); };
       if (againStyle) body.querySelector('#btnMagicAgain').addEventListener('click', () => go(againStyle, (again.opts.seed || 0) + 1));
       const grid = body.querySelector('.magic-grid');
@@ -327,30 +328,26 @@ function openMagicModal() {
         const card = document.createElement('div');
         card.className = 'magic-card';
         card.dataset.magic = style.id;
-        card.tabIndex = 0;
-        card.setAttribute('role', 'button');
         card.style.setProperty('--a', style.colors[0]);
         card.style.setProperty('--b', style.colors[1]);
         card.innerHTML = `
           <span class="magic-top">
-            <span class="magic-icon">${icon(style.icon)}</span>
+            ${icon(style.icon)}
             <button class="magic-play" data-magic-play="${style.id}" aria-label="${esc(t('listen'))} ${esc(track.name)}" title="${esc(t('listen'))}">${playing && !soundPreview.src ? `<span class="spin">${icon('loader-circle')}</span>` : icon(playing ? 'pause' : 'play')}</button>
           </span>
-          <span class="font-extrabold text-sm">${t('magic_' + style.id)}</span>
-          <span class="text-[11px] opacity-90 leading-snug">${t('magicSub_' + style.id)}</span>
-          <span class="magic-track">${icon('music')}<span dir="ltr">${esc(track.name)} · ${track.bpm} BPM</span></span>
+          <b><button class="cover-btn">${t('magic_' + style.id)}</button></b>
+          <small>${t('magicSub_' + style.id)}</small>
+          <span class="magic-track">${icon('music')}<span class="truncate-1" dir="ltr">${esc(track.name)} · ${track.bpm} BPM</span></span>
         `;
-        card.addEventListener('click', () => go(style, 0));
-        card.addEventListener('keydown', (e) => { if (e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(style, 0); } });
-        card.querySelector('.magic-play').addEventListener('click', (e) => {
-          e.stopPropagation();
+        card.querySelector('.cover-btn').addEventListener('click', () => go(style, 0));
+        card.querySelector('.magic-play').addEventListener('click', () => {
           const started = toggleSoundPreview(key);
           if (body.isConnected) draw();
           started.then(() => { if (body.querySelector('.magic-grid')) draw(); });
         });
         grid.appendChild(card);
       });
-    };
+    });
     draw();
   });
 }
