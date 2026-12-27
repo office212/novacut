@@ -192,8 +192,11 @@ function addLookTiles(parent, c, onPick) {
     return { id, canvas: b.firstChild };
   });
   parent.appendChild(grid);
-  const draw = () => {
+  const draw = (again) => {
     if (!grid.isConnected) return;
+    // The picture of a recording may not be there on the first try, for example when the playhead
+    // is on another clip: draw twice more, shortly after.
+    if (c.type === 'video' && !again) [250, 900].forEach(ms => setTimeout(() => draw(true), ms));
     const localMs = clipLocalMs(c);
     tiles.forEach(({ id, canvas }) => {
       const ctx = canvas.getContext('2d');

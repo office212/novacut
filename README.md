@@ -14,7 +14,7 @@
   <a href="https://office212.github.io/novacut/app/">
     <picture>
       <source media="(prefers-color-scheme: light)" srcset="docs/assets/editor-playing-light.webp">
-      <img src="docs/assets/editor-playing-dark.webp" alt="The NovaCut editor playing a vertical video: tools on the left, the picture in the middle, color sliders on the right, and a timeline with video, text, shapes and audio lanes" width="100%">
+      <img src="docs/assets/editor-playing-dark.webp" alt="The NovaCut editor playing a vertical video: tools and the Magic Edit button on the left, the picture in the middle, looks shown as live thumbnails of the clip on the right, and a timeline with real frames in the video lane above text, shapes and audio lanes" width="100%">
     </picture>
   </a>
 </p>
@@ -76,6 +76,12 @@ An image on this page can't play sound. The real file can: it has the music and 
 
 **Music is included.** The audio shelf has 30 tracks, from lo-fi and house to trap, reggaeton and film scores, and 12 sound effects. The editor's own synthesizer makes them in your browser, so nothing is downloaded and they are free to use in any video, commercial ones too.
 
+<p align="center">
+  <img src="docs/assets/magic-edit.webp" alt="The Magic Edit dialog: a choice of video length, switches for an opening title and sounds on the cuts, and style cards such as Energetic, Cinematic, Calm and Memories, each with the name and tempo of its track and a button to hear it" width="44%">
+  &nbsp;
+  <img src="docs/assets/music-library.webp" alt="The music library on a phone: kinds of music across the top, and a list of tracks with their tempo, one of them playing, each with a button that adds it to the timeline" width="26%">
+</p>
+
 ## Inside the editor
 
 ### Keep the original in view while you change it
@@ -115,7 +121,7 @@ Shrink a clip into the corner with *Picture-in-Picture*, then press *Green Scree
 
 ### Leave with a file, not a link
 
-<img align="left" src="docs/assets/export-dialog.webp" alt="The export dialog: 720p, 1080p or 4K, WebM or MP4 if supported, a button to render and download the video, and a button to download a project backup" width="48%">
+<img align="left" src="docs/assets/export-dialog.webp" alt="The export dialog: 720p, 1080p or 4K, WebM or MP4 if supported, 30 or 60 frames a second, a button to render and download the video, and buttons for the sound alone, the subtitles and a project backup" width="48%">
 
 The video is made in your browser, on your own computer. An [automated test](tests/editing.spec.js) exports a short project and checks that every frame is in the file, in the right order, with the sound at its own pitch.
 
