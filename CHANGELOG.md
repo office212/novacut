@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 - Web: opening the audio shelf on a computer made the tools panel wider and pushed the rest of the editor off the screen.
-- Web: the thumbnails of the looks could stay black for a video clip that was not under the playhead.
+- Web: the thumbnails of the looks could be black for a video clip that was not under the playhead, and drawing them moved the video that the preview plays, which could hold up the start of playback.
 
 ### Changed
 - The screenshots in the README show the editor as it looks now, with Magic Edit and the music library.
