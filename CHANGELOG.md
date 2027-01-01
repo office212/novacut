@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [96.8.0] - 2027-01-01
 
 ### Added
 - **Web: work with an AI agent.** NovaCut has an MCP server now, one file that runs on your computer. An agent that is connected edits in the editor that is open in your browser, and you see every step. It can read a summary, the transcript and pictures of the video, edit with the same operations as the buttons, and export. The editor connects only after you said yes, and only to your own computer. The README says how to connect it.
@@ -308,7 +308,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.7.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.8.0...HEAD
+[96.8.0]: https://github.com/office212/novacut/compare/v96.7.0...v96.8.0
 [96.7.0]: https://github.com/office212/novacut/compare/v96.6.0...v96.7.0
 [96.6.0]: https://github.com/office212/novacut/compare/v96.5.0...v96.6.0
 [96.5.0]: https://github.com/office212/novacut/compare/v96.4.0...v96.5.0
