@@ -840,6 +840,8 @@ function renderPreviewFrame(opts) {
     ctx.restore();
   }
 
+  if (!clean && !state.playing) drawNotes(ctx, p, timeMs, W, H);
+
   // 6. Rule-of-Thirds & Social Safe Zone Grid Overlay
   if (!clean && state.showSafeGrid) {
     ctx.save();

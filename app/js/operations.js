@@ -51,9 +51,10 @@ function fail(code, en, he, argument) {
  * args: { name: schema }, in JSON Schema. Those without `optional` are needed.
  * run(p, args, call): changes the project and returns { say: [English, Hebrew], result, select, seekMs }.
  *   call(name, args) runs another operation as a part of this one and returns its result.
+ * byPerson: only the person does it, and no agent.
  */
-function defineOperation(name, { about, args = {}, run }) {
-  OPERATIONS.set(name, { name, about, args, run });
+function defineOperation(name, { about, args = {}, byPerson = false, run }) {
+  OPERATIONS.set(name, { name, about, args, byPerson, run });
 }
 
 /********************************************************************
@@ -204,16 +205,18 @@ function endGesture() {
  * steps: [{ operation, args }]
  * opts: { source: 'user' (the default), 'agent' or 'automatic'; label: [English, Hebrew], a name for several
  *   steps; gesture: an object that is the same for all of a drag; save: false to save only when it ends;
- *   projectId: a project that isn't open; plan: the plan of an agent that this belongs to, see plans.js; seed: for the ids }
+ *   projectId: a project that isn't open; plan: the plan of an agent that this belongs to, see plans.js; note: the note it is done for, see notes.js; seed: for the ids }
  * Returns { changed, change, results, saved }. `saved` is false when the browser has no room left for it.
  */
-function performEdit(steps, { source = 'user', label = null, gesture: token = null, save = true, projectId = null, plan = null, seed = null } = {}) {
+function performEdit(steps, { source = 'user', label = null, gesture: token = null, save = true, projectId = null, plan = null, note = null, seed = null } = {}) {
   const p = projectId ? state.projects.find(x => x.id === projectId) : activeProject();
   if (!p) fail('noProject', 'there is no such project', 'אין פרויקט כזה');
   if (!Array.isArray(steps) || !steps.length) fail('noSteps', 'there is nothing to do', 'אין מה לעשות');
   if (!EDIT_SOURCES.includes(source)) fail('badSource', `the source must be one of: ${EDIT_SOURCES.join(', ')}`, 'מקור לא מוכר');
   // An export reads the project while it runs: a change now would show from the middle of the video on.
   if (exportInProgress) fail('exporting', 'a video is being exported. Try again when it is done', 'מתבצע ייצוא של וידאו. נסו שוב כשיסתיים');
+
+  if (source === 'agent') steps.forEach((step) => { if (step && OPERATIONS.has(step.operation) && OPERATIONS.get(step.operation).byPerson) fail('byPerson', `"${step.operation}" is for the person to do`, 'את זה עושה רק האדם'); });
 
   const goesOn = !!(gesture && token && gesture.token === token && gesture.project === p);
   if (!goesOn) endGesture();
@@ -229,6 +232,7 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
       const was = JSON.parse(before);
       checkRules(was, p);
       if (source === 'agent') small = checkSize(was, p, steps, plan);
+      if (note) checkNote(was, p, note);
     }
   } catch (e) {
     restoreProject(p, JSON.parse(before));
@@ -241,6 +245,7 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
   let lookAt = null; // what an agent just touched
   const change = goesOn ? gesture.change : { id: uid(), at: Date.now(), source, ...(plan ? { plan } : {}) };
   if (small) small();
+  if (note) change.note = note;
   if (source === 'user') personSpoke();
   change.steps = steps.map((step, i) => ({ operation: step.operation, summary: { en: done[i].say[0], he: done[i].say[1] } }));
   change.summary = label ? { en: label[0], he: label[1] } : summarizeSteps(change.steps);

@@ -57,6 +57,7 @@ function projectSummary(p) {
       id: a.id, type: a.type, name: short(a.name), ...span(a), ...(mediaKeyOf(a) ? { mediaKey: mediaKeyOf(a) } : {}), ...unusual(a, { volume: 1, muted: false, duck: false })
     })),
     rules: rulesForAgent(),
+    notes: notesOf(p).filter(n => n.state === 'sent').length,
     markers: list('markers', (p.markers || []).slice().sort((a, b) => a - b), ms => ms),
     playheadMs: Math.round(state.timeMs),
     selected: state.selectedId || null
@@ -120,8 +121,8 @@ window.novacut = (() => {
     return answer(() => { if (problem) throw problem; return found; })();
   };
   const measure = () => measureLevels(activeProject()).catch((e) => { fail('cannotHear', 'the sound of a file could not be read', 'אי אפשר לקרוא את הצליל של אחד הקבצים'); });
-  const perform = (steps, label, plan) => {
-    const { changed, change, results } = performEdit(steps, { source: 'agent', label, plan });
+  const perform = (steps, label, plan, note) => {
+    const { changed, change, results } = performEdit(steps, { source: 'agent', label, plan, note });
     if (change) showToast(`${t('by_agent')}: ${change.summary[state.lang === 'he' ? 'he' : 'en']}`);
     return { changed, results, change };
   };
@@ -129,7 +130,7 @@ window.novacut = (() => {
   return Object.freeze({
     version: APP_VERSION,
     /** The operations there are: { name, description, inputSchema }, as tools are described to an agent. */
-    operations: () => copy([...OPERATIONS.values()].map(op => ({ name: op.name, description: op.about, inputSchema: inputSchema(op) }))),
+    operations: () => copy([...OPERATIONS.values()].filter(op => !op.byPerson).map(op => ({ name: op.name, description: op.about, inputSchema: inputSchema(op) }))),
     summary: answer(() => ({ summary: projectSummary(activeProject()) })),
     /** The captions shown between two moments, or all of them, in full. `under` is the caption that one translates, `outdated` that it changed since. */
     captions: answer(({ fromMs = 0, toMs = Infinity } = {}) => ({
@@ -197,6 +198,8 @@ window.novacut = (() => {
       const { settings, before, after } = await measureVoice(activeProject(), mediaKey, wanted).catch((e) => fail('cannotHear', 'there is no sound in this file that could be read', 'אין בקובץ הזה צליל שאפשר לקרוא', 'mediaKey'));
       return { settings: { mediaKey, ...settings }, before, after };
     }),
+    /** What the person marked on the picture and sent, and what is under each mark. Give the id of the note along with the edits for it. Waits for some. */
+    notes: later(async ({ waitMs = 0 } = {}) => ({ notes: await sentNotes(activeProject(), waitMs) })),
     /** The standing rules of the person, for everything you do. Edits that break a `checked` one are refused. */
     rules: answer(() => ({ rules: rulesForAgent() })),
     /**
@@ -217,11 +220,11 @@ window.novacut = (() => {
       const { changed, results, change } = perform([{ operation, args }]);
       return { changed, result: results[0], change };
     }),
-    /** All of the steps, or none, as one undo step. label: what they do together, { en, he }. */
-    batch: answer((steps, label, plan = null) => {
+    /** All of the steps, or none, as one undo step. label: what they do together, { en, he }. plan, note: the ids of what it is done for. */
+    batch: answer((steps, label, plan = null, note = null) => {
       const named = label && [label.en, label.he].every(s => typeof s === 'string' && s.trim());
       if (label && !named) fail('badLabel', 'the label must be { en, he }, both with words', 'השם צריך להיות { en, he }, ושניהם עם מילים');
-      return perform(steps, named ? [label.en.slice(0, 200), label.he.slice(0, 200)] : null, plan);
+      return perform(steps, named ? [label.en.slice(0, 200), label.he.slice(0, 200)] : null, plan, note);
     }),
     /** Undo and redo step through the same history as the person's. What the person did last is theirs to undo. */
     undo: answer(() => {

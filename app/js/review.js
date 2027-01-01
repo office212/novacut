@@ -46,7 +46,7 @@ function pendingReview(p) {
   if (!review) return [];
   const out = takenOut(review);
   const log = new Map(changesOf(p.id).map(c => [c.id, c]));
-  return review.entries.filter(x => !x.kept && !x.undone && !x.takesOut && !out.has(x.id)).map((entry) => {
+  return review.entries.filter(x => !x.kept && !x.undone && !x.takesOut && !out.has(x.id) && !x.work.steps.every(step => step.operation === 'answerNote')).map((entry) => {
     const change = log.get(entry.id);
     const steps = entry.work.steps.map((_, i) => i).filter(i => !out.has(`${entry.id}/${i}`));
     return change && change.source !== 'user' && steps.length ? { entry, change, steps } : null;

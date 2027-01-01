@@ -78,6 +78,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btnUndo').addEventListener('click', undo);
   document.getElementById('btnReview').addEventListener('click', openReviewModal);
+  document.getElementById('btnNote').addEventListener('click', () => {
+    if (marking || !notesOf(activeProject()).length) startMarking(mark => openNoteModal({ mark })); else openNotesModal();
+  });
   document.getElementById('btnAgent').addEventListener('click', () => openAgentModal());
   document.getElementById('btnPlan').addEventListener('click', openPlanModal);
   document.getElementById('btnRedo').addEventListener('click', redo);

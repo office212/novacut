@@ -88,7 +88,7 @@ async function connectAgent(port, key) {
       if (link.status !== 'on' || link.name !== name) { link.status = 'on'; link.name = name; showAgentLink(); }
       // They are done one after the other, while the next question is already open: that is how the program knows that we are here.
       calls.forEach((call) => {
-        if (['planStatus', 'exportStatus'].includes(call.tool)) doForAgent(link, call, stop.signal); // these wait for the person
+        if (['planStatus', 'exportStatus', 'notes'].includes(call.tool)) doForAgent(link, call, stop.signal); // these wait for the person
         else link.work = link.work.then(() => doForAgent(link, call, stop.signal));
       });
     } catch (e) {

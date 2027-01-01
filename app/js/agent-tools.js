@@ -8,6 +8,7 @@ const AGENT_WAIT_MAX = 50000;   // programs give up on a tool after about a minu
 const SPAN = { fromMs: optional(ARG.ms('From this moment of the video. The start if not given')), toMs: optional(ARG.ms('Up to this one. The end if not given')) };
 const WAIT = optional(ARG.whole(0, AGENT_WAIT_MAX, 'How long to wait for it, in milliseconds. 45000 if not given'));
 const STEP = ARG.object({ operation: ARG.text(60, 'The name of one of the editing tools'), args: { type: 'object', properties: {}, anything: true, description: 'Its arguments' } });
+const NOTE_OF = optional(ARG.id('The note of the person that this is for, if it is: then it can only change what is there'));
 const PLAN_OF = optional(ARG.id('The approved plan that this belongs to, if it does'));
 
 /** As many of a list as fit in one answer, and where to go on from. */
@@ -121,10 +122,16 @@ const AGENT_TOOLS = {
   getStock: { about: 'Brings a file that findStock found, and answers with `steps` for the tool batch, which lay it over the video with its credit.', outside: true, args: GET_STOCK, run: (args) => window.novacut.getStock(args) },
   picture: {
     about: 'One moment of the video as it will look when exported. Only if the person allowed pictures.', reads: true,
-    args: { atMs: ARG.ms('The moment'), size: optional(ARG.whole(120, 1080, 'The short side in pixels. 480 if not given')) },
-    async run({ atMs, size = 480 }) {
+    args: { atMs: ARG.ms('The moment'), notes: optional(ARG.flag('With the marks of the notes at that moment. False if not given')), size: optional(ARG.whole(120, 1080, 'The short side in pixels. 480 if not given')) },
+    async run({ atMs, notes, size = 480 }) {
       if (!agentMaySee()) fail('notAllowed', 'the person did not allow pictures of the video. They can, in the editor: the robot button at the top', 'אין הרשאה לראות תמונות מהווידאו');
       const canvas = await pictureAt(activeProject(), Math.min(atMs, Math.max(0, videoDurationMs(activeProject()) - 1)), size);
+      if (notes) {
+        const ctx = canvas.getContext('2d');
+        const drawn = previewSize(activeProject());
+        ctx.setTransform(canvas.width / drawn.w, 0, 0, canvas.height / drawn.h, 0, 0);
+        drawNotes(ctx, activeProject(), atMs, drawn.w, drawn.h);
+      }
       return { ok: true, atMs, width: canvas.width, height: canvas.height, picture: { mimeType: 'image/jpeg', data: canvas.toDataURL('image/jpeg', 0.82).split(',')[1] } };
     }
   },
@@ -135,8 +142,12 @@ const AGENT_TOOLS = {
   planStatus: { about: 'How the plan stands. Waits for the answer of the person. Call it again while the status is waiting.', reads: true, args: { plan: ARG.id('The plan'), waitMs: WAIT }, run: ({ plan, waitMs = 45000 }) => window.novacut.plan({ plan, waitMs }) },
   batch: {
     about: 'Does several editing tools as one change: all of them, or none if one can\'t be done.',
-    args: { steps: ARG.list(STEP, 200, 'The steps, in order'), label: optional(ARG.object({ en: ARG.text(200, 'What they do together, in English'), he: ARG.text(200, 'And in Hebrew') })), plan: PLAN_OF },
-    run: ({ steps, label, plan }) => window.novacut.batch(steps, label, plan)
+    args: { steps: ARG.list(STEP, 200, 'The steps, in order'), label: optional(ARG.object({ en: ARG.text(200, 'What they do together, in English'), he: ARG.text(200, 'And in Hebrew') })), plan: PLAN_OF, note: NOTE_OF },
+    run: ({ steps, label, plan, note }) => window.novacut.batch(steps, label, plan, note)
+  },
+  notes: {
+    about: 'What the person marked on the picture and sent: when, where (area, in parts of the picture), what is under the mark, and what should be different. For each, edit with its id as `note`, and then call answerNote. Waits for some if there are none.', reads: true,
+    args: { waitMs: WAIT }, run: ({ waitMs = 0 }) => window.novacut.notes({ waitMs })
   },
   changes: { about: 'What was done to the project and by whom, the last first.', reads: true, args: { limit: optional(ARG.whole(1, CHANGES_KEPT, 'How many. 20 if not given')) }, run: ({ limit }) => window.novacut.changes(limit) },
   takeBack: { about: 'Takes back one change of yours and leaves everything that came after.', args: { change: ARG.id('The id of the change, from changes') }, run: ({ change }) => window.novacut.takeBack(change) },
@@ -168,8 +179,8 @@ function agentTools() {
   const own = Object.entries(AGENT_TOOLS).map(([name, { about, args = {}, reads, outside }]) => ({
     name, description: about, inputSchema: inputSchema({ args }), annotations: { readOnlyHint: !!reads, destructiveHint: false, openWorldHint: !!outside }
   }));
-  const edits = [...OPERATIONS.values()].map(op => ({
-    name: op.name, description: op.about, inputSchema: inputSchema({ args: { ...op.args, plan: PLAN_OF } }), annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+  const edits = [...OPERATIONS.values()].filter(op => !op.byPerson).map(op => ({
+    name: op.name, description: op.about, inputSchema: inputSchema({ args: { ...op.args, plan: PLAN_OF, note: NOTE_OF } }), annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
   }));
   return own.concat(edits);
 }
@@ -184,8 +195,8 @@ async function callAgentTool(name, args = {}) {
       checkFields(tool.args || {}, args);
       return await tool.run(args);
     }
-    const { plan, ...rest } = args;
-    const done = window.novacut.batch([{ operation: name, args: rest }], undefined, plan);
+    const { plan, note, ...rest } = args;
+    const done = window.novacut.batch([{ operation: name, args: rest }], undefined, plan, note);
     return done.ok ? { ok: true, changed: done.changed, result: done.results[0], change: done.change && done.change.id } : done;
   } catch (e) {
     if (!(e instanceof OperationError)) console.error('NovaCut: agent tool failed', name, e);

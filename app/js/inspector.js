@@ -18,6 +18,7 @@ function refreshEditorUI() {
   document.getElementById('lblRatioBadge').textContent = ratio;
   showUndo();
   showReview();
+  showNotes();
   showPlanButton();
   document.getElementById('ratioShape').style.setProperty('--ratio', `${p.outW} / ${p.outH}`);
   document.getElementById('topTitle').textContent = p.name;

@@ -1276,6 +1276,80 @@ defineOperation('addMarker', {
 });
 
 /********************************************************************
+ * NOTES ON THE PICTURE (see notes.js)
+ ********************************************************************/
+function noteOf(p, { noteId }) {
+  return notesOf(p).find(n => n.id === noteId) || fail('noNote', `there is no note with the id "${noteId}"`, 'אין הערה כזאת', 'noteId');
+}
+const NOTE_WORDS = ARG.text(2000, 'What should be different there', 0);
+const NOTE_VOICE = optional(ARG.id('The recording of a spoken note, in the store of this device'));
+
+defineOperation('addNote', {
+  about: 'Leaves a note at a moment of the video, with a mark on the picture if it is about one place. It is for whoever edits, and never in the exported video.',
+  args: {
+    atMs: ARG.ms('The moment of the video'), text: NOTE_WORDS, voiceKey: NOTE_VOICE,
+    mark: optional(ARG.object({
+      shape: ARG.choice(['box', 'arrow', 'pen'], 'How it is marked'),
+      points: ARG.list({ type: 'array', items: ARG.number(0, 1, 'Across, then down, in parts of the picture'), minItems: 2, maxItems: 2, description: 'A point' }, NOTE_POINTS_MAX, 'Two corners of a box, the two ends of an arrow, or a line', 2)
+    }, 'The mark on the picture'))
+  },
+  byPerson: true,
+  run(p, { atMs, ...fields }) {
+    if (notesOf(p).length >= NOTES_MAX) fail('tooMany', `there can be ${NOTES_MAX} notes`, `אפשר עד ${NOTES_MAX} הערות`);
+    if (!fields.text && !fields.voiceKey) fail('badArgument', 'a note needs words', 'הערה צריכה מילים', 'text');
+    const on = noteAnchor(p, atMs);
+    const note = { id: uid(), atMs, text: fields.text, state: 'draft', ...(on ? { on } : {}), ...(fields.mark ? { mark: fields.mark } : {}), ...(fields.voiceKey ? { voiceKey: fields.voiceKey } : {}) };
+    p.notes = notesOf(p).concat(note);
+    return { say: [`Note at ${moment(atMs)}`, `הערה ב־${moment(atMs)}`], result: { noteId: note.id } };
+  }
+});
+
+defineOperation('updateNote', {
+  about: 'Changes the words of a note. It waits to be sent again.',
+  args: { noteId: ARG.id('The note'), text: NOTE_WORDS, voiceKey: NOTE_VOICE },
+  byPerson: true,
+  run(p, { noteId, ...fields }) {
+    const note = noteOf(p, { noteId });
+    if (!fields.text && !fields.voiceKey && !note.voiceKey) fail('badArgument', 'a note needs words', 'הערה צריכה מילים', 'text');
+    Object.assign(note, fields, { state: 'draft' });
+    delete note.reply;
+    return { say: [`Changed the note at ${moment(noteTime(p, note).atMs)}`, `שינוי ההערה ב־${moment(noteTime(p, note).atMs)}`] };
+  }
+});
+
+defineOperation('removeNote', {
+  about: 'Removes a note.',
+  args: { noteId: ARG.id('The note') },
+  byPerson: true,
+  run(p, args) {
+    const note = noteOf(p, args);
+    p.notes = notesOf(p).filter(n => n !== note);
+    return { say: [`Removed the note at ${moment(noteTime(p, note).atMs)}`, `הסרת ההערה ב־${moment(noteTime(p, note).atMs)}`] };
+  }
+});
+
+defineOperation('sendNotes', {
+  about: 'Sends the notes that wait to the agent, all together.',
+  byPerson: true,
+  run(p) {
+    const waiting = notesOf(p).filter(n => n.state === 'draft');
+    if (!waiting.length) fail('noNotes', 'no note waits to be sent', 'אין הערות שמחכות לשליחה');
+    waiting.forEach((n) => { n.state = 'sent'; });
+    return { say: [`Sent ${countOf(waiting.length, 'note', 'notes', 'הערה אחת', 'הערות')[0]}`, `שליחת ${countOf(waiting.length, 'note', 'notes', 'הערה אחת', 'הערות')[1]}`], result: { sent: waiting.length } };
+  }
+});
+
+defineOperation('answerNote', {
+  about: 'Says what was done about a note, or why it can\'t be done, in the language of the note. Call it once for each note, after its edits.',
+  args: { noteId: ARG.id('The note'), reply: ARG.text(1000, 'What you did, in a sentence') },
+  run(p, { noteId, reply }) {
+    const note = noteOf(p, { noteId });
+    Object.assign(note, { state: 'done', reply });
+    return { say: [`Answered the note at ${moment(noteTime(p, note).atMs)}`, `תשובה להערה ב־${moment(noteTime(p, note).atMs)}`] };
+  }
+});
+
+/********************************************************************
  * THE PROJECT
  ********************************************************************/
 defineOperation('setFormat', {

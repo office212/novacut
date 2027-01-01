@@ -824,6 +824,11 @@ button.list-row:hover { background: var(--chip-hover); }
 #btnAgent[data-status="lost"] .dot { background: #DC2626; }
 #btnAgent.busy { color: var(--accent-text); }
 .agent-status { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+#noteSheet { position: absolute; z-index: 3; cursor: crosshair; touch-action: none; outline: 2px solid #38BDF8; }
+#noteBar { position: absolute; z-index: 4; inset-block-end: 0.5rem; inset-inline: 0.5rem; margin-inline: auto; width: fit-content; max-width: calc(100% - 1rem); display: flex; gap: 0.25rem; padding: 0.25rem; border-radius: var(--r-md); background: var(--card); box-shadow: var(--shadow); }
+.stage:has(#noteSheet) .play-overlay, .stage:has(#noteSheet) .canvas-tip { display: none; }
+.note-picture { display: block; margin-inline: auto; max-width: 100%; max-height: 34vh; border-radius: var(--r-md); background: #000; }
+.note-reply { display: flex; gap: 0.5rem; align-items: flex-start; }
 .own-rules { display: grid; gap: 0.375rem; margin: 0 0 0.5rem; padding: 0; list-style: none; }
 .own-rules li { display: flex; gap: 0.375rem; }
 .own-rules .input { flex: 1; min-width: 0; }
