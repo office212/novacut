@@ -108,7 +108,7 @@ function drawExportChoices(root, p, mp4) {
     seg('quality', t('qualityLabel'), Object.keys(EXPORT_SIDES).map(id => [id, id]));
     seg('fmt', t('exportFormatLabel'), [['mp4', 'MP4'], ['webm', 'WebM']]);
     if (!mp4) hint(root, t('exportNoMp4'));
-    seg('fps', t('fpsLabel'), [[30, '<bdi dir="ltr">30 fps</bdi>'], [60, '<bdi dir="ltr">60 fps</bdi>']]);
+    seg('fps', t('fpsLabel'), [['30', '<bdi dir="ltr">30 fps</bdi>'], ['60', '<bdi dir="ltr">60 fps</bdi>']]);
     if (hasSound(p)) {
       const loud = makeSwitch('volume-2', t('exportLoud'), choice.loud, () => { choice.loud = !choice.loud; draw(); });
       loud.id = 'exportLoud';

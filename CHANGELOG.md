@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- **Web: export for the places a video goes to.** Choose YouTube, Short, Reel, TikTok, Facebook, an Instagram post or a square, one or several. One press makes a file for each shape, such as 16:9 and 9:16 together. You see each size before you export: filled, on a blurred back, whole, or following the speaker. Any size can become a project of its own.
+- **Web: MP4 with H.264 and AAC,** at 30 or 60 frames a second. It is the default now wherever the browser can make H.264. A browser that can't make AAC gets an encoder that comes with the editor.
+- Web: what an app covers. The grid and the export show, in red, about where Reels, TikTok, Shorts and Facebook put their buttons and text. Titles and captions are kept clear of them in the exported file, and the project stays as it is.
+- Web: standard loudness, -14 LUFS, for the whole mix of an export. The export tells you how loud it was before and after. You can switch it off.
+- Web: an export says which file and which stage it is at, and about how long the rest takes.
+- **Web: a publishing queue that waits for you.** Videos wait with their title and text until you approve each one. Then it is published now, at the next of your weekly times, or at a time you choose. YouTube and Facebook pages get it straight from your browser, with your own key. For Instagram and TikTok the file and the text are made ready, and you post them. Whatever changes after your approval has to be approved again.
+- **Web: results.** How each published video did against your own usual, by counted numbers only, and what your better videos have in common. Where there are too few videos, it says so. Views are counted on YouTube with your key, or you type them in.
+- Web, for agents: `clearOfButtons`, `places` and `fit` for `exportVideo`, and the tools `queuePost` and `posts`. An agent can put a video in the queue. It can't approve or publish.
+
+### Changed
+- Web: when a video gets another shape, titles and captions that are too wide for it get more lines.
+
 ## [96.10.0] - 2027-01-01
 
 ### Added

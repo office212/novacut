@@ -57,6 +57,7 @@ test('one press makes a file for each shape, with the loudness of the networks, 
   await expect(page.locator('#btnRunExport')).toContainText('Export 2 files');
   await expect(page.locator('.export-looks figure')).toHaveCount(2);
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.export-looks canvas')].map((c) => Math.round(c.width / c.height * 100)))).toEqual([178, 56]);
+  await expect(page.locator('#exportOptions .fps-btn.active, #exportOptions .fmt-btn.active, #exportOptions .q-btn.active')).toHaveText(['1080p', 'MP4', '30 fps']);
   await page.locator('.q-btn[data-q="720p"]').click();
   await page.evaluate(() => { window.seen = []; new MutationObserver(() => seen.push(document.getElementById('exportStageLbl').textContent)).observe(document.getElementById('exportStageLbl'), { childList: true, characterData: true, subtree: true }); });
   const files = [];
