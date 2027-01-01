@@ -191,13 +191,13 @@ async function followSteps(p, { format, follow = 'main', zoom = 1, clipIds = nul
   const spans = [];
   clips.map(c => ({ key: mediaKeyOf(c), type: c.type, part: shownPart(c), c })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.part[0] - b.part[0])).forEach(({ key, type, part: [from, to], c }) => {
     const last = spans.at(-1);
-    if (last && last.key === key && from <= last.to + 5000) { last.to = Math.max(last.to, to); last.clips.push(c); } else spans.push({ key, type, from, to, clips: [c] });
+    if (last && last.key === key && from <= last.to + 5000) { last.to = Math.max(last.to, to); last.shown.push(c); } else spans.push({ key, type, from, to, shown: [c] });
   });
   const total = spans.reduce((sum, s) => sum + s.to - s.from + 500, 0);
   let done = 0;
   const steps = format && format !== ratioString(p.outW, p.outH) ? [{ operation: 'setFormat', args: { format } }] : [];
   let without = 0;
-  for (const { key, type, from, to, clips: shown } of spans) {
+  for (const { key, type, from, to, shown } of spans) {
     const seen = await lookForFaces(key, type, from, to, { signal, onProgress: k => onProgress((done + k * (to - from)) / total) });
     done += to - from + 500;
     const part = seenPart(shaped, seen.shape, zoom);

@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.9.0] - 2027-01-01
+
 ### Added
 - **Web: edit on the picture.** Drag, resize and turn titles, shapes and pictures in picture right on the preview, or with the keyboard. Double-click a title to write in it where it stands.
 - **Web: brand kits, one for each client.** A kit has the names, the logo and its corner, three colors, a typeface, the style of the captions and the end slide. One press gives it all to a video, and titles, captions, question cards and covers that you add later follow it. Change the kit and press again to update the video.
@@ -333,7 +335,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.8.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.9.0...HEAD
+[96.9.0]: https://github.com/office212/novacut/compare/v96.8.0...v96.9.0
 [96.8.0]: https://github.com/office212/novacut/compare/v96.7.0...v96.8.0
 [96.7.0]: https://github.com/office212/novacut/compare/v96.6.0...v96.7.0
 [96.6.0]: https://github.com/office212/novacut/compare/v96.5.0...v96.6.0
