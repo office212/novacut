@@ -356,6 +356,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // Redraw once the self-hosted fonts are ready so canvas text uses them. A title's font is loaded when it is first used.
   if (document.fonts && document.fonts.ready) {
+    document.fonts.load(textFont({}, 30), 'אa').catch(() => {}); // the lines of captions are measured in it, so it can't wait until one is shown
     document.fonts.ready.then(() => { if (state.view === 'editor') refreshEditorUI(); });
     document.fonts.addEventListener('loadingdone', redrawWhenIdle);
   }

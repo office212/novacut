@@ -9,6 +9,7 @@ async function open(page, { lang = 'en', spoken = 'en', words, isMobile }) {
   await page.addInitScript((code) => { localStorage.clear(); localStorage.setItem('novacut_lang', code); }, lang);
   await page.goto('/app/');
   await expect(page.locator('#viewEditor')).toBeVisible();
+  await page.evaluate(() => document.fonts.load(textFont({}, 30), 'אa').then(() => {})); // lines are broken by their width in this font
   await page.evaluate(([language, list]) => {
     const p = activeProject();
     const durationMs = list[list.length - 1].endMs + 1000;

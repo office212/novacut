@@ -12,6 +12,7 @@ async function open(page, lang = 'en') {
   }, lang);
   await page.goto('/app/');
   await expect(page.locator('#viewEditor')).toBeVisible();
+  await page.evaluate(() => document.fonts.load(textFont({}, 30), 'אa').then(() => {})); // lines are broken by their width in this font
   await page.evaluate(() => {
     const p = activeProject();
     p.textLayers = [];

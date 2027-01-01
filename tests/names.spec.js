@@ -9,6 +9,7 @@ async function open(page, lang = 'he') {
   await page.addInitScript((code) => { localStorage.clear(); localStorage.setItem('novacut_lang', code); }, lang);
   await page.goto('/app/');
   await expect(page.locator('#viewEditor')).toBeVisible();
+  await page.evaluate(() => document.fonts.load(textFont({}, 30), 'אa').then(() => {})); // lines are broken by their width in this font
 }
 const NAMES = ['רבי נחמן', 'ליקוטי מוהר״ן', 'ברסלב', 'תיקון הכללי', 'הרשב״י', 'Rabbi Nachman', 'Breslov', 'Likutey Moharan', 'Tikkun HaKlali'];
 /** What proofreading makes of a line. */

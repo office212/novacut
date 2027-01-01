@@ -9,6 +9,7 @@ async function open(page) {
   await page.addInitScript(() => { if (!sessionStorage.started) { localStorage.clear(); localStorage.setItem('novacut_lang', 'en'); sessionStorage.started = '1'; } });
   await page.goto('/app/');
   await expect(page.locator('#viewEditor')).toBeVisible();
+  await page.evaluate(() => document.fonts.load(textFont({}, 30), 'אa').then(() => {})); // lines are broken by their width in this font
   await page.evaluate(() => {
     const p = activeProject();
     const clip = (id, type, durationMs, extra) => Object.assign(newMediaClip(type, { name: id }, { durationMs, transitionIn: 'none' }, {}), { id }, extra);
