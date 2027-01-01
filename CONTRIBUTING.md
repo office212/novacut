@@ -30,7 +30,7 @@ npm install
 npm run build      # styles, fonts, icons, version and the offline file list
 npm run serve      # http://localhost:8080 (landing) and http://localhost:8080/app/
 npm test           # Playwright smoke tests (first run: npx playwright install chromium)
-npm run test:speech # the real speech models on real speech (downloads 1.1 GB once; not part of npm test)
+npm run test:speech # the real speech models on real speech (downloads 1.7 GB once; not part of npm test)
 ```
 
 The app also works by opening `app/index.html` directly from disk; offline mode and install need `npm run serve` or HTTPS.

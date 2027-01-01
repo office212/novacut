@@ -522,7 +522,7 @@ button.list-row:hover { background: var(--chip-hover); }
 .caption-head { display: flex; align-items: center; }
 .caption-time { margin-inline-end: auto; padding-inline: 0.5rem; font-size: 0.75rem; }
 .caption-time svg { width: 0.875rem; height: 0.875rem; }
-.caption-row textarea { display: block; line-height: 1.45; }
+.caption-row textarea { display: block; line-height: 1.45; field-sizing: content; max-height: 14rem; }
 .caption-tools #btnReplaceAll { grid-column: 1 / -1; }
 .caption-under { padding-top: 0.5rem; }
 .caption-under .hint { display: block; margin-bottom: 0.25rem; font-size: 0.75rem; }

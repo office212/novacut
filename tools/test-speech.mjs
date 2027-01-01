@@ -1,5 +1,5 @@
-// Runs the real speech models on real speech: node tools/test-speech.mjs [more arguments for Playwright]
-// It downloads up to 1.1 GB the first time, into .speech-models/ or the folder that NOVACUT_MODELS names.
+// Runs the real speech and translation models: node tools/test-speech.mjs [more arguments for Playwright]
+// It downloads up to 1.7 GB the first time, into .speech-models/ or the folder that NOVACUT_MODELS names.
 // NOVACUT_RECORD=1 also writes what they answered to tests/speech/heard.json, which the ordinary tests use.
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';

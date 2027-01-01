@@ -210,7 +210,7 @@ function captionRow(id) {
 
 /** As high as its text, without a look at the layout: that would be slow for thousands of them. */
 function sizeCaptionInput(input) {
-  input.rows = Math.max(1, Math.min(8, input.value.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 34)), 0)));
+  input.rows = Math.max(1, Math.min(8, input.value.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 27)), 0)));
 }
 
 /** Shows the words as they are now, unless somebody is typing them. Returns whether they changed. */
