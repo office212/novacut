@@ -168,3 +168,23 @@ test('the change history tells what was done, when and by whom, in Hebrew too', 
   await expect(rows.first()).toContainText('<img');
   expect(await page.evaluate(() => window.hacked)).toBeUndefined();
 });
+
+test('names on the timeline are drawn from right to left when they are in Hebrew', async ({ page }) => {
+  await open(page, 'he');
+  const drawn = await page.evaluate(() => {
+    const texts = [];
+    const draw = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, x, ...rest) {
+      if (this.canvas.id === 'timelineCanvas') texts.push([text, this.direction, this.textAlign]);
+      return draw.call(this, text, x, ...rest);
+    };
+    edit('addText', { text: 'שיעור 5 ב־NovaCut, חלק א׳!', startMs: 0, durationMs: 9000 });
+    edit('addText', { text: 'כותרת ארוכה מאוד with English בתוכה', startMs: 0, durationMs: 600 });
+    edit('addText', { text: 'English עם עברית', startMs: 0, durationMs: 600 });
+    CanvasRenderingContext2D.prototype.fillText = draw;
+    return Object.fromEntries(texts.map(([text, ...how]) => [text, how]));
+  });
+  expect(drawn['שיעור 5 ב־NovaCut, חלק א׳!']).toEqual(['rtl', 'left']); // it fits: next to the start of its block
+  expect(drawn['כותרת ארוכה מאוד with English בתוכה']).toEqual(['rtl', 'right']); // too long: its beginning is what stays
+  expect(drawn['English עם עברית']).toEqual(['ltr', 'left']);
+});

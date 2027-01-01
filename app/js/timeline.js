@@ -162,7 +162,18 @@ function renderTimeline() {
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'left';
     ctx.font = `600 12px 'Heebo', 'Inter', sans-serif`;
-    ctx.fillText(label.slice(0, 40), Math.max(x + 8, tx), details ? top + 21 : top + h / 2 + 4);
+    const name = [...label.slice(0, 80)].slice(0, 40).join('');
+    const nameY = details ? top + 21 : top + h / 2 + 4;
+    const nameX = Math.max(x + 8, tx);
+    ctx.direction = lineDirection(name); // Hebrew with English or numbers in it keeps its order
+    if (ctx.direction === 'rtl' && nameX + ctx.measureText(name).width > x + w - 8) { // too long: its first words are on the right
+      ctx.textAlign = 'right';
+      ctx.fillText(name, x + w - 8, nameY);
+      ctx.textAlign = 'left';
+    } else {
+      ctx.fillText(name, nameX, nameY);
+    }
+    ctx.direction = 'ltr';
     if (details) {
       ctx.font = `500 12px 'JetBrains Mono', monospace`;
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
