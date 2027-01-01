@@ -17,13 +17,13 @@ function exportScale(p, shortSide) {
 const BACKUP_MAGIC = 'NOVACUT1';
 
 async function buildBackup(p) {
-  const keys = [...new Set((p.clips || []).concat(p.audioTracks || []).map(mediaKeyOf).concat((p.notes || []).map(n => n.voiceKey)).filter(Boolean))];
+  const keys = [...new Set((p.clips || []).concat(p.audioTracks || []).map(mediaKeyOf).concat((p.notes || []).map(n => n.voiceKey), (p.clips || []).map(c => c.back === 'image' && c.backKey), clipsToCutOut(p).map(c => CUTOUT_KEY + mediaKeyOf(c))).filter(Boolean))];
   const media = [];
   let missing = 0;
   for (const key of keys) {
     const blob = await mediaBlob(key);
     if (blob) media.push({ key, blob });
-    else missing++;
+    else if (!key.startsWith(CUTOUT_KEY)) missing++; // outlines can be found again
   }
   if (!media.length) return { blob: new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }), ext: 'novacut.json', missing };
   const head = new Blob([JSON.stringify({ project: p, media: media.map(m => ({ key: m.key, type: m.blob.type, size: m.blob.size })) })]);
@@ -55,9 +55,11 @@ async function importBackup(file) {
   proj.createdAt = Date.now();
   // New names for the files, so an import can never replace media another project uses.
   const newKey = new Map(files.map(f => [f.oldKey, f.key]));
+  files.forEach((f) => { if (f.oldKey.startsWith(CUTOUT_KEY)) f.key = CUTOUT_KEY + (newKey.get(f.oldKey.slice(CUTOUT_KEY.length)) || f.key); });
   proj.clips.concat(proj.audioTracks).forEach((item) => {
     if (newKey.has(item.imgKey)) item.imgKey = newKey.get(item.imgKey);
     if (newKey.has(item.mediaKey)) item.mediaKey = newKey.get(item.mediaKey);
+    if (newKey.has(item.backKey)) item.backKey = newKey.get(item.backKey);
   });
   proj.notes.forEach((n) => { if (newKey.has(n.voiceKey)) n.voiceKey = newKey.get(n.voiceKey); });
   for (const f of files) {
@@ -77,6 +79,18 @@ function exportBitrate(shortSide) {
 
 /** The fast way where the browser can do it, or else by playing the project into a recorder. */
 async function makeVideo(p, shortSide, wantMp4, options) {
+  const clips = await clipsNotCutOut(p);
+  if (clips.length) { // a person that isn't cut out yet
+    options.onStage('cutoutLooking');
+    try {
+      await loadVision('person', options.signal);
+      await cutOutPeople(clips, { signal: options.signal, onProgress: options.onProgress });
+    } catch (e) {
+      if (options.signal.aborted) return null;
+      throw e;
+    } finally { VisionEngine.stop(); }
+    options.onStage('exporting');
+  }
   try {
     return await renderProject(p, shortSide, wantMp4, options);
   } catch (e) {
@@ -361,6 +375,7 @@ function openExportModal(asked = null) {
         const video = await makeVideo(p, quality === '4K' ? 2160 : quality === '720p' ? 720 : 1080, wantMp4, {
           signal: controller.signal,
           fps: Number($('.fps-btn.active').dataset.fps),
+          onStage: (key) => { $('#exportStageLbl').textContent = t(key); },
           onProgress: (k) => {
             $('#exportBar').style.width = `${k * 100}%`;
             $('#exportPctLbl').textContent = `${Math.round(k * 100)}%`;

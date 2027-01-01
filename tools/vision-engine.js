@@ -86,10 +86,11 @@ let shades = null; // what each of 256 levels is in 16 bits, and the other way r
 let levels = null;
 let memory = null; // what the model remembers of the pictures before this one, which keeps the edge steady
 
-/** How much of each pixel is a person, from 0 to 255. `first`: nothing came before this picture. `look` is how small it looks at it. */
+/** How much of each pixel is a person, from 0 to 255. What is nearly nothing or nearly all is made so, which keeps the old background out of the edge.
+ * `first`: nothing came before this picture. `look` is how small it looks at it. */
 async function cutOut({ pixels, width, height, first, look }) {
   shades = shades || Uint16Array.from({ length: 256 }, (_, i) => toHalf(i / 255));
-  levels = levels || Uint8ClampedArray.from({ length: 65536 }, (_, i) => Math.max(0, Math.min(255, (fromHalf(i) || 0) * 255)));
+  levels = levels || Uint8ClampedArray.from({ length: 65536 }, (_, i) => Math.max(0, Math.min(255, ((fromHalf(i) || 0) - 0.06) / 0.88 * 255)));
   const data = new Uint8ClampedArray(pixels);
   const size = width * height;
   const src = new Uint16Array(3 * size);

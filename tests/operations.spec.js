@@ -157,6 +157,7 @@ const CASES = {
     expect(c.fit).toBe('fill');
     expect(c.keyframes.map((k) => [k.t, Math.sign(k.posX)])).toEqual([[0, 1], [2000, 1], [2700, -1]]);
   }],
+  setBackground: [{ clipId: 'photo', back: 'color', color: '#112233' }, (p) => expect(p.clips.find((x) => x.id === 'photo')).toMatchObject({ back: 'color', backColor: '#112233' })],
   useTemplate: [{ template: 'podcast', title: 'על מה מדברים' }, (p) => {
     expect([p.outW, p.outH, p.template]).toEqual([1080, 1080, 'podcast']);
     expect(p.textLayers.find((l) => l.part === 'title')).toMatchObject({ text: 'על מה מדברים', startMs: 0, whole: true });

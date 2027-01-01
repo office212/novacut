@@ -34,7 +34,7 @@ function spokenLines(words) {
 
 /** One moment of the video as it will be exported, on a canvas whose short side is `shortSide` pixels. Nothing in the editor moves. */
 async function pictureAt(p, timeMs, shortSide) {
-  const still = { clips: (p.clips || []).filter(c => c.type !== 'video'), audioTracks: [] };
+  const still = { clips: stillMediaOf(p), audioTracks: [] };
   await Promise.all([loadProjectMedia(still), loadTitleFonts(p)]);
   const canvas = document.createElement('canvas');
   const scale = exportScale(p, shortSide);
@@ -53,6 +53,7 @@ async function pictureAt(p, timeMs, shortSide) {
       const { value } = await all.next();
       if (value) now.set(c.id, value.canvas);
     }
+    await outlinesReady(p, visibleClips(p, timeMs));
     if (exportInProgress) fail('exporting', 'a video is being exported. Try again when it is done', 'מתבצע ייצוא של וידאו. נסו שוב כשיסתיים');
     exportPictures = now;
     try { renderPreviewFrame({ project: p, canvas, clean: true, scale, timeMs }); } finally { exportPictures = null; }
@@ -163,6 +164,18 @@ const AGENT_TOOLS = {
         if (state.projects.find(x => x.id === p.id) !== p || activeProject() !== p) fail('closed', 'another project was opened meanwhile', 'נפתח בינתיים פרויקט אחר');
         return { ...window.novacut.batch(steps, { en: 'Followed the speaker', he: 'מעקב אחרי הדובר' }), clips, clipsWithoutAFace: without };
       } finally { VisionEngine.stop(); }
+    }
+  },
+  cutOutPeople: {
+    about: 'Looks at the recordings in which a person has to be told from the background: after setBackground, or for a text that is behind the speaker. It works on this device, about as long as the video is or longer, and does not change the project. What was looked at before is not looked at again.',
+    args: {},
+    async run() {
+      if (longWorkNow) fail('busy', 'the editor is listening or looking at a video. Try again when it is done', 'העורך באמצע עבודה אחרת. נסו שוב כשתסתיים');
+      const p = activeProject();
+      const clips = await clipsNotCutOut(p);
+      if (clips.length) await runCutOut(p);
+      const left = await clipsNotCutOut(p);
+      return { ok: true, looked: clips.length - left.length, needed: clipsToCutOut(p).length, left: left.map(c => c.id) };
     }
   },
   styles: {

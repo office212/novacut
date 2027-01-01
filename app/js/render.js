@@ -2,6 +2,7 @@
  * 7. REAL-TIME CANVAS VIDEO PREVIEW + TRANSFORM GIZMO + SAFE GRID
  ********************************************************************/
 let chromaScale = 1;
+let personOnly = false; // while the people are drawn again, over what stands behind them
 let exportPictures = null; // clip id -> canvas: the decoded pictures of this frame, during a fast export
 
 // How colors mix with what is under them.
@@ -163,7 +164,8 @@ const sizeOfMedia = (media) => [media.videoWidth || media.naturalWidth || media.
 /** The picture of a photo or a video at a moment of its file, with what is taken out of it already gone. Null while it loads. */
 function clipPicture(c, sourceMs, W, H, forceOriginal) {
   const media = c.type === 'video' ? (exportPictures ? exportPictures.get(c.id) : clipVideo(c, sourceMs)) : clipImage(c);
-  if (!media || forceOriginal || !c.chromaKey) return media || null;
+  if (!media || forceOriginal) return media || null;
+  if (!c.chromaKey) return personOnly || changesBack(c) ? withoutBack(c, sourceMs, media, W, H, personOnly) : media;
   const [mw, mh] = sizeOfMedia(media);
   const k = Math.min(1, Math.max(W / mw, H / mh) * chromaScale); // no larger than it is shown
   return keyedOut(Math.max(1, Math.round(mw * k)), Math.max(1, Math.round(mh * k)), (ctx, w, h) => ctx.drawImage(media, 0, 0, w, h));
@@ -206,7 +208,13 @@ function backdropOf(media, W, H) {
 }
 
 /** Whether a clip has that copy of itself behind it, as large as the frame wherever the picture itself is. */
-const hasBackdrop = (c) => c.fit === 'blur' && (c.type === 'image' || c.type === 'video') && !isFreeOverlay(c);
+const hasBackdrop = (c) => c.fit === 'blur' && (c.type === 'image' || c.type === 'video') && !isFreeOverlay(c) && !replacesBack(c);
+
+/** Only the person of a clip, where they are in it, and nothing around them. */
+function drawPersonOnly(ctx, c, localMs, W, H) {
+  personOnly = true;
+  try { drawSingleClipContent(ctx, c, localMs, W, H); } finally { personOnly = false; }
+}
 
 function drawClipVisual(ctx, c, sourceMs, W, H, forceOriginal = false) {
   if (c.type === 'color') {
@@ -214,10 +222,10 @@ function drawClipVisual(ctx, c, sourceMs, W, H, forceOriginal = false) {
     ctx.fillRect(0, 0, W, H);
   } else if (c.type === 'image' || c.type === 'video') {
     const media = clipPicture(c, sourceMs, W, H, forceOriginal);
-    if (!media) { drawMissingMedia(ctx, c, W, H); return; }
+    if (!media) { if (!personOnly) drawMissingMedia(ctx, c, W, H); return; }
     const [mw, mh] = sizeOfMedia(media);
     const scale = (!c.fit || c.fit === 'fill' ? Math.max : Math.min)(W / mw, H / mh);
-    if (c.fit === 'blur' && !hasBackdrop(c)) ctx.drawImage(backdropOf(media, W, H), 0, 0, W, H);
+    if (c.fit === 'blur' && isFreeOverlay(c) && !personOnly) ctx.drawImage(backdropOf(media, W, H), 0, 0, W, H);
     ctx.drawImage(media, (W - mw * scale) / 2, (H - mh * scale) / 2, mw * scale, mh * scale);
   } else {
     drawProceduralScene(ctx, c.scenePreset || 'neonCity', sourceMs, W, H);
@@ -229,10 +237,11 @@ function drawSingleClipContent(ctx, c, localMs, W, H, forceOriginal = false) {
   const m = ctx.getTransform();
   const pose = clipPose(c, localMs);
   const sourceMs = clipSourceMs(c, localMs);
-  ctx.filter = buildCssFilter(c, forceOriginal, Math.hypot(m.a, m.b));
   // Multiply: a transition may already be fading this clip in.
   ctx.globalAlpha *= pose.opacity;
-  if (hasBackdrop(c)) {
+  if (replacesBack(c) && !personOnly && !forceOriginal && !isFreeOverlay(c) && (c.chromaKey || isCutOutNow(c))) drawNewBack(ctx, c, W, H);
+  ctx.filter = personOnly ? 'none' : buildCssFilter(c, forceOriginal, Math.hypot(m.a, m.b));
+  if (hasBackdrop(c) && !personOnly) {
     const media = clipPicture(c, sourceMs, W, H, true);
     if (media) ctx.drawImage(backdropOf(media, W, H), 0, 0, W, H);
   }
@@ -256,7 +265,7 @@ function drawSingleClipContent(ctx, c, localMs, W, H, forceOriginal = false) {
   }
   ctx.restore();
 
-  if (forceOriginal || isFreeOverlay(c)) return; // those two would cover the whole frame, not only the clip
+  if (forceOriginal || personOnly || isFreeOverlay(c)) return; // those two would cover the whole frame, not only the clip
   const dark = Math.max(c.filter === 'vignette' || c.filter === 'noir' ? 0.78 : c.filter === 'cinema' ? 0.45 : 0, c.vignette || 0);
   if (dark > 0) {
     const rad = Math.max(W, H) * 0.65;
@@ -785,7 +794,7 @@ function drawWindow(ctx, c, localMs, W, H) {
   ctx.clip();
   drawSingleClipContent(ctx, isWindow(c) ? Object.assign({}, c, { keyframes: undefined, posX: 0, posY: 0, scale: 1, rotation: 0, opacity: 1 }) : c, localMs, pw, ph);
   ctx.restore();
-  if (!c.blend || c.blend === 'normal') {
+  if ((!c.blend || c.blend === 'normal') && !(c.back === 'none' && isCutOutNow(c))) {
     ctx.strokeStyle = '#FFFFFF';
     ctx.lineWidth = 2.5;
     edge();
@@ -793,6 +802,9 @@ function drawWindow(ctx, c, localMs, W, H) {
   }
   ctx.restore();
 }
+
+/** The texts that are seen at a moment. One that is being typed on the picture is not drawn under it. */
+const textsAt = (p, timeMs, clean) => (p.textLayers || []).filter(tl => tl.text && timeMs >= tl.startMs && timeMs < tl.startMs + tl.durationMs && (clean || tl.id !== state.typingOn));
 
 function renderPreviewFrame(opts) {
   opts = opts || {};
@@ -821,6 +833,8 @@ function renderPreviewFrame(opts) {
   ctx.fillRect(0, 0, W, H);
 
   const timeMs = opts.timeMs !== undefined ? opts.timeMs : state.timeMs;
+
+  let behindDrawn = false;
 
   // 1. Main Video Track + Transitions
   if (!state.trackMuted.video) {
@@ -866,6 +880,10 @@ function renderPreviewFrame(opts) {
       }
     }
 
+    // Titles behind the speaker.
+    const behind = state.trackMuted.text || !active ? [] : textsAt(p, timeMs, clean).filter(tl => tl.behind);
+    if (behind.length) behindDrawn = drawBehindPeople(ctx, { active, prev }, timeMs, W, H, own => behind.forEach(tl => blended(own, tl.blend, c2 => drawTextLayer(c2, tl, timeMs - tl.startMs, W, H))));
+
     // 2. PIP & Split-Screen Overlays
     overlayClipsAt(p, timeMs).forEach(c => {
       const localMs = timeMs - c.startMs;
@@ -894,8 +912,8 @@ function renderPreviewFrame(opts) {
 
   // 4. Texts
   if (!state.trackMuted.text) {
-    (p.textLayers || []).forEach(tl => {
-      if (!tl.text || timeMs < tl.startMs || timeMs >= tl.startMs + tl.durationMs || (!clean && tl.id === state.typingOn)) return;
+    textsAt(p, timeMs, clean).forEach((tl) => {
+      if (tl.behind && behindDrawn) return;
       blended(ctx, tl.blend, c2 => drawTextLayer(c2, tl, timeMs - tl.startMs, W, H));
     });
   }

@@ -80,7 +80,8 @@ const TEXT_LOOK_FIELDS = {
   animOut: ARG.choice(['none', 'fade', 'slide-down', 'zoom'], 'How it leaves'),
   rotation: ARG.number(-360, 360, 'Degrees'),
   opacity: ARG.number(0, 1, '0 cannot be seen, 1 is solid'),
-  blend: ARG.choice(BLEND_IDS, BLEND_ABOUT)
+  blend: ARG.choice(BLEND_IDS, BLEND_ABOUT),
+  behind: ARG.flag('Stands behind the person in the picture, who covers a part of it. The tool cutOutPeople has to look at the recording for that')
 };
 const TEXT_MAX = 5000;
 const TEXT_FIELD = ARG.text(TEXT_MAX, 'The words, in any language. A new line starts a new line on the picture', 0);
@@ -113,7 +114,7 @@ const FIELD_WORDS = {
   reversed: 'reverse', freezeFrame: 'freeze', chromaKey: 'chroma', pip: 'pip', pipCorner: 'pipCornerLabel', splitMode: 'splitScreen', keyEase: 'smoothMotion',
   text: 'textContent', sizeSp: 'textSize', color: ['Color', 'צבע'], bgColor: 'textBgLabel', font: ['Typeface', 'גופן'], fx: 'textStyleLabel', stroke: 'outline',
   strokeColor: ['Outline color', 'צבע קו המתאר'], animIn: 'animInLabel', animOut: 'animOutLabel', shape: ['Shape', 'צורה'], size: 'shapeSize', strokeWidth: 'strokeWidth',
-  filled: 'shapeFilled', blend: 'blendLabel', fadeInMs: 'fadeIn', fadeOutMs: 'fadeOut', duck: 'duck'
+  filled: 'shapeFilled', blend: 'blendLabel', behind: 'behindSpeaker', fadeInMs: 'fadeIn', fadeOutMs: 'fadeOut', duck: 'duck'
 };
 
 /********************************************************************
@@ -193,6 +194,11 @@ function assetsOf(p) {
       });
     }
     assets.get(mediaKey).usedBy.push(item.id);
+  });
+  (p.clips || []).forEach((c) => { // a picture behind somebody
+    if (c.back !== 'image' || !c.backKey) return;
+    if (!assets.has(c.backKey)) assets.set(c.backKey, { mediaKey: c.backKey, kind: 'image', name: (sessionAssets.get(c.backKey) || {}).name || '', durationMs: 0, usedBy: [] });
+    (assets.get(c.backKey).behind = assets.get(c.backKey).behind || []).push(c.id);
   });
   return [...assets.values()];
 }
@@ -885,6 +891,37 @@ defineOperation('followFace', {
       Object.assign(c, { posX, posY, scale });
     } else c.keyframes = keys;
     return { say: [`${nameOf(c)} follows the speaker`, `${nameOf(c)}: מעקב אחרי הדובר`], result: { keyframes: (c.keyframes || []).length } };
+  }
+});
+
+const BACK_IDS = ['keep', 'blur', 'color', 'image', 'none'];
+const BACK_SAYS = {
+  keep: ['the background as it was filmed', 'הרקע כמו שצולם'], blur: ['a blurred background', 'רקע מטושטש'], color: ['a background of one color', 'רקע בצבע אחד'],
+  image: ['a picture as the background', 'תמונה במקום הרקע'], none: ['no background', 'בלי רקע']
+};
+
+defineOperation('setBackground', {
+  about: 'Chooses what is seen behind the person in a photo or a video, without a green screen. The person is found by the tool cutOutPeople, which has to be used once after this. Where a clip has green screen on, that decides instead.',
+  args: {
+    clipId: ARG.id('The photo or the video'), back: ARG.choice(BACK_IDS, 'keep is what was filmed, blur is the same out of focus, color and image replace it, and none shows what is under a picture in picture'),
+    color: optional(ARG.color('For color')), mediaKey: optional(ARG.id('For image: the key of a photo that was imported')), blur: optional(ARG.number(0.05, 1, 'For blur: how strong. 0.5 if not given'))
+  },
+  run(p, { clipId, back, color, mediaKey, blur }) {
+    const c = clipOf(p, { clipId });
+    if (c.type !== 'image' && c.type !== 'video') fail('wrongType', `${nameOf(c)} is not a photo or a video`, `${nameOf(c)} אינו תמונה או וידאו`, 'clipId');
+    Object.entries({ color: [color, 'color'], mediaKey: [mediaKey, 'image'], blur: [blur, 'blur'] }).forEach(([name, [value, kind]]) => {
+      if (value !== undefined && back !== kind) fail('badArgument', `"${name}" is only for the background "${kind}"`, `"${name}" מתאים רק לרקע "${kind}"`, name);
+    });
+    if (back === 'image') {
+      const key = mediaKey || c.backKey;
+      knownAsset(p, key, 'image');
+      c.backKey = key;
+    }
+    if (back === 'color') c.backColor = color || c.backColor || '#101827';
+    if (back === 'blur') c.backBlur = blur || c.backBlur || 0.5;
+    if (back === 'keep') ['back', 'backKey', 'backColor', 'backBlur'].forEach((key) => { delete c[key]; });
+    else c.back = back;
+    return { say: BACK_SAYS[back].map((words, i) => `${nameOf(c)}: ${words}`), result: { ready: back === 'keep' || isCutOut(c) } };
   }
 });
 
@@ -1647,7 +1684,8 @@ defineOperation('removeAsset', {
   run(p, { mediaKey }, call) {
     const asset = assetsOf(p).find(a => a.mediaKey === mediaKey);
     if (!asset) fail('unknownAsset', 'the project does not use a file with this key', 'הפרויקט לא משתמש בקובץ עם המפתח הזה', 'mediaKey');
-    call('deleteItems', { itemIds: asset.usedBy });
+    (asset.behind || []).forEach(clipId => call('setBackground', { clipId, back: 'keep' }));
+    if (asset.usedBy.length) call('deleteItems', { itemIds: asset.usedBy.filter(itemId => findItem(p, itemId)) });
     delete (p.transcripts || {})[mediaKey];
     delete (p.voices || {})[mediaKey];
     delete (p.credits || {})[mediaKey];

@@ -499,6 +499,7 @@ function renderClipInspectorTab(body, c, p) {
       fxRow.appendChild(makeSwitch(tg.icon, tg.label, c[tg.key], () => update({ [tg.key]: !c[tg.key] })));
     });
     body.appendChild(fxRow);
+    if (c.type === 'image' || c.type === 'video') addBackground(body, c);
 
     if (c.pip) {
       addSectionLabel(body, t('pipCornerLabel'));
@@ -520,6 +521,29 @@ function renderClipInspectorTab(body, c, p) {
 }
 
 /** Swatches of ready colors and one for any color. `none` adds a swatch for no color at all. */
+/** What is behind the person in a clip. */
+function addBackground(body, c) {
+  const set = (fields, how) => { edit('setBackground', { clipId: c.id, ...fields }, how); cutOutSoon(); };
+  const pick = () => pickFiles('image/*', false, async ([file]) => {
+    const url = URL.createObjectURL(file);
+    const key = uid();
+    try { await keepImage(key, file, url); } catch (e) { showToast(`${t('imageLoadFailed')}: ${file.name}`); return; } finally { URL.revokeObjectURL(url); }
+    set({ back: 'image', mediaKey: key });
+  });
+  const back = c.back || 'keep';
+  addSectionLabel(body, t('behindPerson'));
+  const over = c.pip || (c.splitMode && c.splitMode !== 'none');
+  addSegmented(body, BACK_IDS.filter(x => x !== 'none' || over || back === 'none').map(x => [x, t('back_' + x)]), back, (x) => (x === 'image' && !c.backKey ? pick() : set({ back: x }))).id = 'backChoices';
+  if (back === 'color') addColorRow(body, ['#101827', '#FFFFFF', '#F4EFE6', '#6366F1', '#10B981', '#FF6B35'], c.backColor, color => set({ back, color }));
+  if (back === 'blur') addSliderControl(body, t('blurAmount'), 5, 100, 5, Math.round((c.backBlur ?? 0.5) * 100), 50, '%', (v, how) => set({ back, blur: v / 100 }, how));
+  if (back === 'image') {
+    const other = makeButton('btn block', `${icon('image')}${t('backOther')}`, pick);
+    other.id = 'btnBackPicture';
+    body.appendChild(other);
+  }
+  if (back !== 'keep' && !c.chromaKey) addCutoutState(body, [c]);
+}
+
 function addColorRow(parent, colors, current, onPick, none) {
   const row = document.createElement('div');
   row.className = 'swatches';
@@ -576,6 +600,10 @@ function renderTextInspector(body, tl) {
   if (!tl.under) addSliderControl(body, t('rotation'), -180, 180, 1, Math.round(pose.rotation > 180 ? pose.rotation - 360 : pose.rotation), 0, '°', (v, how) => update({ rotation: v }, how));
   addSliderControl(body, t('opacity'), 0, 100, 2, Math.round(pose.opacity * 100), 100, '%', (v, how) => update({ opacity: v / 100 }, how));
   addBlend(body, tl, update);
+  const behind = makeSwitch('layers', t('behindSpeaker'), tl.behind, () => { update({ behind: !tl.behind }); cutOutSoon(); });
+  behind.id = 'btnBehind';
+  body.appendChild(behind);
+  if (tl.behind) addCutoutState(body, clipsToCutOut(activeProject()).filter(c => c.startMs < tl.startMs + tl.durationMs && c.startMs + c.durationMs > tl.startMs));
 
   addSectionLabel(body, t('animInLabel'));
   const aGrid = document.createElement('div');

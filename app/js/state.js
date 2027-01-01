@@ -179,10 +179,10 @@ function loadState() {
 
 const NUMBER_FIELDS = ['srcStartMs', 'sourceDurationMs', 'speed', 'volume', 'scale', 'rotation', 'posX', 'posY', 'brightness', 'contrast',
   'saturation', 'warmth', 'opacity', 'transitionMs', 'pipCorner', 'sizeSp', 'size', 'strokeWidth', 'hue', 'blur', 'vignette', 'grain', 'stroke',
-  'fadeInMs', 'fadeOutMs', 'homeY', 'source', 'afterMs'];
+  'fadeInMs', 'fadeOutMs', 'homeY', 'source', 'afterMs', 'backBlur'];
 const TEXT_FIELDS = ['name', 'type', 'text', 'filter', 'shape', 'mood', 'src', 'scenePreset', 'transitionIn', 'animIn', 'animOut', 'splitMode', 'color',
-  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang', 'under', 'blend', 'part'];
-const COLOR_FIELDS = ['color', 'bgColor', 'strokeColor', 'accent'];
+  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang', 'under', 'blend', 'part', 'back', 'backKey', 'backColor'];
+const COLOR_FIELDS = ['color', 'bgColor', 'strokeColor', 'accent', 'backColor'];
 
 /**
  * Makes saved or imported data safe to use. A project file can come from anyone, and its values end
@@ -202,6 +202,7 @@ function normalizeProject(raw) {
     if ('imgData' in item && !/^data:image\/[\w+.-]+;base64,/.test(item.imgData)) delete item.imgData;
     if (!(item.speed > 0)) delete item.speed;
     if ('whole' in item && item.whole !== true) delete item.whole;
+    if ('behind' in item && item.behind !== true) delete item.behind;
     COLOR_FIELDS.forEach((k) => { if (k in item && !/^(#[0-9a-f]{3,8}|transparent)$/i.test(item[k])) delete item[k]; });
     if ('keyframes' in item) {
       item.keyframes = cleanKeyframes(item.keyframes);

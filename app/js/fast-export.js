@@ -403,7 +403,7 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps })
     throw new Error('no WebCodecs');
   }
   const ME = await loadMediaEngine();
-  const still = { clips: (p.clips || []).filter(c => c.type !== 'video'), audioTracks: p.audioTracks };
+  const still = { clips: stillMediaOf(p), audioTracks: p.audioTracks };
   await Promise.all([loadProjectMedia(still), loadTitleFonts(p)]);
 
   const canvas = document.createElement('canvas');
@@ -473,6 +473,7 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps })
         now.set(c.id, value.canvas);
         if (--reader.left === 0) { finished.push(reader); pictures.delete(c.id); }
       }
+      await outlinesReady(p, visibleClips(p, timeMs));
       exportPictures = now;
       renderPreviewFrame({ canvas, clean: true, scale, timeMs });
       exportPictures = null;
