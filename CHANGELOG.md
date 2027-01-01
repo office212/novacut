@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.10.0] - 2027-01-01
+
 ### Added
 - **Web: a script and a teleprompter.** Write what you say, and read it from a screen of large letters that scrolls at your pace while the microphone records and the video plays along. Pause, change the pace, or turn the letters over for the glass of a real teleprompter. Hebrew and English paragraphs each go in their own direction.
 - **Web: takes.** Every recording of the same place is kept. Hear them, choose the one that is used, or record another; the one you choose takes the place, loudness and fades of the last one.
@@ -347,7 +349,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.9.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.10.0...HEAD
+[96.10.0]: https://github.com/office212/novacut/compare/v96.9.0...v96.10.0
 [96.9.0]: https://github.com/office212/novacut/compare/v96.8.0...v96.9.0
 [96.8.0]: https://github.com/office212/novacut/compare/v96.7.0...v96.8.0
 [96.7.0]: https://github.com/office212/novacut/compare/v96.6.0...v96.7.0
