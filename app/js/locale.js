@@ -28,6 +28,8 @@ function applyThemeAndLocale() {
   renderTemplateCards();
   document.getElementById('lblRecentProjects').textContent = t('recentProjects');
   document.getElementById('inputSearchProjects').placeholder = t('searchPlaceholder');
+  document.getElementById('lblPublishing').textContent = t('publishTitle');
+  showPostCount();
   document.getElementById('lblImportProject').textContent = t('importProject');
   document.getElementById('lblChooseProjects').textContent = t('selectBtn');
   document.getElementById('lblDeleteChosen').textContent = t('delete');

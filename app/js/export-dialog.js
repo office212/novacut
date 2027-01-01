@@ -7,7 +7,7 @@ const EXPORT_SIDES = { '720p': 720, '1080p': 1080, '4K': 2160 };
 const exportChoice = { places: [], fit: 'blur', clear: true, loud: true, quality: '1080p', fmt: 'mp4', fps: 30 };
 
 /** What came out: each file with its size and its places, and a button to share it where the browser can share files. */
-function showExportDone(box, made, lengthMs) {
+function showExportDone(box, p, made, lengthMs) {
   const loud = made.map(x => x.loudness).find(Boolean);
   const number = (x) => `<bdi dir="ltr">${new Intl.NumberFormat(state.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(x)}</bdi>`;
   const before = loud && number(loud.before);
@@ -46,6 +46,14 @@ function showExportDone(box, made, lengthMs) {
     list.appendChild(row);
   });
   box.appendChild(list);
+  const queue = makeButton('btn tonal block', `${icon('send')}<span>${t('queueAdd')}</span>`, async () => {
+    queue.disabled = true;
+    const added = await queueExport(p, made);
+    if (added) openPublishModal('waiting');
+    else queue.disabled = false;
+  });
+  queue.id = 'btnQueueExport';
+  box.appendChild(queue);
 }
 
 /** What is chosen about the video: where it goes, and how it gets there. Draws itself again when something changes. */
@@ -186,6 +194,7 @@ function openExportModal(asked = null) {
         </div>
         <button id="btnRunJsonExport" class="btn block">${icon('save')}${t('startExportJsonBtn')}</button>
         <button id="btnEarlierExports" class="btn block">${icon('history')}${t('earlierExports')}</button>
+        <button id="btnExportPublishing" class="btn block">${icon('send')}${t('publishTitle')}<b class="post-count" data-post-count hidden></b></button>
       </div>
     `;
     const $ = (sel) => body.querySelector(sel);
@@ -213,6 +222,8 @@ function openExportModal(asked = null) {
     });
 
     $('#btnEarlierExports').addEventListener('click', openEarlierExportsModal);
+    $('#btnExportPublishing').addEventListener('click', () => openPublishModal());
+    showPostCount();
     $('#btnRunSrtExport').addEventListener('click', () => {
       const srt = buildSrt(p);
       if (!srt) { showToast(t('noTitles')); return; }
@@ -287,7 +298,7 @@ function openExportModal(asked = null) {
             setTimeout(() => downloadBlob(x.video, x.fileName), i * 400); // a browser may take files that come at once for one
             rememberExport(made.length > 1 ? `${p.name} (${x.format})` : p.name, x.video.size);
           });
-          showExportDone($('#exportDone'), made, videoDurationMs(p));
+          showExportDone($('#exportDone'), p, made, videoDurationMs(p));
           showToast(t('exportDone'));
           status = 'done';
         } else {

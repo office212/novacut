@@ -3,9 +3,10 @@
 // browser downloads the new copy in the background and the next visit uses it.
 
 // <generated> by tools/build-sw.mjs (npm run build). Don't edit by hand.
-const CACHE_VERSION = 'novacut-v96.10.0-ad4b36bc6f';
+const CACHE_VERSION = 'novacut-v96.10.0-b74f9cda67';
 const PRECACHE = [
   './',
+  './connected.html',
   './css/editor.css',
   './css/tailwind.css',
   './fonts/anton-latin-400-normal.woff2',
@@ -67,8 +68,11 @@ const PRECACHE = [
   './js/plans.js',
   './js/platform.js',
   './js/post.js',
+  './js/publish-ui.js',
+  './js/publish.js',
   './js/reframe.js',
   './js/render.js',
+  './js/results.js',
   './js/review.js',
   './js/rules.js',
   './js/say-text.js',
@@ -135,7 +139,8 @@ function isolated(response) {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
-  const wanted = request.mode === 'navigate' ? './index.html' : request;
+  const back = new URL(request.url).pathname.endsWith('/connected.html'); // where a sign-in comes back to: a page of its own
+  const wanted = back ? './connected.html' : request.mode === 'navigate' ? './index.html' : request;
   event.respondWith(caches.open(CACHE_VERSION).then((cache) => cache.match(wanted)).then((cached) => {
     if (!cached) return fetch(request);
     return request.mode === 'navigate' || request.destination === 'worker' ? isolated(cached) : cached;

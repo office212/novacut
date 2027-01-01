@@ -82,7 +82,7 @@ function collectUnusedMedia() {
   return navigator.locks.request('novacut-open', { ifAvailable: true }, async (lock) => {
     if (!lock) return;
     const keys = await MediaDB.keys();
-    keys.filter(k => !sessionBlobs.has(k) && !String(k).startsWith(REVIEW_KEY)).forEach(deleteUnusedMediaKey);
+    keys.filter(k => !sessionBlobs.has(k) && !String(k).startsWith(REVIEW_KEY) && !isPostFile(k)).forEach(deleteUnusedMediaKey);
   }).catch(() => {}).finally(() => {
     // Held until this tab closes.
     navigator.locks.request('novacut-open', { mode: 'shared' }, () => new Promise(() => {})).catch(() => {});
