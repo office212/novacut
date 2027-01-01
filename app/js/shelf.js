@@ -61,7 +61,7 @@ function fillShelf(body, p) {
       <span class="list-text"><b>${t('stockTitle')}</b><small>${t('stockSub')}</small></span>
     `, () => openStockModal());
     stockBtn.id = 'btnStock';
-    tools.append(row('btnAutoEdit', 'sparkles', 'autoTitle', 'autoRow', () => openAutoModal()), row('btnMoments', 'scissors', 'momentsTitle', 'momentsRow', openMomentsModal), magicBtn, pairBtn, stockBtn, row('btnPost', 'image', 'postTitle', 'postRow', () => openPostModal()));
+    tools.append(row('btnTemplates', 'layout-grid', 'templatesTitle', 'templatesRow', () => openTemplatesModal()), row('btnAutoEdit', 'sparkles', 'autoTitle', 'autoRow', () => openAutoModal()), row('btnMoments', 'scissors', 'momentsTitle', 'momentsRow', openMomentsModal), magicBtn, pairBtn, stockBtn, row('btnPost', 'image', 'postTitle', 'postRow', () => openPostModal()));
     const owed = creditsOf(p).length;
     if (owed) {
       const credits = makeButton('list-row', `

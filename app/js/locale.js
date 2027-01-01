@@ -24,6 +24,8 @@ function applyThemeAndLocale() {
   document.getElementById('lblHeroTitle').textContent = t('heroTitle');
   document.getElementById('lblHeroSub').textContent = t('heroSub');
   document.getElementById('lblNewProjectBtn').textContent = t('newProject');
+  document.getElementById('lblTemplates').textContent = t('templatesHome');
+  renderTemplateCards();
   document.getElementById('lblRecentProjects').textContent = t('recentProjects');
   document.getElementById('inputSearchProjects').placeholder = t('searchPlaceholder');
   document.getElementById('lblImportProject').textContent = t('importProject');

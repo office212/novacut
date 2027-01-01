@@ -225,7 +225,7 @@ function normalizeProject(raw) {
     clips: items(p.clips), textLayers: texts, audioTracks: items(p.audioTracks),
     shapes: items(p.shapes).map(s => Object.assign({ shape: 'arrow' }, s)),
     transcripts: cleanTranscripts(p.transcripts), voices: cleanVoices(p.voices), credits: cleanCredits(p.credits), notes: cleanNotes(p.notes), ...(p.post ? { post: cleanPost(p.post) } : {}),
-    ...(p.brand ? { brand: cleanProjectBrand(p.brand) } : {}), ...('captionLook' in p ? { captionLook: captionLook || {} } : {}),
+    ...(p.brand ? { brand: cleanProjectBrand(p.brand) } : {}), ...(typeof p.template === 'string' && /^[a-z]{1,20}$/.test(p.template) ? {} : { template: undefined }), ...('captionLook' in p ? { captionLook: captionLook || {} } : {}),
     markers: (Array.isArray(p.markers) ? p.markers : []).filter(m => typeof m === 'number' && isFinite(m)).map(Math.round),
     outW: number(p.outW, 1080, 16), outH: number(p.outH, 1920, 16), fps: number(p.fps, 30, 1)
   });

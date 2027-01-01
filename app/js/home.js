@@ -21,6 +21,17 @@ function renderFormatCards() {
   });
 }
 
+/** The names are in the language of the page, so they are drawn again when it changes. */
+function renderTemplateCards() {
+  const grid = document.getElementById('templateGrid');
+  grid.innerHTML = '';
+  Object.entries(TEMPLATES).forEach(([id, { icon: name, format }]) => {
+    const b = makeButton('btn', `${icon(name)}<span>${t('template_' + id)}</span><small class="mono" dir="ltr">${format}</small>`, () => openTemplatesModal({ fresh: true, chosen: id }));
+    b.dataset.template = id;
+    grid.appendChild(b);
+  });
+}
+
 function ratioString(w, h) {
   if (w === 1920 && h === 1080) return '16:9';
   if (w === 1080 && h === 1080) return '1:1';

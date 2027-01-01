@@ -152,6 +152,12 @@ const CASES = {
   setFormat: [{ format: '16:9' }, (p) => expect([p.outW, p.outH]).toEqual([1920, 1080])],
   renameProject: [{ name: ' שיעור 5 ' }, (p) => expect(p.name).toBe('שיעור 5')],
   removeAsset: [{ mediaKey: 'film' }, (p) => expect(p.clips.map((c) => c.id)).toEqual(['scene', 'photo', 'small'])],
+  useTemplate: [{ template: 'podcast', title: 'על מה מדברים' }, (p) => {
+    expect([p.outW, p.outH, p.template]).toEqual([1080, 1080, 'podcast']);
+    expect(p.textLayers.find((l) => l.part === 'title')).toMatchObject({ text: 'על מה מדברים', startMs: 0, whole: true });
+    expect(p.captionLook).toMatchObject({ animIn: 'none', posY: 0.84 }); // the brand has captions of its own
+    expect(p.clips.find((c) => c.type === 'video' && !c.pip).fit).toBe('blur');
+  }],
   applyBrand: [{}, (p) => {
     expect(p.brand).toMatchObject({ main: '#FF7A1A', text: '#FFFFFF', font: 'sans' });
     expect(byId(p, 'title')).toMatchObject({ color: '#FFFFFF', font: 'sans' });

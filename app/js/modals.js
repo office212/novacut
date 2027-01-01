@@ -199,10 +199,10 @@ function openRenameProjectModal(p) {
   document.getElementById('renInput').select();
 }
 
-function createNewProjectWithRatio(w, h) {
+function createNewProjectWithRatio(w, h, name = '') {
   const p = {
     id: uid(),
-    name: `${t('newProjectName')} ${state.projects.length + 1}`,
+    name: name || `${t('newProjectName')} ${state.projects.length + 1}`,
     createdAt: Date.now(),
     outW: w,
     outH: h,

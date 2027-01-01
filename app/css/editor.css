@@ -740,6 +740,19 @@ button.list-row:hover { background: var(--chip-hover); }
 .format-frame { display: grid; place-items: center; color: var(--text-2); background: var(--chip); }
 .format-card .ratio-shape { height: var(--h); border-radius: var(--r-sm); }
 .format-card:hover .format-frame { color: var(--accent-text); }
+.home-sub { margin: 1.25rem 0 0.625rem; font-size: 0.9375rem; font-weight: 600; color: var(--text-2); }
+.template-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.template-row small { color: var(--text-2); }
+.template-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr)); gap: 0.5rem; margin-bottom: 0.75rem; }
+.template-list .format-card { grid-template: 6rem auto / auto; }
+.template-list .format-frame { min-height: 0; }
+.template-list .format-card[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.template-shape { position: relative; }
+.template-list .template-shape { height: calc(var(--h) * 0.95); }
+.template-shape span { position: absolute; left: 50%; translate: -50% -50%; border-radius: 2px; background: currentColor; }
+.template-shape .bar-title { width: 64%; background: var(--accent); }
+.template-shape .bar-title.solid { width: 84%; }
+.template-shape .bar-captions { width: 74%; }
 .format-text { display: grid; padding: 0.625rem 0.75rem; }
 .format-text b { font-size: 0.9375rem; font-weight: 700; }
 .format-text small { font-size: 0.75rem; color: var(--text-2); }

@@ -564,6 +564,7 @@ defineOperation('addClip', {
     const source = { scene: { scenePreset: scene }, color: { src: color }, image: { imgKey: mediaKey }, video: { mediaKey } }[type];
     if (type === 'image' && asset.imgData) source.imgData = asset.imgData;
     if (type === 'video' && asset.durationMs) source.sourceDurationMs = asset.durationMs;
+    if (own && !fields.pip && !fields.fit && (templateOf(p) || {}).fit === 'blur') fields.fit = 'blur';
     const clip = newMediaClip(type, { name: name || asset.name || (scene && SCENES.find(s => s[0] === scene)[1]) || 'Color' }, { ...source, ...fields });
     if (type === 'video') {
       const longest = maxClipDurationMs(clip);
@@ -886,6 +887,7 @@ defineOperation('addCaptions', {
   },
   run(p, { captions }) {
     const layers = captions.map(c => Object.assign(captionLayer(c.startMs, c.durationMs, c.text), p.captionLook));
+    if (p.captionLook) layers.filter(tl => !linesFit(p, tl, tl.text)).forEach((tl) => { tl.text = breakLines(p, tl, tl.text); }); // larger letters than usual
     p.textLayers.push(...layers);
     const [en, he] = countOf(layers.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
     return { say: [`Added ${en}`, `הוספת ${he}`], result: { captionIds: layers.map(l => l.id) }, ...(layers.length === 1 ? { select: ['text', layers[0].id] } : {}) };
@@ -1071,10 +1073,10 @@ defineOperation('setTranscript', {
 defineOperation('captionSpeech', {
   about: 'Makes captions of what is said, from the transcripts, with the time of every word. They take the place of the captions it made before. Hesitations are left out of them, but stay in the transcript.',
   args: {
-    maxLines: optional(ARG.whole(1, 3, 'The most lines in one caption. 2 if not given')), maxWords: optional(ARG.whole(1, 30, 'The most words in one caption, for short ones that change fast')),
+    maxLines: optional(ARG.whole(1, 3, 'The most lines in one caption. 2 if not given')), maxWords: optional(ARG.whole(1, 30, 'The most words in one caption, for short ones that change fast. As in the template of the video if not given, or else 30')),
     hesitations: optional(ARG.flag('Write "um" and the like too. False if not given')), ...allOptional(TEXT_LOOK_FIELDS)
   },
-  run(p, { maxLines = 2, maxWords = 30, hesitations = false, ...style }) {
+  run(p, { maxLines = 2, maxWords = (templateOf(p) || { maxWords: 30 }).maxWords, hesitations = false, ...style }) {
     const spoken = spokenWords(p).filter(w => hesitations || !w.hesitation);
     if (!spoken.length) fail('noTranscript', 'nothing that is heard has a transcript: listen to it first, or give one with setTranscript', 'אין תמלול למה שנשמע בסרטון: צריך קודם להאזין לו, או לתת תמלול עם setTranscript');
     const look = Object.assign(captionLayer(0, 1000, ''), p.captionLook, style);
@@ -1646,7 +1648,7 @@ defineOperation('applyBrand', {
     p.brand = cleanProjectBrand(kit);
     removeBrandParts(p, [...(logo ? ['brandLogo'] : []), ...(speaker ? ['brandName'] : []), ...(ending ? ['brandEnd'] : [])]);
     keepSomeClip(p);
-    if (titles) p.textLayers.filter(tl => tl.text && !tl.caption && !tl.part).forEach((tl) => { Object.assign(tl, tl.card ? { accent: kit.main, font: kit.font } : inBrand(p.brand, tl)); });
+    if (titles) p.textLayers.filter(tl => tl.text && !tl.caption && !isBrandPart(tl)).forEach((tl) => { Object.assign(tl, tl.card ? { accent: kit.main, font: kit.font } : inBrand(p.brand, tl)); });
     if (captions) {
       const look = brandCaptionLook(kit);
       p.captionLook = { ...p.captionLook, ...look };
@@ -1660,12 +1662,53 @@ defineOperation('applyBrand', {
   }
 });
 
+defineOperation('useTemplate', {
+  about: 'Gives the video a ready template: the shape of the picture, how the clips fit in it, a title in its place, the place and the style of the captions, and the brand kit. Captions and clips that are added later follow it. Another template takes the place of this one.',
+  args: {
+    template: ARG.choice(Object.keys(TEMPLATES), 'What the video is for. podcast is a square clip of a talk, feed a 4:5 post'),
+    title: optional(ARG.text(100, 'The title. Without it, the one that an earlier template put stays')),
+    brandId: BRAND_ID, brand: optional(ARG.flag('Whether to apply the brand kit too. True if not given and somebody filled it in'))
+  },
+  run(p, { template, title, brandId, brand }, call) {
+    const { format, fit, captions, title: look, titleMs } = TEMPLATES[template];
+    const kit = brandKit({ brandId });
+    const old = p.textLayers.find(tl => tl.part === 'title');
+    call('setFormat', { format });
+    p.template = template;
+    mainClips(p).filter(c => c.type === 'image' || c.type === 'video').forEach((c) => { c.fit = fit; });
+    const { look: style, ...place } = captions;
+    const words = captionLookArgs({ captionLook: {} }, style);
+    p.captionLook = { ...words, font: 'sans', ...place };
+    if (mainCaptions(p).length) call('setCaptionStyle', { ...p.captionLook, posX: 0.5 });
+    const text = (title || (old ? old.text.replace(/\n/g, ' ') : '')).trim();
+    p.textLayers = p.textLayers.filter(tl => tl.part !== 'title');
+    if (text) {
+      const long = mainEndMs(p);
+      const { textId } = call('addText', { ...fitTitle(p, look, text), startMs: 0, durationMs: Math.max(MIN_PART_MS, titleMs ? Math.min(titleMs, long || titleMs) : long || 3000) });
+      const layer = Object.assign(p.textLayers.find(tl => tl.id === textId), { part: 'title' });
+      if (!titleMs) layer.whole = true;
+    }
+    if (brand === undefined ? brandId || isBrandSet(kit) : brand) call('applyBrand', { brandId: kit.id });
+    else if (p.brand) { // the one before is not wanted here
+      removeBrandParts(p, ['brandLogo', 'brandName', 'brandEnd']);
+      keepSomeClip(p);
+      delete p.brand;
+    }
+    const fitted = p.textLayers.find(tl => tl.part === 'title'); // the letters of a brand may be wider
+    if (fitted) Object.assign(fitted, fitTitle(p, { font: fitted.font, sizeSp: look.sizeSp, stroke: fitted.stroke, bgColor: fitted.bgColor }, text));
+    const [en, he] = { youtube: ['YouTube', 'יוטיוב'], reel: ['Reel', 'רילס'], short: ['Short', 'שורטס'], tiktok: ['TikTok', 'טיקטוק'], podcast: ['podcast clip', 'קטע מפודקאסט'], tutorial: ['tutorial', 'מדריך'], feed: ['feed post', 'פוסט לפיד'] }[template];
+    return { say: [`Template: ${en}`, `תבנית: ${he}`] };
+  }
+});
+
 /** The name of who speaks in a box, and what they do under it. */
 function addSpeakerName(p, call, kit) {
   const { h: H } = previewSize(p);
   const ctx = document.getElementById('previewCanvas').getContext('2d');
-  const startMs = Math.min(600, Math.max(0, mainEndMs(p) - 1000));
-  let posY = 0.68;
+  const opening = p.textLayers.find(tl => tl.part === 'title' && !tl.whole); // one after the other
+  const startMs = Math.min(opening ? opening.durationMs + 200 : 600, Math.max(0, mainEndMs(p) - 2500));
+  const caption = p.captionLook && p.captionLook.posY !== undefined ? measureTextLayer(ctx, { ...captionLayer(0, 1000, ''), ...p.captionLook, text: 'א\nא' }, H).h / H / 2 : 0;
+  let posY = caption ? Math.min(0.68, p.captionLook.posY - caption - (kit.speaker && kit.role ? 0.11 : 0.05) * (H > 400 ? 1 : 1.7)) : 0.68; // above the captions
   [[kit.speaker, 25, { bgColor: kit.main, color: inkOn(kit.main) }], [kit.role, 18, { bgColor: kit.back, color: readable(kit.text, kit.back) }]].forEach(([text, sizeSp, look], i) => {
     if (!text) return;
     const layer = { text, sizeSp, font: kit.font, ...look };
