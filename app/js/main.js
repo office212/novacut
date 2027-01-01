@@ -42,7 +42,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnLangOpen').addEventListener('click', openLanguageModal);
   document.getElementById('btnListening').addEventListener('click', showLongWork);
   document.getElementById('btnSettingsOpen').addEventListener('click', openSettingsModal);
-  document.getElementById('btnExportOpen').addEventListener('click', openExportModal);
+  document.getElementById('btnExportOpen').addEventListener('click', () => openExportModal());
   document.getElementById('btnModalClose').addEventListener('click', closeModal);
   document.getElementById('modalBackdrop').addEventListener('click', (e) => {
     if (e.target.id === 'modalBackdrop') closeModal();
@@ -78,6 +78,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btnUndo').addEventListener('click', undo);
   document.getElementById('btnReview').addEventListener('click', openReviewModal);
+  document.getElementById('btnAgent').addEventListener('click', () => openAgentModal());
   document.getElementById('btnPlan').addEventListener('click', openPlanModal);
   document.getElementById('btnRedo').addEventListener('click', redo);
   document.getElementById('btnRatioTop').addEventListener('click', openRatioModal);
@@ -296,6 +297,7 @@ window.addEventListener('DOMContentLoaded', () => {
     measurePreview();
     if (state.view === 'editor' && !state.playing) renderPreviewFrame();
   }).observe(prevCanvas.parentElement);
+  startAgentLink();
   window.addEventListener('pagehide', endGesture);
   window.addEventListener('storage', (e) => {
     if (e.key === 'novacut_projects_v96' && e.newValue) adoptProjects(e.newValue);

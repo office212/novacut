@@ -109,7 +109,9 @@ function openSettingsModal() {
     helpers.classList.add('stack');
     const rules = makeButton('btn pick-row', `<span>${t('rulesTitle')}</span>${icon('shield-check')}`, openRulesModal);
     rules.id = 'btnRules';
-    helpers.appendChild(rules);
+    const agent = makeButton('btn pick-row', `<span>${t('agentTitle')}</span>${icon('bot')}`, () => openAgentModal());
+    agent.id = 'btnAgentSettings';
+    helpers.append(agent, rules);
 
     const facts = (label, rows) => {
       const list = document.createElement('dl');

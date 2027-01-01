@@ -98,10 +98,12 @@ function decidePlan(plan, status, note = '') {
   planWaiters.forEach(look => look());
 }
 
-/** Does the approved steps that came with operations, each as a change of its own. */
-function carryOut(plan) {
+/** Does the approved steps that came with operations, each as a change of its own, slowly enough to be seen. */
+async function carryOut(plan) {
   plan.status = 'working';
-  for (const s of plan.steps.filter(x => x.on && x.operations.length)) {
+  const steps = plan.steps.filter(x => x.on && x.operations.length);
+  for (const s of steps) {
+    if (s !== steps[0]) await new Promise(resolve => setTimeout(resolve, 450));
     try {
       const done = performEdit(s.operations, { source: 'agent', projectId: plan.projectId, label: [s.text, s.text], plan: plan.id, seed: plan.id + plan.steps.indexOf(s) });
       s.done = true;
@@ -164,9 +166,10 @@ function openPlanModal() {
       if (plan.afterMs !== undefined && plan.steps.every(s => s.on)) hint(body, t('beatTotal').replace('{was}', `\u2066${fmtTimeShort(plan.beforeMs)}\u2069`).replace('{now}', `\u2066${fmtTimeShort(plan.afterMs)}\u2069`));
       hint(body, t(plan.steps.every(s => s.operations.length) ? 'planHint' : 'planHintLater'));
       const some = plan.steps.some(s => s.on);
-      const yes = makeButton('btn primary block large', `${icon('check')}<span>${t(plan.steps.every(s => s.on) ? 'planYes' : 'planYesSome')}</span>`, () => {
-        const problems = carryOut(plan);
+      const yes = makeButton('btn primary block large', `${icon('check')}<span>${t(plan.steps.every(s => s.on) ? 'planYes' : 'planYesSome')}</span>`, async () => {
+        openPlanId = null;
         closeModal();
+        const problems = await carryOut(plan);
         if (problems.length) showToast(problems[0].reason[state.lang === 'he' ? 'he' : 'en']); else showToast(t('planApproved'));
       });
       yes.id = 'btnPlanYes';

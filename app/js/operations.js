@@ -238,6 +238,7 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
   const results = done.map(d => d.result || {});
   if (!token && JSON.stringify(p) === before) return { changed: false, change: null, results, saved: true };
 
+  let lookAt = null; // what an agent just touched
   const change = goesOn ? gesture.change : { id: uid(), at: Date.now(), source, ...(plan ? { plan } : {}) };
   if (small) small();
   if (source === 'user') personSpoke();
@@ -245,8 +246,9 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
   change.summary = label ? { en: label[0], he: label[1] } : summarizeSteps(change.steps);
   work.steps = JSON.parse(JSON.stringify(steps.map(({ operation, args = {} }) => ({ operation, args }))));
   if (source !== 'user') {
-    change.atMs = touchedItems(JSON.parse(before), p).atMs;
-    if (change.atMs === undefined) delete change.atMs;
+    const { items, atMs } = touchedItems(JSON.parse(before), p);
+    if (atMs !== undefined) change.atMs = atMs;
+    if (source === 'agent' && p === activeProject()) lookAt = { ids: new Set(items.map(x => x.id)), atMs };
   }
   if (!goesOn) {
     changesOf(p.id).push(change);
@@ -269,6 +271,7 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
       if (select) [state.selectedType, state.selectedId] = select;
       if (seekMs !== undefined) state.timeMs = seekMs;
     });
+    if (lookAt) followAgent(lookAt);
     showEdit(source, !!token);
   }
   if (!token) editListeners.forEach(tell => tell({ projectId: p.id, change }));

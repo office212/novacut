@@ -13,6 +13,7 @@
     "build:css": "tailwindcss -c tailwind.config.js -i tools/tailwind.input.css -o app/css/tailwind.css --minify",
     "build:fonts": "node tools/copy-fonts.mjs",
     "build:icons": "node tools/build-icons.mjs",
+    "build:mcp": "node tools/build-mcp.mjs",
     "build:sw": "node tools/build-sw.mjs",
     "build:android-design": "node tools/build-android-design.mjs",
     "build": "npm run build:fonts && npm run build:vendor && npm run build:icons && npm run build:css && npm run build:sw && npm run build:android-design",
