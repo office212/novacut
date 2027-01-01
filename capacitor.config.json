@@ -5,5 +5,10 @@
   "android": {
     "backgroundColor": "#06080D",
     "path": "android-web"
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css"
+    }
   }
 }
