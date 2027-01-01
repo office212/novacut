@@ -192,6 +192,15 @@ function renderTimeline() {
       ctx.roundRect(x + w - 5, top + h * 0.16, 7, h * 0.68, 3);
       ctx.fill();
     }
+    if (touched && touched.ids.has(item.id)) {
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 4;
+      ctx.shadowColor = '#38BDF8';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.roundRect(x + 2, top + 1, Math.max(4, w - 4), h - 2, 6);
+      ctx.stroke();
+    }
     ctx.restore();
   };
 
@@ -493,6 +502,17 @@ function hitTestTimeline(x, y, viewX) {
   }).filter(Boolean);
   // The selected block first, then the one really under the pointer, then the one on top.
   return hits.find(h => h.selected) || hits.filter(h => h.inside).pop() || hits.pop() || null;
+}
+
+let touched = null; // { ids, until }: what an agent just did, lit up for a moment
+
+/** Shows where an agent is at work: the playhead goes there, and what it touched is lit up. */
+function followAgent({ ids, atMs }) {
+  touched = { ids, until: performance.now() + 1800 };
+  setTimeout(() => { if (touched && performance.now() >= touched.until) { touched = null; if (state.view === 'editor') renderTimeline(); } }, 1900);
+  if (atMs === undefined || state.playing || !agentSettings().follow || typingIn('body')) return;
+  state.timeMs = Math.max(0, Math.min(videoDurationMs(activeProject()) - 1, atMs));
+  followPlayhead();
 }
 
 /** Keeps the playhead on screen. */

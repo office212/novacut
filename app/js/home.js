@@ -222,6 +222,7 @@ function openProjectInEditor(projectId) {
 }
 
 function returnToHome() {
+  if (marking) marking.end();
   endGesture();
   pausePlayback();
   state.view = 'home';

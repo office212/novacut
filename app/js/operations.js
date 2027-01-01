@@ -51,9 +51,10 @@ function fail(code, en, he, argument) {
  * args: { name: schema }, in JSON Schema. Those without `optional` are needed.
  * run(p, args, call): changes the project and returns { say: [English, Hebrew], result, select, seekMs }.
  *   call(name, args) runs another operation as a part of this one and returns its result.
+ * byPerson: only the person does it, and no agent.
  */
-function defineOperation(name, { about, args = {}, run }) {
-  OPERATIONS.set(name, { name, about, args, run });
+function defineOperation(name, { about, args = {}, byPerson = false, run }) {
+  OPERATIONS.set(name, { name, about, args, byPerson, run });
 }
 
 /********************************************************************
@@ -85,7 +86,7 @@ function checkValue(schema, value, path) {
     }
     value.forEach((v, i) => checkValue(schema.items, v, `${path}[${i}]`));
   }
-  if (schema.type === 'object') checkFields(schema.properties, value, path + '.');
+  if (schema.type === 'object' && !schema.anything) checkFields(schema.properties, value, path + '.');
 }
 
 function checkFields(fields, values, prefix = '') {
@@ -100,7 +101,8 @@ function checkFields(fields, values, prefix = '') {
 
 /** The arguments of an operation as one JSON Schema, which is how agents are told about tools. */
 function inputSchema(op) {
-  const clean = ({ optional, title, titleHe, ...schema }) => {
+  const clean = ({ optional, title, titleHe, anything, ...schema }) => {
+    if (anything) return { type: 'object', description: schema.description };
     if (schema.items) schema.items = clean(schema.items);
     if (schema.properties) Object.assign(schema, objectSchema(schema.properties));
     return schema;
@@ -117,6 +119,19 @@ function inputSchema(op) {
 /********************************************************************
  * DOING THEM
  ********************************************************************/
+/**
+ * Ids that are made inside come from `seed`, and for each step from its number: doing the same again gives the same ids.
+ * run(next) calls next(i) before step i.
+ */
+function withIds(seed, run) {
+  const outer = idMaker;
+  try {
+    return run((i) => { let n = 0; idMaker = () => `id_${seed}_${i}_${n++}`; });
+  } finally {
+    idMaker = outer;
+  }
+}
+
 /** Runs one operation on a project, and lets the captions follow what it did to what is said (see caption-words.js). */
 function runWhole(p, step, i, count) {
   const before = beforeStep(p);
@@ -164,7 +179,7 @@ function restoreProject(p, before) {
  * A drag or a turn of a slider: the same operation many times, which is one undo step and one change in
  * the log. Each time it starts from how the project was when the drag began, so nothing adds up on the way.
  */
-let gesture = null; // { token, project, before, steps, change, saved }
+let gesture = null; // { token, project, before, work, change, saved }
 
 /** Ends the drag or slider that is going on, if there is one. */
 function endGesture() {
@@ -175,6 +190,8 @@ function endGesture() {
   if (last && last.change === change.id && JSON.stringify(project) === before) { // it went back to where it began
     state.undoStack.pop();
     changeLogs.set(project.id, changesOf(project.id).filter(c => c !== change));
+    const review = reviews.get(project.id);
+    if (review) review.entries = review.entries.filter(x => x.id !== change.id);
     showUndo();
   }
   if (!saved) saveProjects();
@@ -188,10 +205,10 @@ function endGesture() {
  * steps: [{ operation, args }]
  * opts: { source: 'user' (the default), 'agent' or 'automatic'; label: [English, Hebrew], a name for several
  *   steps; gesture: an object that is the same for all of a drag; save: false to save only when it ends;
- *   projectId: a project that isn't open }
+ *   projectId: a project that isn't open; plan: the plan of an agent that this belongs to, see plans.js; note: the note it is done for, see notes.js; seed: for the ids }
  * Returns { changed, change, results, saved }. `saved` is false when the browser has no room left for it.
  */
-function performEdit(steps, { source = 'user', label = null, gesture: token = null, save = true, projectId = null } = {}) {
+function performEdit(steps, { source = 'user', label = null, gesture: token = null, save = true, projectId = null, plan = null, note = null, seed = null } = {}) {
   const p = projectId ? state.projects.find(x => x.id === projectId) : activeProject();
   if (!p) fail('noProject', 'there is no such project', 'אין פרויקט כזה');
   if (!Array.isArray(steps) || !steps.length) fail('noSteps', 'there is nothing to do', 'אין מה לעשות');
@@ -199,35 +216,57 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
   // An export reads the project while it runs: a change now would show from the middle of the video on.
   if (exportInProgress) fail('exporting', 'a video is being exported. Try again when it is done', 'מתבצע ייצוא של וידאו. נסו שוב כשיסתיים');
 
+  if (source === 'agent') steps.forEach((step) => { if (step && OPERATIONS.has(step.operation) && OPERATIONS.get(step.operation).byPerson) fail('byPerson', `"${step.operation}" is for the person to do`, 'את זה עושה רק האדם'); });
+
   const goesOn = !!(gesture && token && gesture.token === token && gesture.project === p);
   if (!goesOn) endGesture();
   const before = goesOn ? gesture.before : JSON.stringify(p);
   if (goesOn) restoreProject(p, JSON.parse(before));
+  const work = goesOn ? gesture.work : { steps: [], seed: seed || uid().slice(3) };
+  const perform = (list) => withIds(work.seed, (next) => list.map((step, i) => { next(i); return runWhole(p, step || {}, i, list.length); }));
   let done;
+  let small = null;
   try {
-    done = steps.map((step, i) => runWhole(p, step || {}, i, steps.length));
+    done = perform(steps);
+    if (source !== 'user') {
+      const was = JSON.parse(before);
+      checkRules(was, p);
+      if (source === 'agent') small = checkSize(was, p, steps, plan);
+      if (note) checkNote(was, p, note);
+    }
   } catch (e) {
     restoreProject(p, JSON.parse(before));
-    if (goesOn) gesture.steps.forEach((step, i) => runWhole(p, step, i, steps.length)); // back to where the drag was
+    if (goesOn) perform(work.steps); // back to where the drag was
     throw e;
   }
   const results = done.map(d => d.result || {});
   if (!token && JSON.stringify(p) === before) return { changed: false, change: null, results, saved: true };
 
-  const change = goesOn ? gesture.change : { id: uid(), at: Date.now(), source };
+  let lookAt = null; // what an agent just touched
+  const change = goesOn ? gesture.change : { id: uid(), at: Date.now(), source, ...(plan ? { plan } : {}) };
+  if (small) small();
+  if (note) change.note = note;
+  if (source === 'user') personSpoke();
   change.steps = steps.map((step, i) => ({ operation: step.operation, summary: { en: done[i].say[0], he: done[i].say[1] } }));
   change.summary = label ? { en: label[0], he: label[1] } : summarizeSteps(change.steps);
+  work.steps = JSON.parse(JSON.stringify(steps.map(({ operation, args = {} }) => ({ operation, args }))));
+  if (source !== 'user') {
+    const { items, atMs } = touchedItems(JSON.parse(before), p);
+    if (atMs !== undefined) change.atMs = atMs;
+    if (source === 'agent' && p === activeProject()) lookAt = { ids: new Set(items.map(x => x.id)), atMs };
+  }
   if (!goesOn) {
     changesOf(p.id).push(change);
     // Undo belongs to the project that is open.
     if (p === activeProject()) {
-      state.undoStack.push({ json: before, change: change.id });
+      state.undoStack.push({ json: before, change: change.id, work });
       state.redoStack = [];
       trimUndo();
       showUndo();
     }
+    noteForReview(p, before, change, work);
   }
-  if (token) gesture = { token, project: p, before, steps, change, saved: save };
+  if (token) gesture = { token, project: p, before, work, change, saved: save };
   const saved = !save || saveProjects();
   if (!token) saveChanges(p.id);
 
@@ -237,10 +276,50 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
       if (select) [state.selectedType, state.selectedId] = select;
       if (seekMs !== undefined) state.timeMs = seekMs;
     });
+    if (lookAt) followAgent(lookAt);
     showEdit(source, !!token);
   }
   if (!token) editListeners.forEach(tell => tell({ projectId: p.id, change }));
   return { changed: true, change, results, saved };
+}
+
+/** Puts a project that was built again without some changes (`takesOut`) in the place of the one there is. It is a change like any other. */
+function rebuildProject(p, made, change, takesOut) {
+  const before = JSON.stringify(p);
+  restoreProject(p, made);
+  if (p === activeProject()) {
+    state.undoStack.push({ json: before, change: change.id });
+    state.redoStack = [];
+    trimUndo();
+  }
+  changesOf(p.id).push(change);
+  noteForReview(p, before, change, { steps: [], seed: change.id }, takesOut);
+  saveProjects();
+  saveChanges(p.id);
+  if (p === activeProject()) { showEdit('user', false); renderShelf(); }
+  editListeners.forEach(tell => tell({ projectId: p.id, change }));
+}
+
+/**
+ * What is different between two states of a project: { items: [{ id, list, what: 'added' | 'changed' | 'removed', startMs, endMs }], removedMs, atMs }.
+ * Something that only moved in time isn't counted, because a cut moves everything after it.
+ */
+function touchedItems(before, after) {
+  const items = [];
+  const rest = ({ startMs, ...x }) => JSON.stringify(x);
+  const place = (x) => ({ startMs: x.startMs || 0, endMs: (x.startMs || 0) + (x.durationMs || 0) });
+  ITEM_LISTS.forEach((list) => {
+    const was = new Map((before[list] || []).map(x => [x.id, x]));
+    (after[list] || []).forEach((x) => {
+      const old = was.get(x.id);
+      was.delete(x.id);
+      if (!old) items.push({ id: x.id, list, what: 'added', ...place(x) });
+      else if (rest(old) !== rest(x)) items.push({ id: x.id, list, what: 'changed', ...place(x) });
+    });
+    was.forEach(x => items.push({ id: x.id, list, what: 'removed', ...place(x) }));
+  });
+  const starts = items.map(x => x.startMs);
+  return { items, removedMs: Math.max(0, mainEndMs(before) - mainEndMs(after)), atMs: starts.length ? starts.reduce((a, b) => Math.min(a, b)) : undefined };
 }
 
 /** The text field inside `root` that someone is typing in, or null. */
@@ -321,12 +400,13 @@ function stepBack(from, to, undone) {
     clearUndo();
     return null;
   }
-  to.push({ json: JSON.stringify(p), change: step.change });
+  to.push({ json: JSON.stringify(p), change: step.change, work: step.work });
   restoreProject(p, was);
   saveProjects();
   const change = changesOf(p.id).find(c => c.id === step.change) || { id: step.change };
   change.undone = undone;
   saveChanges(p.id);
+  noteUndone(p, undone ? step : { ...step, json: to[to.length - 1].json }, undone);
   if (state.view === 'editor') {
     refreshEditorUI();
     renderShelf();
@@ -378,6 +458,52 @@ function saveChanges(projectId) {
 }
 
 function forgetChanges(projectId) {
+  forgetReview(projectId);
   changeLogs.delete(projectId);
   try { localStorage.removeItem(CHANGES_KEY + projectId); } catch (e) {}
+}
+
+/**
+ * Several steps of which each depends on the one before: they are tried on a copy, and then done for real as one change.
+ * do() answers whether a step could be done: what a standing rule forbids is left out, and listed in `skipped`.
+ */
+function draftEdit(p) {
+  const seed = uid().slice(3);
+  const steps = [];
+  const skipped = [];
+  let now = JSON.parse(JSON.stringify(p));
+  return {
+    get project() { return now; },
+    steps, skipped,
+    do(operation, args) {
+      const next = JSON.parse(JSON.stringify(now));
+      const step = { operation, args: JSON.parse(JSON.stringify(args)) };
+      try {
+        withIds(seed, (begin) => { begin(steps.length); runWhole(next, JSON.parse(JSON.stringify(step)), steps.length, steps.length + 1); });
+        checkRules(now, next);
+      } catch (e) {
+        if (!(e instanceof OperationError)) throw e;
+        skipped.push({ operation, code: e.code, reason: e.reason });
+        return false;
+      }
+      now = next;
+      steps.push(step);
+      return true;
+    },
+    /** Does all of it in the project, and returns the change. Null if there is nothing to do, or it can't be done. */
+    commit(label) {
+      const done = steps.length ? editTogether(steps, { source: 'automatic', projectId: p.id, seed, label }) : null;
+      return done && done.change;
+    }
+  };
+}
+
+/** Puts a new project in the list. Returns it, or null when there is no room for it. */
+function addProject(raw) {
+  const p = normalizeProject(raw);
+  state.projects.unshift(p);
+  if (saveProjects()) return p;
+  state.projects.splice(state.projects.indexOf(p), 1);
+  saveProjects();
+  return null;
 }

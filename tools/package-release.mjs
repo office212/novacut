@@ -3,6 +3,7 @@
 import { readFileSync, mkdirSync, rmSync, cpSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
+import { buildSync } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,10 +28,16 @@ writeFileSync(join(stage, 'README.txt'), [
   '  npx http-server . -p 8080',
   'then open http://localhost:8080',
   '',
+  'To let an AI agent edit with you, see "Work with an AI agent" in the README on GitHub. The program for it is agent/novacut-mcp.mjs.',
+  '',
   'Source code, issues and updates: https://github.com/office212/novacut',
   'License: GPL-3.0, with branding terms for modified versions (see LICENSE and NOTICE). Fonts: SIL Open Font License 1.1 (see fonts/*-OFL.txt). Icons: Lucide, ISC License (see icons/LUCIDE-LICENSE.txt). Video export: Mediabunny, MPL 2.0 (see vendor/MEDIABUNNY-LICENSE.txt). Speech: Transformers.js, Apache 2.0, and ONNX Runtime, MIT (see vendor/SPEECH-LICENSES.txt).',
   '',
 ].join('\n'));
+
+// The program that connects an AI agent, as one file that needs only Node.js.
+buildSync({ entryPoints: [join(root, 'mcp/novacut-mcp.mjs')], outfile: join(dist, 'novacut-mcp.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node20', charset: 'utf8', legalComments: 'inline' });
+cpSync(join(dist, 'novacut-mcp.mjs'), join(stage, 'agent/novacut-mcp.mjs'));
 
 execFileSync('zip', ['-qr', `${name}.zip`, name], { cwd: dist, stdio: 'inherit' });
 console.log(join(dist, `${name}.zip`));

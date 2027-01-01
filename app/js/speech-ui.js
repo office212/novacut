@@ -34,7 +34,7 @@ function updateLongWork() {
   button.classList.toggle('hidden', !now);
   if (!now) return;
   const percent = Math.floor(now.done * 100);
-  const words = t({ download: 'speechDownloading', load: 'speechLoading', listen: 'speechListening', translate: 'translating' }[now.stage]);
+  const words = t({ download: 'speechDownloading', load: 'speechLoading', listen: 'speechListening', translate: 'translating', look: 'magicLooking', measure: 'measuring', voice: 'autoVoice', edit: 'autoEditing' }[now.stage]);
   const spent = Date.now() - now.since;
   const left = spent > 8000 && now.done - now.from > 0.01 ? (spent / (now.done - now.from)) * (1 - now.done) : 0;
   button.innerHTML = `<span class="spin">${icon('loader-circle')}</span><span class="mono" dir="ltr">${now.stage === 'load' ? '…' : percent + '%'}</span>`;
@@ -93,20 +93,28 @@ async function longWork(p, title, again, work) {
   if (message) showToast(message);
 }
 
-/** Downloads the model if it isn't here, listens, and makes the captions: one edit. */
-function captionFromSpeech(p, { language, model, gpu, look, recordings }) {
-  return longWork(p, t('speechTitle'), openSpeechModal, async ({ signal, step }) => {
-    let hear;
-    if (model === 'cloud') {
-      step('listen');
-      hear = cloudHearing({ language });
-    } else {
-      await ModelStore.download(model, { signal, onProgress: done => step('download', done) });
-      step('load');
-      hear = await localHearing(model, { language, gpu, signal });
-    }
-    const engine = model === 'cloud' ? speechService.model.trim().slice(0, 80) : SPEECH_MODELS[model].from;
-    const found = await listenToRecordings(recordings, { language, engine, hear, terms: namesForListening(), signal, onProgress: done => step('listen', done) });
+/** Downloads the model if it isn't here, and listens. Gives what listenToRecordings() does. */
+async function hearTalks({ language, model, gpu, recordings }, { signal, step }) {
+  let hear;
+  if (model === 'cloud') {
+    step('listen');
+    hear = cloudHearing({ language });
+  } else {
+    await ModelStore.download(model, { signal, onProgress: done => step('download', done) });
+    step('load');
+    hear = await localHearing(model, { language, gpu, signal });
+  }
+  const engine = model === 'cloud' ? speechService.model.trim().slice(0, 80) : SPEECH_MODELS[model].from;
+  return listenToRecordings(recordings, { language, engine, hear, terms: namesForListening(), signal, onProgress: done => step('listen', done) });
+}
+
+/** What was heard, as steps that put it into a project. */
+const transcriptSteps = (found) => found.map(r => ({ operation: 'setTranscript', args: { mediaKey: r.mediaKey, language: r.language, engine: r.engine, words: r.words } }));
+
+/** Listens, and makes the captions: one edit. */
+function captionFromSpeech(p, { look, ...how }) {
+  return longWork(p, t('speechTitle'), openSpeechModal, async (now) => {
+    const found = await hearTalks(how, now);
     await exportEnds();
     await document.fonts.load(textFont({}, 30), 'אa').catch(() => {}); // the lines are measured
     return useTranscripts(p.id, found, look);
@@ -120,7 +128,7 @@ function useTranscripts(projectId, found, look) {
   if (!words) return t('speechNothing');
   const project = state.projects.find(x => x.id === projectId);
   const used = found.filter(r => assetsOf(project).some(a => a.mediaKey === r.mediaKey)); // a clip can be deleted meanwhile too
-  const steps = used.map(r => ({ operation: 'setTranscript', args: { mediaKey: r.mediaKey, language: r.language, engine: r.engine, words: r.words } }));
+  const steps = transcriptSteps(used);
   const done = steps.length && editTogether(steps.concat({ operation: 'captionSpeech', args: CAPTION_LOOKS[look] }), { source: 'automatic', projectId, label: ['Captions from speech', 'כתוביות מהדיבור'] });
   if (!done || !done.saved) return null; // a message already says why
   return t('captionsImported').replace('{n}', done.results.at(-1).captionIds.length);

@@ -38,9 +38,12 @@
       <div id="editorTopControls" class="hidden flex items-center gap-1">
         <button id="btnUndo" class="btn ghost icon-only"><i data-icon="undo-2"></i></button>
         <button id="btnRedo" class="btn ghost icon-only"><i data-icon="redo-2"></i></button>
+        <button id="btnReview" class="hidden btn tonal"></button>
+        <button id="btnPlan" class="hidden btn primary"></button>
         <span class="sep"></span>
       </div>
       <button id="btnListening" class="hidden btn tonal"></button>
+      <button id="btnAgent" class="hidden btn ghost"></button>
       <button id="btnThemeToggle" class="btn ghost icon-only"><span id="themeIcon" class="inline-flex"></span></button>
       <button id="btnLangOpen" class="btn ghost"><i data-icon="globe"></i><span id="langBadge" class="mono"></span></button>
       <button id="btnSettingsOpen" class="btn ghost icon-only"><i data-icon="settings"></i></button>
@@ -105,6 +108,7 @@
           <span id="previewInfoBadge" class="mono text-xs muted" dir="ltr"></span>
         </div>
         <div class="preview-tools">
+          <button id="btnNote" class="btn ghost"></button>
           <button id="btnGridToggle" class="btn ghost"><i data-icon="layout-grid"></i><span id="lblGridBtn" class="btn-label wide-only"></span></button>
           <button id="btnSplitCompareToggle" class="btn ghost"><i data-icon="contrast"></i><span id="lblCompareBtn" class="btn-label wide-only"></span></button>
           <button id="btnSnapshot" class="btn ghost icon-only"><i data-icon="camera"></i></button>
@@ -222,6 +226,14 @@
   <script src="js/voice-dsp.js"></script>
   <script src="js/voice-clean.js"></script>
   <script src="js/operations.js"></script>
+  <script src="js/review.js"></script>
+  <script src="js/rules.js"></script>
+  <script src="js/plans.js"></script>
+  <script src="js/moments.js"></script>
+  <script src="js/post.js"></script>
+  <script src="js/auto.js"></script>
+  <script src="js/looks.js"></script>
+  <script src="js/notes.js"></script>
   <script src="js/edit-ops.js"></script>
   <script src="js/names.js"></script>
   <script src="js/translate.js"></script>
@@ -231,6 +243,8 @@
   <script src="js/zooms.js"></script>
   <script src="js/speech-editor.js"></script>
   <script src="js/agent-api.js"></script>
+  <script src="js/agent-tools.js"></script>
+  <script src="js/agent-link.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

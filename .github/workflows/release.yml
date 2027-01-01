@@ -92,7 +92,7 @@ jobs:
             printf '\n> [!NOTE]\n> These APKs are signed with a temporary key. Before installing a later version, export your projects, then uninstall this one.\n' >> dist/notes.md
           fi
           cd dist
-          sha256sum "NovaCut-Pro-$TAG.apk" "NovaCut-Web-$TAG.apk" "NovaCut-Web-$TAG.zip" > "NovaCut-$TAG.sha256"
+          sha256sum "NovaCut-Pro-$TAG.apk" "NovaCut-Web-$TAG.apk" "NovaCut-Web-$TAG.zip" novacut-mcp.mjs > "NovaCut-$TAG.sha256"
 
       - name: Publish GitHub release
         if: steps.version.outputs.exists == 'false'
@@ -101,7 +101,7 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           gh release create "$TAG" \
-            "dist/NovaCut-Pro-$TAG.apk" "dist/NovaCut-Web-$TAG.apk" "dist/NovaCut-Web-$TAG.zip" "dist/NovaCut-$TAG.sha256" \
+            "dist/NovaCut-Pro-$TAG.apk" "dist/NovaCut-Web-$TAG.apk" "dist/NovaCut-Web-$TAG.zip" "dist/NovaCut-$TAG.sha256" dist/novacut-mcp.mjs \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "NovaCut Pro $TAG" \

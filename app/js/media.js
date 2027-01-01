@@ -48,9 +48,9 @@ function isMediaKeyUsed(key) {
   if (!key) return false;
   const inProject = (state.projects || []).some(proj =>
     (proj.clips || []).some(c => c.imgKey === key || c.mediaKey === key) ||
-    (proj.audioTracks || []).some(a => a.mediaKey === key)
+    (proj.audioTracks || []).some(a => a.mediaKey === key) || (proj.notes || []).some(n => n.voiceKey === key)
   );
-  return inProject || state.brand.logoKey === key || state.undoStack.concat(state.redoStack).some(step => step.json.includes(`"${key}"`));
+  return inProject || state.brand.logoKey === key || reviewNeeds(key) || state.undoStack.concat(state.redoStack).some(step => step.json.includes(`"${key}"`));
 }
 
 function deleteUnusedMediaKey(key) {
@@ -77,7 +77,7 @@ function collectUnusedMedia() {
   return navigator.locks.request('novacut-open', { ifAvailable: true }, async (lock) => {
     if (!lock) return;
     const keys = await MediaDB.keys();
-    keys.filter(k => !sessionBlobs.has(k)).forEach(deleteUnusedMediaKey);
+    keys.filter(k => !sessionBlobs.has(k) && !String(k).startsWith(REVIEW_KEY)).forEach(deleteUnusedMediaKey);
   }).catch(() => {}).finally(() => {
     // Held until this tab closes.
     navigator.locks.request('novacut-open', { mode: 'shared' }, () => new Promise(() => {})).catch(() => {});

@@ -42,6 +42,7 @@ function addLayer(operation, args, message) {
 function fillShelf(body, p) {
   if (state.activeShelf === 'media') {
     body.appendChild(makeButton('btn block', `${icon('folder-open')}${t('uploadDevice')}`, () => document.getElementById('fileInputMedia').click()));
+    const row = (id, iconName, title, sub, onClick) => { const b = makeButton('list-row', `<span class="list-icon">${icon(iconName)}</span><span class="list-text"><b>${t(title)}</b><small>${t(sub)}</small></span>`, onClick); b.id = id; return b; };
     const magicBtn = makeButton('list-row', `
       <span class="list-icon">${icon('wand-sparkles')}</span>
       <span class="list-text"><b>${t('magicEdit')}</b><small>${t('magicEditSub')}</small></span>
@@ -59,7 +60,7 @@ function fillShelf(body, p) {
       <span class="list-text"><b>${t('stockTitle')}</b><small>${t('stockSub')}</small></span>
     `, () => openStockModal());
     stockBtn.id = 'btnStock';
-    tools.append(magicBtn, pairBtn, stockBtn);
+    tools.append(row('btnAutoEdit', 'sparkles', 'autoTitle', 'autoRow', () => openAutoModal()), row('btnMoments', 'scissors', 'momentsTitle', 'momentsRow', openMomentsModal), magicBtn, pairBtn, stockBtn, row('btnPost', 'image', 'postTitle', 'postRow', () => openPostModal()));
     const owed = creditsOf(p).length;
     if (owed) {
       const credits = makeButton('list-row', `
@@ -164,6 +165,9 @@ function fillShelf(body, p) {
         else if (edit('addCaptions', { captions: [{ text: look.text, startMs: Math.round(state.timeMs), durationMs: look.durationMs }] })) showToast(pr.label + ' ✓');
       }));
     });
+    const question = makeButton('list-row', `<span class="list-icon">${icon('message-circle')}</span><span class="list-text"><b>${t('questionTitle')}</b><small>${t('questionRow')}</small></span>`, openQuestionModal);
+    question.id = 'btnQuestion';
+    list.appendChild(question);
     body.appendChild(list);
 
     const speechBtn = makeButton('list-row', `
@@ -353,7 +357,9 @@ function fillShelf(body, p) {
     cardsBtn.id = 'btnBrandCards';
     const more = document.createElement('div');
     more.className = 'stack';
-    more.append(logoBtn, cardsBtn);
+    const stylesBtn = makeButton('list-row', `<span class="list-icon">${icon('palette')}</span><span class="list-text"><b>${t('stylesTitle')}</b><small>${t('stylesRow')}</small></span>`, openStylesModal);
+    stylesBtn.id = 'btnStyles';
+    more.append(logoBtn, cardsBtn, stylesBtn);
     body.appendChild(more);
   }
 }

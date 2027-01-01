@@ -14,7 +14,7 @@ async function open(page) {
     const p = activeProject();
     const clip = (id, type, durationMs, extra) => Object.assign(newMediaClip(type, { name: id }, { durationMs, transitionIn: 'none' }, {}), { id }, extra);
     Object.assign(p, {
-      name: 'Test', outW: 1080, outH: 1920, markers: [1000, 5000], transcripts: {}, voices: {}, credits: {},
+      name: 'Test', outW: 1080, outH: 1920, markers: [1000, 5000], transcripts: {}, voices: {}, credits: {}, notes: [{ id: 'n1', atMs: 2000, text: 'one', state: 'draft' }, { id: 'n2', atMs: 3000, text: 'two', state: 'draft' }],
       clips: [
         clip('scene', 'scene', 4000, { scenePreset: 'neonCity' }),
         clip('video', 'video', 6000, { mediaKey: 'film', srcStartMs: 2000, sourceDurationMs: 10000 }),
@@ -156,6 +156,25 @@ const CASES = {
     expect(p.clips.slice(-2)).toMatchObject([{ imgKey: 'pic', startMs: 12000 }, { imgKey: 'pic', startMs: 15000, transitionIn: 'fade' }]);
     expect(p.textLayers.slice(-2).map((l) => [l.text, l.startMs])).toEqual([['BEFORE', 12000], ['AFTER', 15000]]);
   }],
+  keepRanges: [{ ranges: [{ fromMs: 8000, toMs: 9000 }, { fromMs: 500, toMs: 3000 }, { fromMs: 8000, toMs: 9000 }] }, (p) => {
+    expect(p.clips.filter((c) => !c.pip).map((c) => [c.name, c.startMs, c.durationMs, c.srcStartMs || 0])).toEqual([['video', 0, 1000, 6000], ['scene', 1000, 2500, 500], ['video', 3500, 1000, 6000]]);
+    expect(p.textLayers.filter((x) => x.text === 'last').map((x) => x.startMs)).toEqual([0, 3500]);
+    expect(new Set([...p.clips, ...p.textLayers, ...p.audioTracks].map((x) => x.id)).size).toBe(p.clips.length + p.textLayers.length + p.audioTracks.length);
+    expect(p.markers).toEqual([1500]);
+  }],
+  styleClips: [{ filter: 'cinema', warmth: 0.2, transitionIn: 'fade', transitionMs: 400 }, (p) => {
+    expect(p.clips.filter((c) => !c.pip).map((c) => [c.filter, c.warmth, c.transitionIn])).toEqual([['cinema', 0.2, 'none'], ['cinema', 0.2, 'fade'], ['cinema', 0.2, 'fade']]);
+    expect(p.clips.find((c) => c.pip).filter).not.toBe('cinema');
+  }],
+  addQuestionCard: [{ text: 'מה עושים אם there is no time?', from: 'viewer' }, (p) => expect(p.textLayers.at(-1)).toMatchObject({ card: 'viewer', startMs: 0, posY: 0.3 })],
+  setPost: [{ title: 'כותרת', text: 'text #tag', coverAtMs: 1500 }, (p) => expect(p.post).toEqual({ title: 'כותרת', text: 'text #tag', coverAtMs: 1500 })],
+  addNote: [{ atMs: 5000, text: 'להזיז למעלה, please', mark: { shape: 'box', points: [[0.1, 0.1], [0.5, 0.4]] } }, (p) => {
+    expect(p.notes.at(-1)).toMatchObject({ atMs: 5000, text: 'להזיז למעלה, please', state: 'draft', mark: { shape: 'box' } });
+  }],
+  updateNote: [{ noteId: 'n1', text: 'changed' }, (p) => expect(p.notes[0]).toMatchObject({ id: 'n1', text: 'changed', state: 'draft' })],
+  removeNote: [{ noteId: 'n1' }, (p) => expect(p.notes.map((n) => n.id)).toEqual(['n2'])],
+  sendNotes: [{}, (p) => expect(p.notes.map((n) => n.state)).toEqual(['sent', 'sent'])],
+  answerNote: [{ noteId: 'n1', reply: 'הורדתי' }, (p) => expect(p.notes[0]).toMatchObject({ state: 'done', reply: 'הורדתי' })],
   magicEdit: [{ style: 'calm', targetMs: 15000 }, (p) => {
     expect(p.clips.filter((c) => !c.pip).every((c) => c.filter === 'fade' && c.keyframes.length === 2)).toBe(true);
   }]
@@ -173,8 +192,8 @@ test('every operation does what it says, can be undone and redone exactly, and i
     const was = await project(page);
     if (name === 'resetClipAdjustments') await page.evaluate(() => { Object.assign(activeProject().clips[1], { brightness: 0.5, hue: 20, opacity: 0.3 }); });
     const from = await project(page);
-    const done = await one(page, name, args, { source: 'agent' });
-    expect(done, name).toMatchObject({ ok: true, changed: true, change: { source: 'agent', steps: [{ operation: name }] } });
+    const done = await one(page, name, args, { source: 'automatic' }); // an agent needs a plan for the large ones
+    expect(done, name).toMatchObject({ ok: true, changed: true, change: { source: 'automatic', steps: [{ operation: name }] } });
     expect(done.change.summary.en, name).toMatch(/[a-z]/i);
     expect(done.change.summary.he, name).toMatch(/[א-ת]/);
     expect(done.change.summary.en, name).not.toMatch(/undefined|NaN|\[object/);
@@ -188,7 +207,14 @@ test('every operation does what it says, can be undone and redone exactly, and i
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('novacut_projects_v96'))[0]), `${name}, saved`).toEqual(after);
     // What was done is still a project that a backup can bring back unchanged.
     expect(await page.evaluate(() => JSON.parse(JSON.stringify(normalizeProject(activeProject())))), `${name}, read again`).toEqual(after);
-    await page.evaluate((p) => { restoreProject(activeProject(), p); clearUndo(); }, name === 'resetClipAdjustments' ? was : start);
+    // An answer to a note is no change of the video: it doesn't wait in the review.
+    if (name === 'answerNote') expect(await page.evaluate(() => pendingReview(activeProject()))).toEqual([]);
+    // Taken back from the review: the project is built again without it. That works only if doing it again gives the same.
+    else {
+      expect(await page.evaluate((id) => takeBack(activeProject().id, id).change.summary.en, done.change.id), `${name}, taken back`).toContain(done.change.summary.en);
+      expect(await project(page), `${name}, taken back`).toEqual(from);
+    }
+    await page.evaluate((p) => { restoreProject(activeProject(), p); clearUndo(); forgetReview(p.id); }, name === 'resetClipAdjustments' ? was : start);
   }
 });
 

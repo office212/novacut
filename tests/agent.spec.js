@@ -68,8 +68,10 @@ test('the summary says what is in the project, when, and how much', async ({ pag
 
 test('the summary of a long project stays short, and the captions can be read in parts', async ({ page }) => {
   await open(page);
-  await call(page, 'run', 'addCaptions', { captions: Array.from({ length: 1800 }, (_, i) => ({ text: `כתובית ${i}`, startMs: 10000 + i * 3000, durationMs: 2900 })) });
-  await call(page, 'batch', Array.from({ length: 210 }, (_, i) => ({ operation: 'addText', args: { text: `t${i}`, startMs: i * 10 } })));
+  await page.evaluate(() => {
+    edit('addCaptions', { captions: Array.from({ length: 1800 }, (_, i) => ({ text: `כתובית ${i}`, startMs: 10000 + i * 3000, durationMs: 2900 })) });
+    editTogether(Array.from({ length: 210 }, (_, i) => ({ operation: 'addText', args: { text: `t${i}`, startMs: i * 10 } })));
+  });
   const { summary } = await call(page, 'summary');
   expect(summary.captions.count).toBe(1802);
   expect(summary.texts).toHaveLength(200);

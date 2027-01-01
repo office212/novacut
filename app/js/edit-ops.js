@@ -631,6 +631,25 @@ defineOperation('resetClipAdjustments', {
   }
 });
 
+defineOperation('styleClips', {
+  about: 'Gives every clip of the main track the same light, colors and fit, and the same transition between clips of different recordings. Cuts inside one recording, where a pause was taken out, get no transition.',
+  args: allOptional(Object.fromEntries(['filter', 'fit', 'brightness', 'contrast', 'saturation', 'warmth', 'hue', 'vignette', 'grain', 'transitionIn', 'transitionMs'].map(key => [key, CLIP_FIELDS[key]]))),
+  run(p, args) {
+    const { transitionIn, transitionMs, ...look } = changesIn(args);
+    const main = mainClips(p);
+    if (!main.length) fail('noClips', 'the project has no clips', 'אין קליפים בפרויקט');
+    main.forEach((c, i) => {
+      Object.assign(c, look);
+      if (!i || !joinsOthers(main[i - 1], c)) return;
+      if (transitionIn !== undefined) c.transitionIn = transitionIn;
+      if (transitionMs !== undefined) c.transitionMs = transitionMs;
+    });
+    relayoutMainClips(p);
+    const [en, he] = fieldWords(args);
+    return { say: [`Style of all clips: ${en}`, `סגנון של כל הקליפים: ${he}`], result: { clips: main.length } };
+  }
+});
+
 defineOperation('setLookForAll', {
   about: 'Gives every clip the same look. A logo stays as it is.',
   args: { filter: CLIP_FIELDS.filter },
@@ -738,6 +757,7 @@ defineOperation('updateText', {
   run(p, args) {
     const layer = findItem(p, args.textId, 'textId', ['text']).item;
     const fields = changesIn(args, 'textId');
+    if (layer.card && fields.text) noHandles(fields.text);
     Object.assign(layer, fields);
     const main = layer.under && 'text' in fields && p.textLayers.find(tl => tl.id === layer.under);
     if (main) Object.assign(layer, { source: printOf(main.text), checked: true }); // somebody looked at it
@@ -1276,6 +1296,163 @@ defineOperation('addMarker', {
 });
 
 /********************************************************************
+ * CLIPS FROM A TALK (see moments.js)
+ ********************************************************************/
+/** Makes the video of these stretches, one after the other. A stretch can come twice: its second copy gets ids of its own. */
+function keepRanges(p, ranges) {
+  const total = projectDurationMs(p);
+  const source = JSON.stringify(p);
+  const used = new Set();
+  const made = { clips: [], textLayers: [], shapes: [], audioTracks: [], markers: [] };
+  let at = 0;
+  ranges.forEach(({ fromMs, toMs }) => {
+    const q = JSON.parse(source);
+    if (toMs < total) cutTime(q, toMs, total);
+    if (fromMs > 0) cutTime(q, 0, fromMs);
+    relayoutMainClips(q);
+    const names = new Map();
+    LANES.forEach(({ list }) => q[list].forEach((item) => { if (used.has(item.id)) names.set(item.id, uid()); used.add(item.id); }));
+    const [first] = mainClips(q);
+    if (first) first.transitionIn = 'none';
+    LANES.forEach(({ list }) => q[list].forEach((item) => {
+      item.startMs += at;
+      if (names.has(item.id)) item.id = names.get(item.id);
+      if (names.has(item.under)) item.under = names.get(item.under);
+      made[list].push(item);
+    }));
+    made.markers.push(...q.markers.map(m => m + at));
+    at += mainClips(q).length ? mainEndMs(q) : toMs - fromMs;
+  });
+  Object.assign(p, made);
+  relayoutMainClips(p);
+  keepSomeClip(p);
+}
+
+defineOperation('keepRanges', {
+  about: 'Makes the video of some stretches of it only, in the order they are given: everything else goes. To open on the strongest sentence, give it first, and then the whole part it comes from.',
+  args: { ranges: ARG.list(ARG.object({ fromMs: ARG.ms('Where it starts'), toMs: ARG.ms('Where it ends') }), 50, 'What to keep, in the new order') },
+  run(p, { ranges }) {
+    const total = projectDurationMs(p);
+    ranges.forEach((r, i) => {
+      if (r.toMs - r.fromMs < MIN_ITEM_MS) fail('emptyRange', '"toMs" must be after "fromMs"', '"toMs" צריך להיות אחרי "fromMs"', `ranges[${i}].toMs`);
+      if (r.fromMs >= total) fail('pastTheEnd', `the video is ${total} ms long`, `אורך הסרטון ${total} מילישניות`, `ranges[${i}].fromMs`);
+    });
+    keepRanges(p, ranges);
+    const [en, he] = countOf(ranges.length, 'part', 'parts', 'קטע אחד', 'קטעים');
+    return { say: [`Kept ${en} of the video, ${moment(videoDurationMs(p))}`, `נשארו ${he} מהסרטון, ${moment(videoDurationMs(p))}`], result: { durationMs: videoDurationMs(p) }, seekMs: 0 };
+  }
+});
+
+/** A card shows no name: nobody can say who asked. */
+function noHandles(text) {
+  if (/(^|\s)@[\p{L}\p{N}_.]{2,}/u.test(text)) fail('noNames', 'a question card shows no user name: give the question alone', 'כרטיס שאלה לא מציג שם משתמש: צריך לתת רק את השאלה', 'text');
+}
+
+defineOperation('addQuestionCard', {
+  about: 'Puts a question on the picture as a card, usually at the beginning. Its label says what it is and can\'t be taken off. "viewer" is only for a question that a viewer really asked, in their words; for a question that is asked in the talk use "talk". It never shows a user name.',
+  args: {
+    text: ARG.text(300, 'The question'), from: ARG.choice(['viewer', 'talk'], 'Who asked it'), startMs: optional(ARG.ms('Where it starts. 0 if not given')),
+    durationMs: optional(ARG.ms('How long it stays. By its length if not given', MIN_ITEM_MS)), posY: optional(ARG.number(0, 1, 'Its center, 0 top to 1 bottom. 0.3 if not given'))
+  },
+  run(p, { text, from, startMs = 0, durationMs, posY = 0.3 }) {
+    if (!text.trim()) fail('badArgument', '"text" must not be empty', 'השאלה לא יכולה להיות ריקה', 'text');
+    noHandles(text);
+    const layer = {
+      id: uid(), text: '', startMs, durationMs: durationMs || Math.max(2500, Math.min(6000, 1200 + wordsIn(text).length * 350)), posX: 0.5, posY, sizeSp: text.length > 90 ? 18 : 23,
+      color: '#131316', bgColor: '#FFFFFF', font: 'sans', animIn: 'pop', animOut: 'fade', card: from
+    };
+    layer.text = breakLines(p, layer, text.trim());
+    p.textLayers.push(layer);
+    return { say: [`Question card: ${quoted(text.trim())}`, `כרטיס שאלה: ${quoted(text.trim())}`], result: { textId: layer.id }, select: ['text', layer.id] };
+  }
+});
+
+defineOperation('setPost', {
+  about: 'Keeps what goes with the video when it is published: a title, the text of the post, and the moment of the cover picture. Nothing is published by this.',
+  args: { title: optional(ARG.text(100, 'The title, also on the cover', 0)), text: optional(ARG.text(5000, 'The text of the post', 0)), coverAtMs: optional(ARG.ms('The moment of the video that the cover shows')) },
+  run(p, fields) {
+    if (!Object.keys(fields).length) fail('nothingToChange', 'say what to change', 'צריך לומר מה לשנות');
+    p.post = cleanPost({ ...p.post, ...fields });
+    const words = [['title', 'title', 'כותרת'], ['text', 'text', 'טקסט'], ['coverAtMs', 'cover', 'תמונת שער']].filter(([key]) => key in fields);
+    return { say: [`For the post: ${words.map(w => w[1]).join(', ')}`, `לפוסט: ${words.map(w => w[2]).join(', ')}`] };
+  }
+});
+
+/********************************************************************
+ * NOTES ON THE PICTURE (see notes.js)
+ ********************************************************************/
+function noteOf(p, { noteId }) {
+  return notesOf(p).find(n => n.id === noteId) || fail('noNote', `there is no note with the id "${noteId}"`, 'אין הערה כזאת', 'noteId');
+}
+const NOTE_WORDS = ARG.text(2000, 'What should be different there', 0);
+const NOTE_VOICE = optional(ARG.id('The recording of a spoken note, in the store of this device'));
+
+defineOperation('addNote', {
+  about: 'Leaves a note at a moment of the video, with a mark on the picture if it is about one place. It is for whoever edits, and never in the exported video.',
+  args: {
+    atMs: ARG.ms('The moment of the video'), text: NOTE_WORDS, voiceKey: NOTE_VOICE,
+    mark: optional(ARG.object({
+      shape: ARG.choice(['box', 'arrow', 'pen'], 'How it is marked'),
+      points: ARG.list({ type: 'array', items: ARG.number(0, 1, 'Across, then down, in parts of the picture'), minItems: 2, maxItems: 2, description: 'A point' }, NOTE_POINTS_MAX, 'Two corners of a box, the two ends of an arrow, or a line', 2)
+    }, 'The mark on the picture'))
+  },
+  byPerson: true,
+  run(p, { atMs, ...fields }) {
+    if (notesOf(p).length >= NOTES_MAX) fail('tooMany', `there can be ${NOTES_MAX} notes`, `אפשר עד ${NOTES_MAX} הערות`);
+    if (!fields.text && !fields.voiceKey) fail('badArgument', 'a note needs words', 'הערה צריכה מילים', 'text');
+    const on = noteAnchor(p, atMs);
+    const note = { id: uid(), atMs, text: fields.text, state: 'draft', ...(on ? { on } : {}), ...(fields.mark ? { mark: fields.mark } : {}), ...(fields.voiceKey ? { voiceKey: fields.voiceKey } : {}) };
+    p.notes = notesOf(p).concat(note);
+    return { say: [`Note at ${moment(atMs)}`, `הערה ב־${moment(atMs)}`], result: { noteId: note.id } };
+  }
+});
+
+defineOperation('updateNote', {
+  about: 'Changes the words of a note. It waits to be sent again.',
+  args: { noteId: ARG.id('The note'), text: NOTE_WORDS, voiceKey: NOTE_VOICE },
+  byPerson: true,
+  run(p, { noteId, ...fields }) {
+    const note = noteOf(p, { noteId });
+    if (!fields.text && !fields.voiceKey && !note.voiceKey) fail('badArgument', 'a note needs words', 'הערה צריכה מילים', 'text');
+    Object.assign(note, fields, { state: 'draft' });
+    delete note.reply;
+    return { say: [`Changed the note at ${moment(noteTime(p, note).atMs)}`, `שינוי ההערה ב־${moment(noteTime(p, note).atMs)}`] };
+  }
+});
+
+defineOperation('removeNote', {
+  about: 'Removes a note.',
+  args: { noteId: ARG.id('The note') },
+  byPerson: true,
+  run(p, args) {
+    const note = noteOf(p, args);
+    p.notes = notesOf(p).filter(n => n !== note);
+    return { say: [`Removed the note at ${moment(noteTime(p, note).atMs)}`, `הסרת ההערה ב־${moment(noteTime(p, note).atMs)}`] };
+  }
+});
+
+defineOperation('sendNotes', {
+  about: 'Sends the notes that wait to the agent, all together.',
+  byPerson: true,
+  run(p) {
+    const waiting = notesOf(p).filter(n => n.state === 'draft');
+    if (!waiting.length) fail('noNotes', 'no note waits to be sent', 'אין הערות שמחכות לשליחה');
+    waiting.forEach((n) => { n.state = 'sent'; });
+    return { say: [`Sent ${countOf(waiting.length, 'note', 'notes', 'הערה אחת', 'הערות')[0]}`, `שליחת ${countOf(waiting.length, 'note', 'notes', 'הערה אחת', 'הערות')[1]}`], result: { sent: waiting.length } };
+  }
+});
+
+defineOperation('answerNote', {
+  about: 'Says what was done about a note, or why it can\'t be done, in the language of the note. Call it once for each note, after its edits.',
+  args: { noteId: ARG.id('The note'), reply: ARG.text(1000, 'What you did, in a sentence') },
+  run(p, { noteId, reply }) {
+    const note = noteOf(p, { noteId });
+    Object.assign(note, { state: 'done', reply });
+    return { say: [`Answered the note at ${moment(noteTime(p, note).atMs)}`, `תשובה להערה ב־${moment(noteTime(p, note).atMs)}`] };
+  }
+});
+
+/********************************************************************
  * THE PROJECT
  ********************************************************************/
 defineOperation('setFormat', {
@@ -1364,11 +1541,13 @@ defineOperation('magicEdit', {
     targetMs: optional(ARG.ms('The length to aim for. Without it, or with 0, it follows from the clips')),
     title: optional(ARG.flag('Opens with the name of the project, if there is no text yet. True if not given')),
     sfx: optional(ARG.flag('Sounds on the cuts. True if not given')),
-    take: optional(ARG.whole(0, 1000, 'Another number gives another cut'))
+    take: optional(ARG.whole(0, 1000, 'Another number gives another cut')),
+    music: optional(ARG.flag('Puts the track of the style under it, if there is no music yet. True if not given')),
+    sfxOnce: optional(ARG.flag('Uses a sound effect once only. False if not given'))
   },
-  run(p, { style, targetMs = 0, title = true, sfx = true, take = 0 }) {
+  run(p, { style, targetMs = 0, title = true, sfx = true, take = 0, music = true, sfxOnce = false }) {
     if (!p.clips.some(c => !c.magic)) fail('noClips', 'the project has no clips', 'אין קליפים בפרויקט');
-    const count = magicEdit(p, MAGIC_STYLES.find(s => s.id === style), { targetMs, title, sfx, seed: take });
+    const count = magicEdit(p, MAGIC_STYLES.find(s => s.id === style), { targetMs, title, sfx, seed: take, music, sfxOnce });
     const [en, he] = inBoth('magic_' + style);
     return {
       say: [`Magic Edit, ${en}: ${count} clips`, `עריכת קסם, ${he}: ${count} קליפים`],

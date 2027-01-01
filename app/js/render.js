@@ -444,6 +444,43 @@ function wordPlaces(ctx, line, direction) {
 }
 
 /** One title, at a moment inside it: its entrance, its exit, and its style. */
+// A card says whose question it is, and never a name.
+const CARD_WORDS = {
+  viewer: { he: 'שאלת צופה', en: 'Viewer question', es: 'Pregunta de un espectador', fr: 'Question d’un spectateur', de: 'Frage aus dem Publikum' },
+  talk: { he: 'השאלה', en: 'The question', es: 'La pregunta', fr: 'La question', de: 'Die Frage' }
+};
+
+/** The card under a question: a white box with its label on top. The text itself is drawn over it. */
+function drawQuestionCard(ctx, tl, box) {
+  const words = CARD_WORDS[tl.card] || CARD_WORDS.talk;
+  const rtl = lineDirection(tl.text, tl.lang) === 'rtl';
+  const label = words[rtl ? 'he' : state.lang === 'he' ? 'en' : state.lang] || words.en;
+  const font = ctx.font;
+  const small = Math.max(10, box.fontPx * 0.58);
+  const pad = box.fontPx * 0.75;
+  ctx.font = `700 ${small}px 'Heebo', 'Inter', sans-serif`;
+  const labelW = ctx.measureText(label).width + small * 1.5;
+  const w = Math.max(box.w, labelW) + pad * 2;
+  const top = -box.h / 2 - pad * 0.7 - small * 1.9;
+  const h = box.h / 2 + pad * 0.9 - top;
+  ctx.fillStyle = tl.bgColor && tl.bgColor !== 'transparent' ? tl.bgColor : '#FFFFFF';
+  ctx.shadowColor = 'rgba(0,0,0,0.35)';
+  ctx.shadowBlur = box.fontPx * 0.8;
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, top, w, h, box.fontPx * 0.55);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = '#FF7A1A';
+  const x = rtl ? w / 2 - pad - labelW : -w / 2 + pad;
+  ctx.beginPath();
+  ctx.roundRect(x, top + pad * 0.6, labelW, small * 1.7, small * 0.85);
+  ctx.fill();
+  ctx.fillStyle = '#1A0E02';
+  ctx.direction = rtl ? 'rtl' : 'ltr';
+  ctx.fillText(label, x + labelW / 2, top + pad * 0.6 + small * 0.9);
+  ctx.font = font;
+}
+
 function drawTextLayer(ctx, tl, localMs, W, H, selected) {
   let alpha = 1, dy = 0, scale = 1;
   let shownText = tl.text;
@@ -481,7 +518,8 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
 
-  if (tl.bgColor && tl.bgColor !== 'transparent') {
+  if (tl.card) drawQuestionCard(ctx, tl, box);
+  else if (tl.bgColor && tl.bgColor !== 'transparent') {
     ctx.fillStyle = tl.bgColor;
     ctx.beginPath();
     ctx.roundRect(-box.w / 2 - 14, -box.h / 2 - 4, box.w + 28, box.h + 8, 10);
@@ -657,7 +695,7 @@ function renderPreviewFrame(opts) {
   const canvas = opts.canvas || document.getElementById('previewCanvas');
   if (!canvas) return;
   const clean = !!opts.clean;
-  const p = activeProject();
+  const p = opts.project || activeProject();
   if (!p) return;
 
   const { w: targetW, h: targetH } = previewSize(p);
@@ -839,6 +877,8 @@ function renderPreviewFrame(opts) {
     }
     ctx.restore();
   }
+
+  if (!clean && !state.playing) drawNotes(ctx, p, timeMs, W, H);
 
   // 6. Rule-of-Thirds & Social Safe Zone Grid Overlay
   if (!clean && state.showSafeGrid) {

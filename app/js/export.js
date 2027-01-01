@@ -17,7 +17,7 @@ function exportScale(p, shortSide) {
 const BACKUP_MAGIC = 'NOVACUT1';
 
 async function buildBackup(p) {
-  const keys = [...new Set((p.clips || []).concat(p.audioTracks || []).map(mediaKeyOf).filter(Boolean))];
+  const keys = [...new Set((p.clips || []).concat(p.audioTracks || []).map(mediaKeyOf).concat((p.notes || []).map(n => n.voiceKey)).filter(Boolean))];
   const media = [];
   let missing = 0;
   for (const key of keys) {
@@ -59,6 +59,7 @@ async function importBackup(file) {
     if (newKey.has(item.imgKey)) item.imgKey = newKey.get(item.imgKey);
     if (newKey.has(item.mediaKey)) item.mediaKey = newKey.get(item.mediaKey);
   });
+  proj.notes.forEach((n) => { if (newKey.has(n.voiceKey)) n.voiceKey = newKey.get(n.voiceKey); });
   for (const f of files) {
     registerMedia(f.key, f.blob);
     await saveMediaBlob(f.key, f.blob);
@@ -246,7 +247,8 @@ function showExportDone(box, video, fileName, lengthMs) {
   box.appendChild(share);
 }
 
-function openExportModal() {
+/** `asked`: an agent asks for an export, which starts at once: { quality, mp4, fps, onProgress(share), onEnd(status, video, fileName) }. */
+function openExportModal(asked = null) {
   pausePlayback();
   refreshEditorUI();
   openModal(t('exportModalTitle'), (body) => {
@@ -332,10 +334,15 @@ function openExportModal() {
     $('#btnCancelExport').addEventListener('click', () => cancelExport && cancelExport());
     $('#btnRunExport').addEventListener('click', async () => {
       if (exportInProgress) return;
+      const told = asked;
+      asked = null; // a second export from the same dialog is the person's
       if (!canRecord) {
         showToast(t('exportNotSupported'));
+        if (told) told.onEnd('failed');
         return;
       }
+      let status = 'failed';
+      let made = [];
       const quality = $('.q-btn.active').dataset.q;
       const wantMp4 = $('.fmt-btn.active').dataset.fmt === 'mp4';
       const controller = new AbortController();
@@ -357,6 +364,7 @@ function openExportModal() {
           onProgress: (k) => {
             $('#exportBar').style.width = `${k * 100}%`;
             $('#exportPctLbl').textContent = `${Math.round(k * 100)}%`;
+            if (told) told.onProgress(k);
           },
           onHidden: (hidden) => { $('#exportStageLbl').textContent = t(hidden ? 'exportPaused' : 'exporting'); }
         });
@@ -366,7 +374,10 @@ function openExportModal() {
           rememberExport(p.name, video.size);
           showExportDone($('#exportDone'), video, fileName, videoDurationMs(p));
           showToast(t('exportDone'));
+          status = 'done';
+          made = [video, fileName];
         } else {
+          status = 'cancelled';
           showToast(t('exportCancelled'));
         }
       } catch (e) {
@@ -375,7 +386,15 @@ function openExportModal() {
       } finally {
         setBusy(false);
         refreshEditorUI();
+        if (told) told.onEnd(status, ...made);
       }
     });
+    if (asked) {
+      const pick = (kind, value) => body.querySelectorAll(`.${kind}-btn`).forEach((x) => setOn(x, x.dataset[kind] === value));
+      pick('q', asked.quality);
+      pick('fmt', asked.mp4 && supportsMp4 ? 'mp4' : 'webm');
+      pick('fps', asked.fps);
+      $('#btnRunExport').click();
+    }
   });
 }
