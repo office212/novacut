@@ -6,8 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
-- **Web: every edit is a named operation, and an agent can do the same edits as you.** 39 operations with checked arguments cover everything the editor's controls do. They run one at a time or several as one step, all or nothing, and an error says which one failed and why. A program in the page reaches them through `window.novacut`, which also gives a short summary of the project. An MCP server is not included yet.
-- **Web: captions from speech, on your own device.** The editor listens to the recordings in a video, in Hebrew, English and 19 more languages, and writes each word at the moment it is said. The sound never leaves the device. The speech model is downloaded once from huggingface.co, after you press a button that says how big it is (80 to 763 MB); it can also be loaded from files, works offline, and can be deleted. Hebrew uses a model by ivrit.ai. Listening goes on while you edit, and when it is stopped it goes on from there.
+- **Web: captions from speech, on your own device.** The editor listens to the recordings in a video, in Hebrew, English and 19 more languages, and writes each word at the moment it is said. The sound stays on the device. The speech model is downloaded once from huggingface.co, after you press a button that says how big it is (80 to 763 MB); it can also be loaded from files, works offline, and can be deleted. Hebrew uses a model by ivrit.ai. Listening goes on while you edit, and when it is stopped it goes on from there.
 - Web: captions made from speech light up word by word when each word is said, and stay with what is said: when you cut, move, trim, split or speed up a recording, its captions follow.
 - Web: a list of all captions beside the picture, for fixing mistakes: play one, correct it, split it at the cursor, join it with the next, delete it, and find and replace in all of them. A correction keeps the time of every other word, and the transcript learns it too. It stays quick for a talk of two hours.
 - Web: a list of names and terms the way you spell them: people, places, Hebrew words in English text. The speech model gets it before it listens, and proofreading finds where a name sounds right but is written otherwise, in Hebrew and in English. You see every place first and choose what to correct. The list stays on your device and serves all your projects.
@@ -15,6 +14,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Web: "Give all captions this style", in the panel of a caption.
 - Web: captions from speech can also be made by a cloud service of your own choice, with your own key. It is never chosen by itself and never needed. The dialog says where the sound goes before anything is sent, and the key is kept on your device only if you ask for it.
 - Web, for agents: the transcript of a video, word by word (`novacut.transcript()`), and operations to give one, to make captions of it and to split a caption.
+
+### Fixed
+- Web: in word-by-word captions with both Hebrew and English in a line, the words light up in the order they are read.
+- Web: a Hebrew line that begins with an English name is read from the right in captions made from speech, and in the subtitle file.
+- A subtitle file comes in whole. Everything after the first 1,000 captions was left out without a word, and so was what came after the first 300 letters of a caption. In the web app, entries whose times make no sense are listed after the import.
+
+## [96.5.0] - 2027-01-01
+
+### Added
+- **Web: every edit is a named operation, and an agent can do the same edits as you.** 39 operations with checked arguments cover everything the editor's controls do. They run one at a time or several as one step, all or nothing, and an error says which one failed and why. A program in the page reaches them through `window.novacut`, which also gives a short summary of the project. An MCP server is not included yet.
 - Web: a change history for each project, under *Settings*: what was done, when, and by whom (you, an agent or an automatic tool), in Hebrew or English. It stays on the device and is not part of a backup.
 - Web, for agents: cutting a stretch of time out of every track at once, changing the order of the clips, a zoom in and out, and merging, replacing in and styling captions.
 
@@ -25,9 +34,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Web: the start of a recording that plays faster can be moved only as far as half a second of video is left.
 
 ### Fixed
-- Web: in word-by-word captions with both Hebrew and English in a line, the words light up in the order they are read.
-- Web: a Hebrew line that begins with an English name is read from the right in captions made from speech, and in the subtitle file.
-- A subtitle file comes in whole. Everything after the first 1,000 captions was left out without a word, and so was what came after the first 300 letters of a caption. In the web app, entries whose times make no sense are listed after the import.
 - Web: names on the timeline that mix Hebrew with English or numbers are in the right order, and a long Hebrew name shows its beginning.
 - The About text, the website and the web ZIP still said MIT. They say GPL-3.0 now, as the license does, and the ZIP includes NOTICE.
 

@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - name: Check generated files are up to date
@@ -36,9 +36,9 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -55,7 +55,7 @@ jobs:
           mkdir -p apks
           cp android-native/app/build/outputs/apk/release/app-release.apk apks/NovaCut-Pro.apk
           cp android-web/app/build/outputs/apk/release/app-release.apk apks/NovaCut-Web.apk
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: android-apks
           path: apks/*.apk
@@ -71,7 +71,7 @@ jobs:
         api-level: [34, 36]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: android-apks
           path: apks
@@ -91,7 +91,7 @@ jobs:
           script: |
             bash tools/android-smoke-test.sh apks
             python3 tools/android-screens.py apks/screens
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-screenshots-${{ matrix.api-level }}
