@@ -180,7 +180,7 @@ function endGesture() {
  * opts: { source: 'user' (the default), 'agent' or 'automatic'; label: [English, Hebrew], a name for several
  *   steps; gesture: an object that is the same for all of a drag; save: false to save only when it ends;
  *   projectId: a project that isn't open }
- * Returns { changed, change, results }.
+ * Returns { changed, change, results, saved }. `saved` is false when the browser has no room left for it.
  */
 function performEdit(steps, { source = 'user', label = null, gesture: token = null, save = true, projectId = null } = {}) {
   const p = projectId ? state.projects.find(x => x.id === projectId) : activeProject();
@@ -203,7 +203,7 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
     throw e;
   }
   const results = done.map(d => d.result || {});
-  if (!token && JSON.stringify(p) === before) return { changed: false, change: null, results };
+  if (!token && JSON.stringify(p) === before) return { changed: false, change: null, results, saved: true };
 
   const change = goesOn ? gesture.change : { id: uid(), at: Date.now(), source };
   change.steps = steps.map((step, i) => ({ operation: step.operation, summary: { en: done[i].say[0], he: done[i].say[1] } }));
@@ -219,7 +219,7 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
     }
   }
   if (token) gesture = { token, project: p, before, steps, change, saved: save };
-  if (save) saveProjects();
+  const saved = !save || saveProjects();
   if (!token) saveChanges(p.id);
 
   if (p === activeProject()) {
@@ -231,7 +231,7 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
     showEdit(source, !!token);
   }
   if (!token) editListeners.forEach(tell => tell({ projectId: p.id, change }));
-  return { changed: true, change, results };
+  return { changed: true, change, results, saved };
 }
 
 /** The text field inside `root` that someone is typing in, or null. */

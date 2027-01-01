@@ -157,9 +157,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('fileInputCaptions').addEventListener('change', async (e) => {
     const file = (e.target.files || [])[0];
     e.target.value = '';
-    if (!file) return;
-    const count = await importCaptionFile(file).catch(() => 0);
-    showToast(count ? t('captionsImported').replace('{n}', count) : t('notCaptions'));
+    if (file) await importCaptionFile(file).catch(() => showToast(t('notCaptions')));
   });
 
   // Direct On-Canvas Manipulation + Magnetic Center Snap Guides + Split-Compare Drag

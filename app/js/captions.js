@@ -8,9 +8,13 @@ function parseCaptionTime(text) {
   return ((+(m[1] || 0) * 60 + +m[2]) * 60 + +m[3]) * 1000 + +(m[4] || '0').padEnd(3, '0');
 }
 
-/** The captions of an SRT or WebVTT file: [{ startMs, endMs, text }]. */
+/**
+ * The captions of an SRT or WebVTT file, all of them: [{ startMs, endMs, text }], and in `unread` the lines
+ * with times that make no sense, such as an end before the start.
+ */
 function parseCaptions(source) {
   const out = [];
+  const unread = [];
   String(source).replace(/\r/g, '').split(/\n{2,}/).forEach((block) => {
     const lines = block.split('\n').filter(l => l.trim());
     const at = lines.findIndex(l => l.includes('-->'));
@@ -18,10 +22,11 @@ function parseCaptions(source) {
     const [from, to] = lines[at].split('-->').map(part => parseCaptionTime(part.trim().split(/\s+/)[0]));
     // Tags such as <i> and {\an8} are for players; the words are what we keep.
     const text = lines.slice(at + 1).join('\n').replace(/<[^>]*>|\{\\[^}]*\}/g, '').trim();
-    if (from === null || to === null || to <= from || !text) return;
-    out.push({ startMs: from, endMs: to, text: text.slice(0, 300) });
+    if (!text) return;
+    if (from === null || to === null || to <= from || to > DAY_MS || text.length > TEXT_MAX) unread.push(lines[at].trim());
+    else out.push({ startMs: from, endMs: to, text });
   });
-  return out.slice(0, 1000);
+  return { captions: out, unread };
 }
 
 const CAPTION_MS = 2500;
@@ -67,12 +72,29 @@ function captionLayer(startMs, durationMs, text) {
   };
 }
 
-/** Adds the captions of a subtitle file as titles. Returns how many. */
+/** Adds the captions of a subtitle file, however many there are, as one edit, and says how it went. */
 async function importCaptionFile(file) {
-  const captions = parseCaptions(await file.text());
-  if (!captions.length || !activeProject()) return 0;
-  const done = edit('addCaptions', { captions: captions.map(c => ({ text: c.text, startMs: c.startMs, durationMs: Math.max(MIN_ITEM_MS, c.endMs - c.startMs) })) });
-  return done ? captions.length : 0;
+  const { captions, unread } = parseCaptions(await file.text());
+  if (!activeProject()) return;
+  if (!captions.length) {
+    showToast(t('notCaptions'));
+    return;
+  }
+  const all = captions.map(c => ({ text: c.text, startMs: c.startMs, durationMs: Math.max(MIN_ITEM_MS, c.endMs - c.startMs) }));
+  const steps = [];
+  for (let i = 0; i < all.length; i += CAPTIONS_MAX) steps.push({ operation: 'addCaptions', args: { captions: all.slice(i, i + CAPTIONS_MAX) } });
+  const done = editTogether(steps, { label: [`Imported ${captions.length} captions from a file`, `ייבוא ${captions.length} כתוביות מקובץ`] });
+  if (!done || !done.saved) return; // a message already says why
+  const added = t('captionsImported').replace('{n}', captions.length);
+  if (!unread.length) {
+    showToast(added);
+    return;
+  }
+  // Nothing is left out in silence.
+  openModal(t('importCaptions'), (body) => {
+    body.innerHTML = `<p>${added}</p><p class="hint">${t('captionsUnread').replace('{n}', unread.length)}</p>
+      <ul class="unread mono" dir="ltr">${unread.slice(0, 50).map(line => `<li>${esc(line)}</li>`).join('')}</ul>`;
+  });
 }
 
 function srtTime(ms) {

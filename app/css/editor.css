@@ -919,3 +919,4 @@ kbd { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; padding: 0.1
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+.unread { display: grid; gap: 0.25rem; margin: 0.75rem 0 0; padding: 0; list-style: none; font-size: 0.75rem; text-align: left; overflow-wrap: anywhere; }

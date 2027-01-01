@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 /** Subtitle files (SRT and WebVTT) become titles, and titles become a subtitle file. The same as app/js/captions.js. */
 public final class Captions {
     private static final Pattern TIME = Pattern.compile("(?:(\\d+):)?(\\d{1,2}):(\\d{1,2})(?:[.,](\\d{1,3}))?");
-    private static final int MOST = 1000, LONGEST = 300, MIN_MS = 500;
+    private static final int LONGEST = 5000, MIN_MS = 500;
 
     private Captions() {
     }
@@ -33,7 +33,7 @@ public final class Captions {
             String[] lines = block.split("\n");
             int at = 0;
             while (at < lines.length && !lines[at].contains("-->")) at++;
-            if (at == lines.length || out.size() >= MOST) continue;
+            if (at == lines.length) continue;
             String[] times = lines[at].split("-->");
             if (times.length < 2) continue;
             long from = time(times[0].trim().split("\\s+")[0]), to = time(times[1].trim().split("\\s+")[0]);

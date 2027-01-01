@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Web: the start of a recording that plays faster can be moved only as far as half a second of video is left.
 
 ### Fixed
+- A subtitle file comes in whole. Everything after the first 1,000 captions was left out without a word, and so was what came after the first 300 letters of a caption. In the web app, entries whose times make no sense are listed after the import.
 - Web: names on the timeline that mix Hebrew with English or numbers are in the right order, and a long Hebrew name shows its beginning.
 - The About text, the website and the web ZIP still said MIT. They say GPL-3.0 now, as the license does, and the ZIP includes NOTICE.
 

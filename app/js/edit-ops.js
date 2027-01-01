@@ -701,14 +701,15 @@ function closeGaps(text) {
   }).trim();
 }
 
-const CAPTION_IDS = ARG.list(ARG.id('An id'), 5000, 'Which captions');
+const CAPTIONS_MAX = 5000; // in one step. A project can have any number of them
+const CAPTION_IDS = ARG.list(ARG.id('An id'), 20000, 'Which captions');
 
 defineOperation('addCaptions', {
   about: 'Adds captions, each at its own time. They are texts with a style of their own, at the bottom of the picture.',
   args: {
     captions: ARG.list({
       type: 'object', description: 'A caption', properties: { text: ARG.text(TEXT_MAX, 'The words'), startMs: ARG.ms('Where it starts'), durationMs: ARG.ms('How long it is shown', MIN_PART_MS) }
-    }, 5000, 'The captions')
+    }, CAPTIONS_MAX, 'The captions')
   },
   run(p, { captions }) {
     const layers = captions.map(c => captionLayer(c.startMs, c.durationMs, c.text));

@@ -199,6 +199,7 @@ const I18N_UI = {
   newKaraoke: ['כל מילה נדלקת בתורה', 'Every word lights up', 'Cada palabra se ilumina', 'Chaque mot s\'allume', 'Jedes Wort leuchtet auf'],
   importCaptions: ['ייבוא כתוביות (SRT, VTT)', 'Import subtitles (SRT, VTT)', 'Importar subtítulos (SRT, VTT)', 'Importer des sous-titres (SRT, VTT)', 'Untertitel importieren (SRT, VTT)'],
   captionsImported: ['נוספו {n} כתוביות ✓', '{n} subtitles added ✓', '{n} subtítulos añadidos ✓', '{n} sous-titres ajoutés ✓', '{n} Untertitel hinzugefügt ✓'],
+  captionsUnread: ['{n} שורות לא נוספו, כי הזמנים שלהן לא תקינים:', '{n} entries were left out, because their times make no sense:', '{n} entradas no se añadieron, porque sus tiempos no son válidos:', '{n} entrées ont été ignorées, car leurs temps ne sont pas valides :', '{n} Einträge fehlen, weil ihre Zeiten nicht stimmen:'],
   notCaptions: ['לא נמצאו כתוביות בקובץ הזה', 'No subtitles were found in that file', 'No se encontraron subtítulos en ese archivo', 'Aucun sous-titre trouvé dans ce fichier', 'In dieser Datei wurden keine Untertitel gefunden'],
   exportSound: ['קול בלבד (WAV)', 'Sound only (WAV)', 'Solo sonido (WAV)', 'Son seul (WAV)', 'Nur Ton (WAV)'],
   exportSrt: ['כתוביות (SRT)', 'Subtitles (SRT)', 'Subtítulos (SRT)', 'Sous-titres (SRT)', 'Untertitel (SRT)'],
