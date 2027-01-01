@@ -290,14 +290,3 @@ function relayoutMainClips(p) {
     }
   });
 }
-
-/** Saves an undo step for an edit that isn't an operation yet. */
-function pushUndo() {
-  const p = activeProject();
-  if (!p) return;
-  endGesture();
-  state.undoStack.push({ json: JSON.stringify(p), change: null });
-  if (state.undoStack.length > UNDO_STEPS) state.undoStack.shift();
-  state.redoStack = [];
-  showUndo();
-}

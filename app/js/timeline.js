@@ -489,35 +489,24 @@ function setZoom(pxPerSec) {
   renderTimeline();
 }
 
-function trimItem(p, drag, deltaMs) {
-  const item = drag.target;
-  const orig = drag.orig;
-  const isMainClip = drag.targetType === 'clip' && !orig.pip;
-  Object.assign(item, { startMs: orig.startMs, srcStartMs: orig.srcStartMs || 0, durationMs: orig.durationMs || 4000 });
-  const longest = drag.targetType === 'clip' ? maxClipDurationMs(Object.assign({}, orig, { srcStartMs: 0 })) : Infinity;
-  const speed = orig.speed || 1;
-  const usesSource = drag.targetType === 'clip' ? orig.type === 'video' && !orig.freezeFrame : orig.type === 'file';
-  const srcStart = item.srcStartMs / speed; // timeline time available before the clip starts in its file
-  const srcEnd = usesSource && drag.targetType === 'clip' ? Math.max(0, longest - srcStart - item.durationMs) : Infinity;
-
-  if (drag.mode === 'trim-r') {
-    const room = orig.reversed ? (usesSource ? srcStart : Infinity) : srcEnd;
-    const end = snapMs(orig.startMs + item.durationMs + deltaMs, item.id);
-    const newDur = Math.max(MIN_ITEM_MS, Math.min(item.durationMs + room, end - orig.startMs));
-    if (usesSource) trimSource(item, 'end', item.durationMs - newDur);
-    item.durationMs = Math.round(newDur);
-  } else {
-    const room = orig.reversed ? srcEnd : (usesSource ? srcStart : Infinity);
-    let start = snapMs(orig.startMs + deltaMs, item.id);
-    // Main clips sit side by side, so only their length changes and there may be nothing to the left.
-    if (isMainClip && deltaMs < 0) start = orig.startMs + deltaMs;
-    let cut = Math.min(item.durationMs - MIN_ITEM_MS, start - orig.startMs);
-    cut = Math.max(cut, -room, isMainClip ? -Infinity : -orig.startMs);
-    if (usesSource) trimSource(item, 'start', cut);
-    item.startMs = Math.round(orig.startMs + cut);
-    item.durationMs = Math.round(item.durationMs - cut);
+/** Moves the dragged block, or the edge of it that is held, by `deltaMs` from where the drag began. */
+function dragItem(drag, deltaMs) {
+  const { type, orig, mode } = drag;
+  const how = { gesture: drag, save: false };
+  const isMain = type === 'clip' && !orig.pip;
+  if (mode === 'move') { // clips of the main track follow one another: they can't be put anywhere
+    if (!isMain) edit('moveItem', { itemId: orig.id, startMs: Math.max(0, Math.round(snapMs(Math.max(0, orig.startMs + deltaMs), orig.id))) }, how);
+    return;
   }
-  if (isMainClip) relayoutMainClips(p);
+  const edge = mode === 'trim-l' ? 'start' : 'end';
+  const was = orig.durationMs || 4000;
+  const endMs = orig.startMs + was;
+  const room = Math.min(roomToGrow(orig, type, edge), edge === 'start' && !isMain ? orig.startMs : Infinity);
+  // Main clips sit side by side, so only their length changes and there may be nothing to the left to snap to.
+  const wanted = edge === 'end' ? snapMs(endMs + deltaMs, orig.id) - orig.startMs
+    : endMs - (isMain && deltaMs < 0 ? orig.startMs + deltaMs : snapMs(orig.startMs + deltaMs, orig.id));
+  const durationMs = Math.round(Math.max(Math.min(MIN_ITEM_MS, was), Math.min(Math.floor(was + room), wanted)));
+  edit('trimItem', { itemId: orig.id, edge, durationMs }, how);
 }
 
 function initTimeline() {
@@ -558,7 +547,7 @@ function initTimeline() {
     if (y > RULER_H + 4 && e.pointerType !== 'mouse' && !(movable && hit.selected)) {
       tlDrag = { mode: 'pan', startX: e.clientX, startScroll: wrap.scrollLeft, seekOnTap: !hit, tapX: x };
     } else if (hit) {
-      tlDrag = { undoPushed: false, mode: hit.mode, targetType: hit.type, target: hit.item, startX: x, orig: Object.assign({}, hit.item) };
+      tlDrag = { moved: false, mode: hit.mode, type: hit.type, startX: x, orig: Object.assign({}, hit.item) };
     } else {
       tlDrag = { mode: 'scrub' };
       seekTo(x);
@@ -594,20 +583,9 @@ function initTimeline() {
       seekTo(x);
       return;
     }
-    if (!tlDrag.undoPushed) {
-      if (Math.abs(x - tlDrag.startX) < 3) return;
-      // Nothing has moved yet: save an undo step now, so a plain click doesn't add one.
-      pushUndo();
-      tlDrag.undoPushed = true;
-    }
-    const deltaMs = Math.round(((x - tlDrag.startX) / state.pxPerSec) * 1000);
-    if (tlDrag.mode !== 'move') {
-      trimItem(p, tlDrag, deltaMs);
-    } else if (tlDrag.targetType !== 'clip' || tlDrag.target.pip) {
-      tlDrag.target.startMs = snapMs(Math.max(0, tlDrag.orig.startMs + deltaMs), tlDrag.target.id);
-    }
-    renderPreviewFrame();
-    renderTimeline();
+    if (!tlDrag.moved && Math.abs(x - tlDrag.startX) < 3) return; // a click
+    tlDrag.moved = true;
+    dragItem(tlDrag, Math.round(((x - tlDrag.startX) / state.pxPerSec) * 1000));
   });
 
   const endDrag = (e) => {
@@ -616,7 +594,7 @@ function initTimeline() {
     tlDrag = null;
     state.activeSnapMs = -1;
     if (drag.seekOnTap && e.type === 'pointerup') seekTo(drag.tapX);
-    if (drag.undoPushed) saveProjects();
+    if (drag.moved) endGesture();
     refreshEditorUI();
   };
   window.addEventListener('pointerup', endDrag);

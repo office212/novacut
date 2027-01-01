@@ -185,7 +185,7 @@ window.addEventListener('DOMContentLoaded', () => {
         if (Math.abs(vx - tl.posX) < Math.max(0.1, (box.w / 2 + 18) / size.w) && Math.abs(vy - tl.posY) < Math.max(0.06, (box.h / 2 + 10) / size.h)) {
           state.selectedType = 'text';
           state.selectedId = tl.id;
-          previewDrag = { mode: 'layer', target: tl, undoPushed: false };
+          previewDrag = { mode: 'layer', operation: 'updateText', target: { textId: tl.id } };
           refreshEditorUI();
           return;
         }
@@ -197,7 +197,7 @@ window.addEventListener('DOMContentLoaded', () => {
         if (Math.abs(vx - s.posX) < 0.2 && Math.abs(vy - s.posY) < 0.2) {
           state.selectedType = 'shape';
           state.selectedId = s.id;
-          previewDrag = { mode: 'layer', target: s, undoPushed: false };
+          previewDrag = { mode: 'layer', operation: 'updateShape', target: { shapeId: s.id } };
           refreshEditorUI();
           return;
         }
@@ -224,20 +224,14 @@ window.addEventListener('DOMContentLoaded', () => {
     if (state.snapGuideX) vx = 0.5;
     if (state.snapGuideY) vy = 0.5;
 
-    if (!previewDrag.undoPushed) {
-      pushUndo();
-      previewDrag.undoPushed = true;
-    }
-    previewDrag.target.posX = vx;
-    previewDrag.target.posY = vy;
-    renderPreviewFrame();
+    edit(previewDrag.operation, { ...previewDrag.target, posX: vx, posY: vy }, { gesture: previewDrag, save: false });
   });
 
   window.addEventListener('pointerup', () => {
     if (previewDrag) {
       state.snapGuideX = false;
       state.snapGuideY = false;
-      saveProjects();
+      endGesture();
       previewDrag = null;
       renderPreviewFrame();
     }
