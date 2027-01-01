@@ -44,7 +44,7 @@ final class Settings {
         } catch (Exception ignored) {
             // It is only for information.
         }
-        s.add(Ui.hint(a, "NovaCut Pro\u2068" + version + "\u2069 \u00B7 MIT License \u00B7 \u00A9 CC DESIGN"));
+        s.add(Ui.hint(a, "NovaCut Pro\u2068" + version + "\u2069 \u00B7 GPL-3.0 \u00B7 \u00A9 CC DESIGN"));
         TextView link = Ui.text(a, SITE, 12, Ui.REGULAR, t.accentText);
         link.setPaintFlags(link.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
         link.setMinHeight(Ui.dp(a, 40));

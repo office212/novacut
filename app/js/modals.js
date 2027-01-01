@@ -123,7 +123,7 @@ function openSettingsModal() {
 
     const about = document.createElement('p');
     about.className = 'hint';
-    about.innerHTML = `NovaCut Pro <span class="mono" dir="ltr">v${APP_VERSION}</span> · MIT License · © CC DESIGN<br />
+    about.innerHTML = `NovaCut Pro <span class="mono" dir="ltr">v${APP_VERSION}</span> · GPL-3.0 · © CC DESIGN<br />
       <a class="text-accent underline" href="https://github.com/office212/novacut" target="_blank" rel="noopener" dir="ltr">github.com/office212/novacut</a>`;
     body.appendChild(about);
   });

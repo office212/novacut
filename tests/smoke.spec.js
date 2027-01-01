@@ -30,7 +30,7 @@ test('landing page links to the app and loads without errors', async ({ page }) 
   await page.goto('/');
   const play = page.locator('a.btn-play').first();
   await expect(play).toHaveAttribute('href', 'app/');
-  await expect(page.locator('footer')).toContainText('MIT');
+  await expect(page.locator('footer')).toContainText('GPL-3.0');
   expect(errors).toEqual([]);
 });
 
