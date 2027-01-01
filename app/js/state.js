@@ -179,9 +179,9 @@ function loadState() {
 
 const NUMBER_FIELDS = ['srcStartMs', 'sourceDurationMs', 'speed', 'volume', 'scale', 'rotation', 'posX', 'posY', 'brightness', 'contrast',
   'saturation', 'warmth', 'opacity', 'transitionMs', 'pipCorner', 'sizeSp', 'size', 'strokeWidth', 'hue', 'blur', 'vignette', 'grain', 'stroke',
-  'fadeInMs', 'fadeOutMs', 'homeY', 'source', 'afterMs', 'backBlur'];
+  'fadeInMs', 'fadeOutMs', 'sayPace', 'homeY', 'source', 'afterMs', 'backBlur'];
 const TEXT_FIELDS = ['name', 'type', 'text', 'filter', 'shape', 'mood', 'src', 'scenePreset', 'transitionIn', 'animIn', 'animOut', 'splitMode', 'color',
-  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang', 'under', 'blend', 'part', 'back', 'backKey', 'backColor', 'take'];
+  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang', 'under', 'blend', 'part', 'back', 'backKey', 'backColor', 'take', 'sayVoice'];
 const COLOR_FIELDS = ['color', 'bgColor', 'strokeColor', 'accent', 'backColor'];
 
 /**

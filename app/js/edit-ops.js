@@ -1391,6 +1391,27 @@ defineOperation('updateSound', {
   }
 });
 
+defineOperation('addNarration', {
+  about: 'Puts a text that was read aloud on the timeline, and keeps the text with it. The tool narrate reads it and does this by itself.',
+  args: {
+    mediaKey: ARG.id('The key of the sound, from the assets'), text: ARG.text(NARRATION_MAX, 'What is said in it'), voice: optional(ARG.text(70, 'The voice that read it, from the tool voices')),
+    pace: optional(ARG.number(0.5, 2, 'How fast it was read. 1 is the usual pace')), startMs: optional(ARG.ms('Where it starts. 0 if not given')),
+    soundId: optional(ARG.id('It takes the place of this sound, and keeps its loudness and fades'))
+  },
+  run(p, { mediaKey, text, voice = READER, pace = 1, startMs = 0, soundId }) {
+    const { name, durationMs: ms } = knownAsset(p, mediaKey, 'audio');
+    const durationMs = ms || 4000;
+    const fields = { type: 'file', mediaKey, name, text, sayVoice: voice, sayPace: pace, srcStartMs: 0, durationMs, sourceDurationMs: durationMs };
+    const there = soundId && soundOf(p, { soundId });
+    if (there) {
+      ['genre', 'sfx', 'take'].forEach((k) => { delete there[k]; });
+      Object.assign(there, fields);
+    } else p.audioTracks.push({ id: uid(), startMs, volume: 1, muted: false, voice: true, ...fields });
+    const sound = there || p.audioTracks.at(-1);
+    return { say: [`Narration: ${quoted(text.slice(0, 60))}`, `קריינות: ${quoted(text.slice(0, 60))}`], result: { soundId: sound.id, startMs: sound.startMs, durationMs }, select: ['audio', sound.id] };
+  }
+});
+
 /********************************************************************
  * THE SCRIPT AND ITS TAKES
  ********************************************************************/

@@ -1058,6 +1058,9 @@ kbd { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; padding: 0.1
 #prompter [hidden] { display: none; }
 .script-text { min-height: 9rem; resize: vertical; line-height: 1.6; }
 .take-row .list-text { flex: 1; }
+.voice-row { display: flex; align-items: center; gap: 0.25rem; }
+.voice-row > .list-row { flex: 1; min-width: 0; padding-inline: 0.75rem; }
+.voice-row > .list-row[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }

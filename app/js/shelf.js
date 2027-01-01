@@ -239,6 +239,12 @@ function fillShelf(body, p) {
     `, () => openScriptModal());
     scriptBtn.id = 'btnScript';
     body.appendChild(scriptBtn);
+    const sayBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('captions')}</span>
+      <span class="list-text"><b>${t('narrationTitle')}</b><small>${t('narrationShort')}</small></span>
+    `, () => openNarrationModal());
+    sayBtn.id = 'btnNarration';
+    body.appendChild(sayBtn);
     const voiceBtn = makeButton('list-row', `
       <span class="list-icon">${icon('audio-waveform')}</span>
       <span class="list-text"><b>${t('voiceTitle')}</b><small>${t('voiceSub')}</small></span>
