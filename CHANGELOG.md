@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [96.5.0] - 2027-01-01
 
 ### Added
 - **Web: every edit is a named operation, and an agent can do the same edits as you.** 39 operations with checked arguments cover everything the editor's controls do. They run one at a time or several as one step, all or nothing, and an error says which one failed and why. A program in the page reaches them through `window.novacut`, which also gives a short summary of the project. An MCP server is not included yet.
