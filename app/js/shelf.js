@@ -111,7 +111,7 @@ function fillShelf(body, p) {
         label: t('addLowerThird'),
         sub: t('choice_slide-up'),
         create: () => ({
-          text: `${state.brand.name} • ${state.brand.phone}`, durationMs: 3800,
+          text: brandLine(state.brand) || t('businessName'), durationMs: 3800,
           posX: 0.5, posY: 0.82, sizeSp: 26, color: '#FFFFFF', bgColor: '#0F172A',
           font: 'sans', animIn: 'slide-up', animOut: 'fade'
         })
@@ -154,7 +154,8 @@ function fillShelf(body, p) {
     const list = document.createElement('div');
     list.className = 'stack';
     presets.forEach(pr => {
-      const look = pr.create();
+      const plain = pr.create();
+      const look = pr.caption ? { ...plain, ...p.captionLook } : p.brand ? { ...plain, ...inBrand(p.brand, plain) } : plain;
       const outline = look.stroke ? '-webkit-text-stroke: 1px #000; paint-order: stroke fill;' : '';
       const glow = look.fx === 'glow' ? `text-shadow: 0 0 10px ${look.color};` : look.fx === 'shadow' ? 'text-shadow: 0 2px 4px rgba(0,0,0,.8);' : '';
       list.appendChild(makeButton('list-row', `
@@ -328,47 +329,6 @@ function fillShelf(body, p) {
       });
     }
   } else if (state.activeShelf === 'brand') {
-    const name = addField(body, 'brandNameIn', t('businessName'), state.brand.name);
-    const phone = addField(body, 'brandPhoneIn', t('phone'), state.brand.phone);
-    const website = addField(body, 'brandWebIn', t('website'), state.brand.website);
-    const save = () => {
-      state.brand.name = name.value.trim() || 'NovaCut Studio';
-      state.brand.phone = phone.value.trim();
-      state.brand.website = website.value.trim();
-      saveBrand();
-    };
-    const applyBtn = makeButton('btn tonal block', t('saveApplyBrand'), () => {
-      save();
-      addLayer('addText', {
-        text: `${state.brand.name} • ${state.brand.phone}`, durationMs: 3500, posY: 0.85, sizeSp: 28, bgColor: '#6366F1', animIn: 'pop', animOut: 'fade'
-      }, t('brandingTitle') + ' ✓');
-    });
-    applyBtn.id = 'btnApplyBrandKit';
-    body.appendChild(applyBtn);
-
-    const logo = brandLogo();
-    const logoBtn = makeButton('list-row', `
-      <span class="list-icon">${icon('image')}</span>
-      <span class="list-text"><b>${t('logo')}</b><small>${t(logo ? 'logoChange' : 'logoChoose')}</small></span>
-    `, () => {
-      save();
-      pickFiles('image/*', false, ([file]) => setBrandLogo(file).then(renderShelf));
-    });
-    logoBtn.id = 'btnBrandLogo';
-    if (logo) {
-      mediaUrl(logo).then((url) => {
-        if (!url) { renderShelf(); return; } // its file is gone
-        logoBtn.firstElementChild.innerHTML = '<img alt="" />';
-        logoBtn.querySelector('img').src = url;
-      });
-    }
-    const cardsBtn = makeButton('btn block', `${icon('badge-check')}${t('addBrandCards')}`, () => { save(); addOpeningAndEnding(); });
-    cardsBtn.id = 'btnBrandCards';
-    const more = document.createElement('div');
-    more.className = 'stack';
-    const stylesBtn = makeButton('list-row', `<span class="list-icon">${icon('palette')}</span><span class="list-text"><b>${t('stylesTitle')}</b><small>${t('stylesRow')}</small></span>`, openStylesModal);
-    stylesBtn.id = 'btnStyles';
-    more.append(logoBtn, cardsBtn, stylesBtn);
-    body.appendChild(more);
+    fillBrandShelf(body, p);
   }
 }

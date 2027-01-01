@@ -38,7 +38,7 @@ function polishSpeech(draft, pace, { voices = {}, captions = true, tidy = true, 
   const house = houseLook();
   const known = new Set(assetsOf(draft.project).map(a => a.mediaKey));
   Object.entries(voices).forEach(([mediaKey, settings]) => { if (known.has(mediaKey) && !(draft.project.voices || {})[mediaKey]) draft.do('cleanVoice', { mediaKey, ...settings }); });
-  if (captions && spokenWords(draft.project).length) draft.do('captionSpeech', { ...CAPTION_LOOKS[how.captions.look], maxWords: how.captions.maxWords, ...(small ? { sizeSp: 26, posY: 0.74 } : {}) });
+  if (captions && spokenWords(draft.project).length) draft.do('captionSpeech', { ...(draft.project.captionLook ? {} : CAPTION_LOOKS[how.captions.look]), maxWords: how.captions.maxWords, ...(small ? { sizeSp: 26, posY: 0.74, ...draft.project.captionLook } : {}) });
   if (house) styleSteps(draft.project, house, { music: false }).forEach(x => draft.do(x.operation, x.args));
   if (!spokenWords(draft.project).length) return;
   findZooms(draft.project, { style: how.zooms }).forEach(z => draft.do('addZoom', zoomSteps([z])[0].args));

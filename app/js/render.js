@@ -479,12 +479,13 @@ function drawQuestionCard(ctx, tl, box) {
   ctx.roundRect(-w / 2, top, w, h, box.fontPx * 0.55);
   ctx.fill();
   ctx.shadowColor = 'transparent';
-  ctx.fillStyle = '#FF7A1A';
+  const accent = /^#[0-9a-f]{6}$/i.test(tl.accent || '') ? tl.accent : '#FF7A1A';
+  ctx.fillStyle = accent;
   const x = rtl ? w / 2 - pad - labelW : -w / 2 + pad;
   ctx.beginPath();
   ctx.roundRect(x, top + pad * 0.6, labelW, small * 1.7, small * 0.85);
   ctx.fill();
-  ctx.fillStyle = '#1A0E02';
+  ctx.fillStyle = accent === '#FF7A1A' ? '#1A0E02' : inkOn(accent);
   ctx.direction = rtl ? 'rtl' : 'ltr';
   ctx.fillText(label, x + labelW / 2, top + pad * 0.6 + small * 0.9);
   ctx.font = font;

@@ -30,12 +30,8 @@ const state = {
   trackMuted: { video: false, text: false, shape: false, audio: false },
   undoStack: [], // { json: the project before a change, change: its id in the change log, work: what was done, to do it again }
   redoStack: [],
-  brand: {
-    name: 'NovaCut Studio',
-    phone: '050-1234567',
-    website: 'www.novacut.pro',
-    logoKey: '' // the media key of the logo
-  }
+  brands: [], // the brand kits, and
+  brand: null // the one in use: see brand-kits.js
 };
 
 let idMaker = null; // set while an operation runs: see withIds()
@@ -155,6 +151,7 @@ function createDefaultProjects() {
 }
 
 function loadState() {
+  readBrands();
   try {
     const savedLang = localStorage.getItem('novacut_lang');
     // First visit: the browser's language, when it is one of ours.
@@ -171,7 +168,6 @@ function loadState() {
         state.loadedCleanly = valid.length === parsed.length && valid.length > 0;
       }
     }
-    readBrand();
   } catch (e) {
     console.warn('NovaCut: could not read saved data', e);
   }
@@ -181,19 +177,12 @@ function loadState() {
   state.activeProjectId = state.projects[0].id;
 }
 
-/** The brand as it was saved last, by this tab or by another one. */
-function readBrand() {
-  const saved = JSON.parse(localStorage.getItem('novacut_brand') || 'null');
-  if (!saved || typeof saved !== 'object') return;
-  ['name', 'phone', 'website', 'logoKey'].forEach(k => { if (typeof saved[k] === 'string') state.brand[k] = saved[k]; });
-}
-
 const NUMBER_FIELDS = ['srcStartMs', 'sourceDurationMs', 'speed', 'volume', 'scale', 'rotation', 'posX', 'posY', 'brightness', 'contrast',
   'saturation', 'warmth', 'opacity', 'transitionMs', 'pipCorner', 'sizeSp', 'size', 'strokeWidth', 'hue', 'blur', 'vignette', 'grain', 'stroke',
-  'fadeInMs', 'fadeOutMs', 'homeY', 'source'];
+  'fadeInMs', 'fadeOutMs', 'homeY', 'source', 'afterMs'];
 const TEXT_FIELDS = ['name', 'type', 'text', 'filter', 'shape', 'mood', 'src', 'scenePreset', 'transitionIn', 'animIn', 'animOut', 'splitMode', 'color',
-  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang', 'under', 'blend'];
-const COLOR_FIELDS = ['color', 'bgColor', 'strokeColor'];
+  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang', 'under', 'blend', 'part'];
+const COLOR_FIELDS = ['color', 'bgColor', 'strokeColor', 'accent'];
 
 /**
  * Makes saved or imported data safe to use. A project file can come from anyone, and its values end
@@ -212,6 +201,7 @@ function normalizeProject(raw) {
     TEXT_FIELDS.forEach((k) => { if (k in item && typeof item[k] !== 'string') delete item[k]; });
     if ('imgData' in item && !/^data:image\/[\w+.-]+;base64,/.test(item.imgData)) delete item.imgData;
     if (!(item.speed > 0)) delete item.speed;
+    if ('whole' in item && item.whole !== true) delete item.whole;
     COLOR_FIELDS.forEach((k) => { if (k in item && !/^(#[0-9a-f]{3,8}|transparent)$/i.test(item[k])) delete item[k]; });
     if ('keyframes' in item) {
       item.keyframes = cleanKeyframes(item.keyframes);
@@ -225,6 +215,7 @@ function normalizeProject(raw) {
     return item;
   });
   const p = raw || {};
+  const captionLook = cleanCaptionLook(p.captionLook);
   const texts = items(p.textLayers);
   const mains = new Set(texts.filter(tl => tl.caption && !tl.under).map(tl => tl.id));
   texts.forEach((tl) => { if ('under' in tl && !mains.has(tl.under)) delete tl.under; }); // a translation of nothing is a caption
@@ -234,6 +225,7 @@ function normalizeProject(raw) {
     clips: items(p.clips), textLayers: texts, audioTracks: items(p.audioTracks),
     shapes: items(p.shapes).map(s => Object.assign({ shape: 'arrow' }, s)),
     transcripts: cleanTranscripts(p.transcripts), voices: cleanVoices(p.voices), credits: cleanCredits(p.credits), notes: cleanNotes(p.notes), ...(p.post ? { post: cleanPost(p.post) } : {}),
+    ...(p.brand ? { brand: cleanProjectBrand(p.brand) } : {}), ...('captionLook' in p ? { captionLook: captionLook || {} } : {}),
     markers: (Array.isArray(p.markers) ? p.markers : []).filter(m => typeof m === 'number' && isFinite(m)).map(Math.round),
     outW: number(p.outW, 1080, 16), outH: number(p.outH, 1920, 16), fps: number(p.fps, 30, 1)
   });

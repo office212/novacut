@@ -7,11 +7,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 - **Web: edit on the picture.** Drag, resize and turn titles, shapes and pictures in picture right on the preview, or with the keyboard. Double-click a title to write in it where it stands.
+- **Web: brand kits, one for each client.** A kit has the names, the logo and its corner, three colors, a typeface, the style of the captions and the end slide. One press gives it all to a video, and titles, captions, question cards and covers that you add later follow it. Change the kit and press again to update the video.
+- Web: the end slide stays last when you add clips, and the logo stays for the whole video.
 - Web: titles and shapes move too. They have keyframes like clips, and every movement between two keyframes has its own easing: even, soft, slow start, slow end, a little too far and back, or a jump.
 - Web: blend modes and opacity for titles, shapes, small pictures and split screens.
 - Web: 17 more sound effects, such as applause, rain, typing and a drum roll, sorted by kind.
 - Web: speeds from 0.1x to 8x. Below 0.25x and above 4x a video is silent, in the preview and in the exported file.
-- Web, for agents: `setLayerPose`, `setLayerKeyframe` and `removeLayerKeyframe`.
+- Web, for agents: `applyBrand` and the tool `brands`, `setLayerPose`, `setLayerKeyframe` and `removeLayerKeyframe`.
+
+### Changed
+- Web: a new brand kit is empty. The sample name, phone and website never get into a video.
 
 ### Fixed
 - Web: a cut in the middle of a soft movement no longer changes how it looks.

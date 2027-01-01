@@ -50,7 +50,7 @@ function isMediaKeyUsed(key) {
     (proj.clips || []).some(c => c.imgKey === key || c.mediaKey === key) ||
     (proj.audioTracks || []).some(a => a.mediaKey === key) || (proj.notes || []).some(n => n.voiceKey === key)
   );
-  return inProject || state.brand.logoKey === key || reviewNeeds(key) || state.undoStack.concat(state.redoStack).some(step => step.json.includes(`"${key}"`));
+  return inProject || state.brands.some(kit => kit.logoKey === key) || reviewNeeds(key) || state.undoStack.concat(state.redoStack).some(step => step.json.includes(`"${key}"`));
 }
 
 function deleteUnusedMediaKey(key) {

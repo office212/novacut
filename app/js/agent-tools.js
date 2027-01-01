@@ -153,6 +153,10 @@ const AGENT_TOOLS = {
       return { ok: true, styles: list.map(x => ({ name: x.name, house: x.id === house, steps: styleSteps(activeProject(), x.look) })) };
     }
   },
+  brands: {
+    about: 'The brand kits of the person, one for each client: names, colors, letters, and what is on the end slide. Give one to the video with applyBrand.', reads: true,
+    run: () => ({ ok: true, inUse: state.brand.id, ofThisVideo: (activeProject().brand || {}).id || null, brands: state.brands.map(({ logoKey, logoShape, logoCorner, logoSize, ...kit }) => ({ ...kit, logo: logoKey ? logoCorner : 'none' })) })
+  },
   measureVoice: { about: 'Listens to a recording and says how to clean its voice: `settings` are the arguments for cleanVoice.', reads: true, args: MEASURE_VOICE, run: (args) => window.novacut.measureVoice(args) },
   findStock: { about: 'Looks for free films and pictures on Wikimedia Commons. The words of the search go there.', reads: true, outside: true, args: FIND_STOCK, run: (args) => window.novacut.findStock(args) },
   getStock: { about: 'Brings a file that findStock found, and answers with `steps` for the tool batch, which lay it over the video with its credit.', outside: true, args: GET_STOCK, run: (args) => window.novacut.getStock(args) },

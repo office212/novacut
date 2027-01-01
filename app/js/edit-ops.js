@@ -216,7 +216,8 @@ const mainEndMs = (p) => mainClips(p).reduce((sum, c) => sum + c.durationMs, 0);
 
 /** Puts a clip in the row of the main track, at the end or as number `index`, or on top of it. */
 function placeClip(p, clip, index) {
-  const next = index === undefined || clip.pip ? null : mainClips(p)[index];
+  const last = mainClips(p).at(-1);
+  const next = clip.pip ? null : index !== undefined ? mainClips(p)[index] : last && last.part === 'brandEnd' ? last : null; // the end slide stays the last one
   if (next) p.clips.splice(p.clips.indexOf(next), 0, clip);
   else p.clips.push(clip);
   relayoutMainClips(p);
@@ -259,6 +260,7 @@ defineOperation('moveItem', {
       return { say: [`Moved ${en} to place ${args.index + 1}`, `העברת ${he} למקום ${args.index + 1}`], result: { startMs: item.startMs } };
     }
     if (args.startMs === undefined || args.index !== undefined) fail('needsStart', 'give the moment it starts as "startMs"', 'צריך לתת את רגע ההתחלה ב־"startMs"', 'startMs');
+    leaveBrand(item);
     item.startMs = args.startMs;
     return { say: [`Moved ${en} to ${moment(args.startMs)}`, `העברת ${he} ל־${moment(args.startMs)}`], result: { startMs: item.startMs } };
   }
@@ -281,6 +283,7 @@ defineOperation('trimItem', {
       fail('tooLong', `${en} can be at most ${Math.floor(longest)} ms long on this side`, `${he} יכול להימשך לכל היותר ${Math.floor(longest)} מילישניות בצד הזה`, 'durationMs');
     }
     if (playsFile(item, type)) trimSource(item, edge, was - durationMs);
+    if (!isMain) leaveBrand(item);
     if (edge === 'start' && !isMain) item.startMs = Math.max(0, item.startMs + was - durationMs);
     if (edge === 'start' && type === 'text' && item.words) item.words = item.words.map(times => times.map(ms => Math.max(0, ms - (was - durationMs)))); // they are said when they were
     if (edge === 'start' && type !== 'clip' && item.keyframes) { // it moves when it did
@@ -347,7 +350,7 @@ defineOperation('duplicateItem', {
   run(p, { itemId }) {
     const { item, type, list } = findItem(p, itemId, 'itemId');
     const copy = Object.assign(JSON.parse(JSON.stringify(item)), { id: uid() });
-    delete copy.under;
+    ['under', 'part', 'afterMs', 'whole'].forEach(key => delete copy[key]);
     if (type === 'clip') {
       if (copy.pip) copy.startMs += item.durationMs;
       list.splice(list.indexOf(item) + 1, 0, copy);
@@ -409,6 +412,10 @@ function cutInTwo(item, type, from, to) {
   }
   if (!from) return [null, after && Object.assign(item, after)]; // the start is gone: it is still the same item
   part(item, 0, from);
+  if (after) { // two of it: each is an item by itself now. Only an end slide goes on, as its first part
+    leaveBrand(item);
+    ['part', 'afterMs', 'whole'].forEach(key => delete after[key]);
+  }
   if (after && type === 'audio') item.fadeOutMs = 0;
   return [item, after];
 }
@@ -825,7 +832,7 @@ defineOperation('addText', {
     const layer = Object.assign({
       id: uid(), text: '', startMs: 0, durationMs: 3000, posX: 0.5, posY: 0.5, sizeSp: 32, color: '#FFFFFF', bgColor: 'transparent',
       font: 'sans', animIn: 'none', animOut: 'none'
-    }, args);
+    }, p.brand ? { color: p.brand.text, font: p.brand.font } : {}, args);
     p.textLayers.push(layer);
     return { say: [`Added the text ${nameOf(layer)}`, `הוספת הטקסט ${nameOf(layer)}`], result: { textId: layer.id }, select: ['text', layer.id] };
   }
@@ -878,7 +885,7 @@ defineOperation('addCaptions', {
     }, CAPTIONS_MAX, 'The captions')
   },
   run(p, { captions }) {
-    const layers = captions.map(c => captionLayer(c.startMs, c.durationMs, c.text));
+    const layers = captions.map(c => Object.assign(captionLayer(c.startMs, c.durationMs, c.text), p.captionLook));
     p.textLayers.push(...layers);
     const [en, he] = countOf(layers.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
     return { say: [`Added ${en}`, `הוספת ${he}`], result: { captionIds: layers.map(l => l.id) }, ...(layers.length === 1 ? { select: ['text', layers[0].id] } : {}) };
@@ -1070,7 +1077,7 @@ defineOperation('captionSpeech', {
   run(p, { maxLines = 2, maxWords = 30, hesitations = false, ...style }) {
     const spoken = spokenWords(p).filter(w => hesitations || !w.hesitation);
     if (!spoken.length) fail('noTranscript', 'nothing that is heard has a transcript: listen to it first, or give one with setTranscript', 'אין תמלול למה שנשמע בסרטון: צריך קודם להאזין לו, או לתת תמלול עם setTranscript');
-    const look = Object.assign(captionLayer(0, 1000, ''), style);
+    const look = Object.assign(captionLayer(0, 1000, ''), p.captionLook, style);
     const layers = groupIntoCaptions(p, spoken, look, { maxLines, maxWords }).map(c => Object.assign({}, look, c, { id: uid() }));
     layers.forEach((tl) => {
       const first = spoken.find(w => w.startMs === tl.startMs);
@@ -1441,7 +1448,7 @@ defineOperation('addQuestionCard', {
     noHandles(text);
     const layer = {
       id: uid(), text: '', startMs, durationMs: durationMs || Math.max(2500, Math.min(6000, 1200 + wordsIn(text).length * 350)), posX: 0.5, posY, sizeSp: text.length > 90 ? 18 : 23,
-      color: '#131316', bgColor: '#FFFFFF', font: 'sans', animIn: 'pop', animOut: 'fade', card: from
+      color: '#131316', bgColor: '#FFFFFF', font: 'sans', animIn: 'pop', animOut: 'fade', card: from, ...(p.brand ? { accent: p.brand.main, font: p.brand.font } : {})
     };
     layer.text = breakLines(p, layer, text.trim());
     p.textLayers.push(layer);
@@ -1573,28 +1580,102 @@ defineOperation('removeAsset', {
 /********************************************************************
  * SEVERAL THINGS AT ONCE
  ********************************************************************/
+const BRAND_ID = optional(ARG.id('The brand kit, from the tool brands. The one in use if not given'));
+
+/** The brand kit that is meant, as it is now. */
+function brandKit({ brandId }) {
+  return (brandId ? state.brands.find(x => x.id === brandId) : state.brand) || fail('unknownBrand', `there is no brand kit with the id "${brandId}"`, 'אין ערכת מיתוג כזאת', 'brandId');
+}
+
+const logoOf = (kit) => (kit.logoKey && kit.logoShape && !missingMedia.has(kit.logoKey) ? kit.logoKey : '');
+
+/** The slide that ends a video: the name, a sentence, and how to get in touch. Returns when it starts. */
+function addEndSlide(p, call, kit) {
+  const fields = { type: 'color', color: kit.back, name: (kit.name || 'Brand').slice(0, 200), durationMs: CARD_MS, transitionIn: 'none' };
+  const { startMs: from, clipId } = call('addClip', fields);
+  p.clips.find(c => c.id === clipId).part = 'brandEnd';
+  const light = readable(kit.text, kit.back);
+  const main = readable(kit.main, kit.back);
+  const lines = [
+    [kit.name, 32, light, 'fade'], [kit.ending, 24, light, 'fade'], [kit.phone, 28, main, 'slide-up'], [kit.website, 22, light, 'fade'], [kit.social, 22, light, 'fade']
+  ].filter(x => x[0]);
+  const logo = logoOf(kit);
+  const room = lines.length > 3 ? 0.44 / (lines.length - 1) : 0.13;
+  lines.forEach(([text, sizeSp, color, animIn], i) => {
+    const afterMs = Math.min(i, 4) * 200;
+    const layer = { text, sizeSp, color, animIn, font: kit.font, posY: [0.42, 0.56, 0.68][lines.length > 3 ? 9 : i] ?? Math.round((0.42 + i * room) * 1000) / 1000 };
+    if (!linesFit(p, layer, text)) layer.text = breakLines(p, layer, text);
+    const { textId } = call('addText', { ...layer, startMs: from + afterMs, durationMs: CARD_MS - afterMs });
+    Object.assign(p.textLayers.find(tl => tl.id === textId), { part: 'brandEnd', afterMs });
+  });
+  if (logo) p.clips.push(Object.assign(logoClip(p, logo, kit.logoShape, from, 0.4, 0.36), { part: 'brandEnd', afterMs: 0 }));
+  return from;
+}
+
 defineOperation('addBrandCards', {
-  about: 'Adds the name, the phone and the logo of the brand kit over the beginning, and a dark card with them at the end.',
-  args: { logoShape: optional(ARG.number(0.02, 50, 'Width of the logo divided by its height. Without it, the logo is left out')) },
-  run(p, { logoShape }, call) {
-    const { name, phone, website } = state.brand;
-    const line = (text, startMs, endMs, posY, sizeSp, color, animIn, extra) => text && call('addText', {
-      text, startMs, durationMs: endMs - startMs, posY, sizeSp, color, animIn, ...extra
-    });
-    const over = { fx: 'shadow' }; // to be read over any picture
-    line(name, 0, CARD_MS, 0.48, 34, BRAND_WHITE, 'zoom', over);
-    line(phone, 300, CARD_MS, 0.62, 22, BRAND_ACCENT, 'fade', over);
-    const { startMs: from } = call('addClip', { type: 'color', color: '#0A0A0A', name: (name || 'Brand').slice(0, 200), durationMs: CARD_MS, transitionIn: 'none' });
-    const to = from + CARD_MS;
-    line(name, from, to, 0.42, 32, BRAND_WHITE, 'fade');
-    line(phone, from + 200, to, 0.56, 28, BRAND_ACCENT, 'slide-up');
-    line(website, from + 400, to, 0.68, 22, BRAND_WHITE, 'fade');
-    if (logoShape && brandLogo()) {
-      p.clips.push(logoClip(p, brandLogo(), logoShape, 0, 0.35, 0.42), logoClip(p, brandLogo(), logoShape, from, 0.4, 0.36));
-    }
+  about: 'Adds the name, the phone and the logo of a brand kit over the beginning, and its end slide at the end.',
+  args: { brandId: BRAND_ID },
+  run(p, args, call) {
+    const kit = brandKit(args);
+    const over = { fx: 'shadow', font: kit.font }; // to be read over any picture
+    if (kit.name) call('addText', { text: kit.name, startMs: 0, durationMs: CARD_MS, posY: 0.48, sizeSp: 34, color: kit.text, animIn: 'zoom', ...over });
+    if (kit.phone) call('addText', { text: kit.phone, startMs: 300, durationMs: CARD_MS - 300, posY: 0.62, sizeSp: 22, color: kit.main, animIn: 'fade', ...over });
+    removeBrandParts(p, ['brandEnd']);
+    const from = addEndSlide(p, call, kit);
+    if (logoOf(kit)) p.clips.splice(-1, 0, logoClip(p, kit.logoKey, kit.logoShape, 0, 0.35, 0.42));
     return { say: ['Added a branded opening and ending', 'הוספת פתיח וסיום ממותגים'], result: { endCardStartMs: from } };
   }
 });
+
+function removeBrandParts(p, parts) {
+  const out = (x) => parts.includes(x.part);
+  p.textLayers = p.textLayers.filter(x => !out(x));
+  p.clips = p.clips.filter(x => !out(x));
+  relayoutMainClips(p);
+}
+
+defineOperation('applyBrand', {
+  about: 'Gives the video a brand kit: its colors and letters to the titles and the captions, its logo in its corner for the whole video, the name and the role of the speaker near the beginning, and its end slide. What a kit put there before is replaced, and titles and captions that are added later follow it. Each part can be left out.',
+  args: {
+    brandId: BRAND_ID, titles: optional(ARG.flag('Restyle the titles. True if not given')), captions: optional(ARG.flag('Restyle the captions. True if not given')),
+    logo: optional(ARG.flag('The logo in its corner. True if not given')), speaker: optional(ARG.flag('The name and the role of the speaker. True if not given')),
+    ending: optional(ARG.flag('The end slide. True if not given'))
+  },
+  run(p, { brandId, titles = true, captions = true, logo = true, speaker = true, ending = true }, call) {
+    const kit = brandKit({ brandId });
+    p.brand = cleanProjectBrand(kit);
+    removeBrandParts(p, [...(logo ? ['brandLogo'] : []), ...(speaker ? ['brandName'] : []), ...(ending ? ['brandEnd'] : [])]);
+    keepSomeClip(p);
+    if (titles) p.textLayers.filter(tl => tl.text && !tl.caption && !tl.part).forEach((tl) => { Object.assign(tl, tl.card ? { accent: kit.main, font: kit.font } : inBrand(p.brand, tl)); });
+    if (captions) {
+      const look = brandCaptionLook(kit);
+      p.captionLook = { ...p.captionLook, ...look };
+      if (mainCaptions(p).length) call('setCaptionStyle', look);
+    }
+    if (ending && (kit.name || kit.ending || kit.phone || kit.website || kit.social || logoOf(kit))) addEndSlide(p, call, kit);
+    if (speaker && (kit.speaker || kit.role)) addSpeakerName(p, call, kit);
+    if (logo && logoOf(kit) && kit.logoCorner !== 'none') p.clips.push(cornerLogo(p, kit));
+    keepBrandTogether(p);
+    return { say: [`Gave it the brand ${quoted(kit.name || 'Brand')}`, `מיתוג לפי ${quoted(kit.name || 'הערכה')}`] };
+  }
+});
+
+/** The name of who speaks in a box, and what they do under it. */
+function addSpeakerName(p, call, kit) {
+  const { h: H } = previewSize(p);
+  const ctx = document.getElementById('previewCanvas').getContext('2d');
+  const startMs = Math.min(600, Math.max(0, mainEndMs(p) - 1000));
+  let posY = 0.68;
+  [[kit.speaker, 25, { bgColor: kit.main, color: inkOn(kit.main) }], [kit.role, 18, { bgColor: kit.back, color: readable(kit.text, kit.back) }]].forEach(([text, sizeSp, look], i) => {
+    if (!text) return;
+    const layer = { text, sizeSp, font: kit.font, ...look };
+    const half = measureTextLayer(ctx, layer, H).h / H / 2;
+    if (i && kit.speaker) posY += half;
+    const { textId } = call('addText', { ...layer, startMs: startMs + i * 150, durationMs: 4000 - i * 150, posY: Math.round(posY * 1000) / 1000, animIn: 'slide-up', animOut: 'fade' });
+    p.textLayers.find(tl => tl.id === textId).part = 'brandName';
+    posY += half + 0.008;
+  });
+}
 
 defineOperation('addBeforeAfter', {
   about: 'Adds two photos one after the other, each with its label.',
@@ -1610,7 +1691,7 @@ defineOperation('addBeforeAfter', {
       { type: 'image', mediaKey: afterKey, name: t('afterName'), durationMs: CARD_MS, transitionIn: 'fade' }
     ].map(clip => call('addClip', clip));
     clips.forEach(({ startMs }, i) => call('addText', {
-      text: i ? afterLabel : beforeLabel, startMs, durationMs: CARD_MS, posY: 0.12, sizeSp: 30, color: i ? BRAND_ACCENT : BRAND_WHITE, bgColor: '#000000CC'
+      text: i ? afterLabel : beforeLabel, startMs, durationMs: CARD_MS, posY: 0.12, sizeSp: 30, color: i ? (p.brand || BRAND_COLORS).main : '#FFFFFF', bgColor: '#000000CC'
     }));
     return { say: ['Added a before and after pair', 'הוספת זוג לפני ואחרי'], result: { clipIds: clips.map(c => c.clipId) }, select: ['clip', clips[0].clipId] };
   }

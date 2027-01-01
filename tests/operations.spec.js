@@ -11,6 +11,7 @@ async function open(page) {
   await expect(page.locator('#viewEditor')).toBeVisible();
   await page.evaluate(() => document.fonts.load(textFont({}, 30), 'אa').then(() => {})); // lines are broken by their width in this font
   await page.evaluate(() => {
+    Object.assign(state.brand, { name: 'Studio', phone: '050-0000000', website: 'example.com' });
     const p = activeProject();
     const clip = (id, type, durationMs, extra) => Object.assign(newMediaClip(type, { name: id }, { durationMs, transitionIn: 'none' }, {}), { id }, extra);
     Object.assign(p, {
@@ -151,6 +152,11 @@ const CASES = {
   setFormat: [{ format: '16:9' }, (p) => expect([p.outW, p.outH]).toEqual([1920, 1080])],
   renameProject: [{ name: ' שיעור 5 ' }, (p) => expect(p.name).toBe('שיעור 5')],
   removeAsset: [{ mediaKey: 'film' }, (p) => expect(p.clips.map((c) => c.id)).toEqual(['scene', 'photo', 'small'])],
+  applyBrand: [{}, (p) => {
+    expect(p.brand).toMatchObject({ main: '#FF7A1A', text: '#FFFFFF', font: 'sans' });
+    expect(byId(p, 'title')).toMatchObject({ color: '#FFFFFF', font: 'sans' });
+    expect(p.captionLook).toMatchObject({ color: '#FFFFFF', stroke: 2.5 });
+  }],
   addBrandCards: [{}, (p) => {
     expect(p.clips.at(-1)).toMatchObject({ type: 'color', startMs: 12000, durationMs: 3000 });
     expect(p.textLayers.filter((l) => l.startMs >= 12000).map((l) => l.startMs)).toEqual([12000, 12200, 12400]);
