@@ -55,7 +55,7 @@ async function pictureAt(p, timeMs, shortSide) {
     }
     if (exportInProgress) fail('exporting', 'a video is being exported. Try again when it is done', 'מתבצע ייצוא של וידאו. נסו שוב כשיסתיים');
     exportPictures = now;
-    try { renderPreviewFrame({ canvas, clean: true, scale, timeMs }); } finally { exportPictures = null; }
+    try { renderPreviewFrame({ project: p, canvas, clean: true, scale, timeMs }); } finally { exportPictures = null; }
     return canvas;
   } finally {
     for (const all of open) await all.return().catch(() => {});
@@ -117,6 +117,42 @@ const AGENT_TOOLS = {
   findPauses: { about: 'Pauses in the speech, ready for cutRanges. Cuts nothing.', reads: true, args: FIND_PAUSES, run: (args) => window.novacut.findPauses(args) },
   findFillers: { about: 'Hesitations and words said twice, ready for cutRanges. Cuts nothing. What is not `sure` may be said on purpose.', reads: true, args: FIND_FILLERS, run: (args) => window.novacut.findFillers(args) },
   findZooms: { about: 'Sentences said with force, as arguments for addZoom.', reads: true, args: { style: optional(ARG.choice(Object.keys(ZOOM_STYLES), 'How often, and how near')) }, run: (args) => window.novacut.findZooms(args) },
+  findMoments: {
+    about: 'Parts of a talk that may stand alone, found by how they are said. It does not understand them: read the transcript, and bring your own to makeClip when you find better ones. Each has a title, its strongest sentence (hook), how it ends, and why it was picked.', reads: true,
+    args: { length: optional(ARG.choice(Object.keys(MOMENT_LENGTHS), 'short: 12 to 30 seconds, usual: 25 to 60, long: 55 to 150')), count: optional(ARG.whole(1, 20, 'The most to find. 8 if not given')) },
+    async run(args) {
+      if (!spokenWords(activeProject()).length) fail('noTranscript', 'nothing that is heard has a transcript: the person has to have it written first, under Captions', 'אין תמלול');
+      await measureLevels(activeProject()).catch(() => {});
+      return { ok: true, moments: findMoments(activeProject(), args) };
+    }
+  },
+  makeClip: {
+    about: 'Makes a new project of one part of the open one, which stays as it is: vertical, without pauses and hesitations, with captions, zooms, a cover and the text of a post. Keep the point and its conclusion inside. Start and end between sentences. hookFromMs and hookToMs are a sentence of the part that is strong enough to open with.',
+    args: {
+      fromMs: ARG.ms('Where the part starts'), toMs: ARG.ms('Where it ends'), title: ARG.text(100, 'Its title, in the language of the talk, true to what is said'),
+      hookFromMs: optional(ARG.ms('Where the sentence to open with starts')), hookToMs: optional(ARG.ms('Where it ends')), post: optional(ARG.text(5000, 'The text of the post')),
+      question: optional(ARG.text(300, 'A question that is asked in the talk, for a card at the beginning')), viewerQuestion: optional(ARG.text(300, 'A question that a viewer really sent, given to you by the person. Never your own')),
+      pace: optional(ARG.choice(Object.keys(AUTO_PACES), 'fast if not given')), format: optional(ARG.choice(FORMATS.map(([w, h]) => ratioString(w, h)), '9:16 if not given'))
+    },
+    async run({ question, viewerQuestion, pace, format, ...moment }) {
+      const p = activeProject();
+      if (moment.toMs - moment.fromMs < 3000 || moment.fromMs >= videoDurationMs(p)) fail('emptyRange', 'the part must be at least 3 seconds long, and inside the video', 'הקטע קצר מדי, או מחוץ לסרטון', 'toMs');
+      await measureLevels(p).catch(() => {});
+      const text = viewerQuestion || question;
+      if (text) noHandles(text);
+      const made = await makeClip(p, { ...moment, toMs: Math.min(moment.toMs, videoDurationMs(p)) }, { pace, format, card: text ? { text, from: viewerQuestion ? 'viewer' : 'talk' } : null });
+      if (!made) fail('storageFull', 'there is no room for another project in this browser', 'אין מקום לעוד פרויקט');
+      showToast(`${t('by_agent')}: ${t('clipMade')}`);
+      return { ok: true, project: { id: made.id, name: made.name, durationMs: videoDurationMs(made) }, note: 'It is a new project in the list of projects. The open project did not change.' };
+    }
+  },
+  styles: {
+    about: 'The looks that the person saved from videos they liked. `steps` give the open project that look, ready for the tool batch. `house` marks their house style: use it unless they say otherwise.', reads: true,
+    run() {
+      const { list, house } = readStyles();
+      return { ok: true, styles: list.map(x => ({ name: x.name, house: x.id === house, steps: styleSteps(activeProject(), x.look) })) };
+    }
+  },
   measureVoice: { about: 'Listens to a recording and says how to clean its voice: `settings` are the arguments for cleanVoice.', reads: true, args: MEASURE_VOICE, run: (args) => window.novacut.measureVoice(args) },
   findStock: { about: 'Looks for free films and pictures on Wikimedia Commons. The words of the search go there.', reads: true, outside: true, args: FIND_STOCK, run: (args) => window.novacut.findStock(args) },
   getStock: { about: 'Brings a file that findStock found, and answers with `steps` for the tool batch, which lay it over the video with its credit.', outside: true, args: GET_STOCK, run: (args) => window.novacut.getStock(args) },

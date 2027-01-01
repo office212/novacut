@@ -462,3 +462,48 @@ function forgetChanges(projectId) {
   changeLogs.delete(projectId);
   try { localStorage.removeItem(CHANGES_KEY + projectId); } catch (e) {}
 }
+
+/**
+ * Several steps of which each depends on the one before: they are tried on a copy, and then done for real as one change.
+ * do() answers whether a step could be done: what a standing rule forbids is left out, and listed in `skipped`.
+ */
+function draftEdit(p) {
+  const seed = uid().slice(3);
+  const steps = [];
+  const skipped = [];
+  let now = JSON.parse(JSON.stringify(p));
+  return {
+    get project() { return now; },
+    steps, skipped,
+    do(operation, args) {
+      const next = JSON.parse(JSON.stringify(now));
+      const step = { operation, args: JSON.parse(JSON.stringify(args)) };
+      try {
+        withIds(seed, (begin) => { begin(steps.length); runWhole(next, JSON.parse(JSON.stringify(step)), steps.length, steps.length + 1); });
+        checkRules(now, next);
+      } catch (e) {
+        if (!(e instanceof OperationError)) throw e;
+        skipped.push({ operation, code: e.code, reason: e.reason });
+        return false;
+      }
+      now = next;
+      steps.push(step);
+      return true;
+    },
+    /** Does all of it in the project, and returns the change. Null if there is nothing to do, or it can't be done. */
+    commit(label) {
+      const done = steps.length ? editTogether(steps, { source: 'automatic', projectId: p.id, seed, label }) : null;
+      return done && done.change;
+    }
+  };
+}
+
+/** Puts a new project in the list. Returns it, or null when there is no room for it. */
+function addProject(raw) {
+  const p = normalizeProject(raw);
+  state.projects.unshift(p);
+  if (saveProjects()) return p;
+  state.projects.splice(state.projects.indexOf(p), 1);
+  saveProjects();
+  return null;
+}

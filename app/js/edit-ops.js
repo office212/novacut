@@ -631,6 +631,25 @@ defineOperation('resetClipAdjustments', {
   }
 });
 
+defineOperation('styleClips', {
+  about: 'Gives every clip of the main track the same light, colors and fit, and the same transition between clips of different recordings. Cuts inside one recording, where a pause was taken out, get no transition.',
+  args: allOptional(Object.fromEntries(['filter', 'fit', 'brightness', 'contrast', 'saturation', 'warmth', 'hue', 'vignette', 'grain', 'transitionIn', 'transitionMs'].map(key => [key, CLIP_FIELDS[key]]))),
+  run(p, args) {
+    const { transitionIn, transitionMs, ...look } = changesIn(args);
+    const main = mainClips(p);
+    if (!main.length) fail('noClips', 'the project has no clips', 'אין קליפים בפרויקט');
+    main.forEach((c, i) => {
+      Object.assign(c, look);
+      if (!i || !joinsOthers(main[i - 1], c)) return;
+      if (transitionIn !== undefined) c.transitionIn = transitionIn;
+      if (transitionMs !== undefined) c.transitionMs = transitionMs;
+    });
+    relayoutMainClips(p);
+    const [en, he] = fieldWords(args);
+    return { say: [`Style of all clips: ${en}`, `סגנון של כל הקליפים: ${he}`], result: { clips: main.length } };
+  }
+});
+
 defineOperation('setLookForAll', {
   about: 'Gives every clip the same look. A logo stays as it is.',
   args: { filter: CLIP_FIELDS.filter },
@@ -738,6 +757,7 @@ defineOperation('updateText', {
   run(p, args) {
     const layer = findItem(p, args.textId, 'textId', ['text']).item;
     const fields = changesIn(args, 'textId');
+    if (layer.card && fields.text) noHandles(fields.text);
     Object.assign(layer, fields);
     const main = layer.under && 'text' in fields && p.textLayers.find(tl => tl.id === layer.under);
     if (main) Object.assign(layer, { source: printOf(main.text), checked: true }); // somebody looked at it
@@ -1272,6 +1292,89 @@ defineOperation('addMarker', {
   run(p, { atMs }) {
     p.markers = (p.markers || []).concat(atMs);
     return { say: [`Marker at ${moment(atMs)}`, `סימנייה ב־${moment(atMs)}`] };
+  }
+});
+
+/********************************************************************
+ * CLIPS FROM A TALK (see moments.js)
+ ********************************************************************/
+/** Makes the video of these stretches, one after the other. A stretch can come twice: its second copy gets ids of its own. */
+function keepRanges(p, ranges) {
+  const total = projectDurationMs(p);
+  const source = JSON.stringify(p);
+  const used = new Set();
+  const made = { clips: [], textLayers: [], shapes: [], audioTracks: [], markers: [] };
+  let at = 0;
+  ranges.forEach(({ fromMs, toMs }) => {
+    const q = JSON.parse(source);
+    if (toMs < total) cutTime(q, toMs, total);
+    if (fromMs > 0) cutTime(q, 0, fromMs);
+    relayoutMainClips(q);
+    const names = new Map();
+    LANES.forEach(({ list }) => q[list].forEach((item) => { if (used.has(item.id)) names.set(item.id, uid()); used.add(item.id); }));
+    const [first] = mainClips(q);
+    if (first) first.transitionIn = 'none';
+    LANES.forEach(({ list }) => q[list].forEach((item) => {
+      item.startMs += at;
+      if (names.has(item.id)) item.id = names.get(item.id);
+      if (names.has(item.under)) item.under = names.get(item.under);
+      made[list].push(item);
+    }));
+    made.markers.push(...q.markers.map(m => m + at));
+    at += mainClips(q).length ? mainEndMs(q) : toMs - fromMs;
+  });
+  Object.assign(p, made);
+  relayoutMainClips(p);
+  keepSomeClip(p);
+}
+
+defineOperation('keepRanges', {
+  about: 'Makes the video of some stretches of it only, in the order they are given: everything else goes. To open on the strongest sentence, give it first, and then the whole part it comes from.',
+  args: { ranges: ARG.list(ARG.object({ fromMs: ARG.ms('Where it starts'), toMs: ARG.ms('Where it ends') }), 50, 'What to keep, in the new order') },
+  run(p, { ranges }) {
+    const total = projectDurationMs(p);
+    ranges.forEach((r, i) => {
+      if (r.toMs - r.fromMs < MIN_ITEM_MS) fail('emptyRange', '"toMs" must be after "fromMs"', '"toMs" צריך להיות אחרי "fromMs"', `ranges[${i}].toMs`);
+      if (r.fromMs >= total) fail('pastTheEnd', `the video is ${total} ms long`, `אורך הסרטון ${total} מילישניות`, `ranges[${i}].fromMs`);
+    });
+    keepRanges(p, ranges);
+    const [en, he] = countOf(ranges.length, 'part', 'parts', 'קטע אחד', 'קטעים');
+    return { say: [`Kept ${en} of the video, ${moment(videoDurationMs(p))}`, `נשארו ${he} מהסרטון, ${moment(videoDurationMs(p))}`], result: { durationMs: videoDurationMs(p) }, seekMs: 0 };
+  }
+});
+
+/** A card shows no name: nobody can say who asked. */
+function noHandles(text) {
+  if (/(^|\s)@[\p{L}\p{N}_.]{2,}/u.test(text)) fail('noNames', 'a question card shows no user name: give the question alone', 'כרטיס שאלה לא מציג שם משתמש: צריך לתת רק את השאלה', 'text');
+}
+
+defineOperation('addQuestionCard', {
+  about: 'Puts a question on the picture as a card, usually at the beginning. Its label says what it is and can\'t be taken off. "viewer" is only for a question that a viewer really asked, in their words; for a question that is asked in the talk use "talk". It never shows a user name.',
+  args: {
+    text: ARG.text(300, 'The question'), from: ARG.choice(['viewer', 'talk'], 'Who asked it'), startMs: optional(ARG.ms('Where it starts. 0 if not given')),
+    durationMs: optional(ARG.ms('How long it stays. By its length if not given', MIN_ITEM_MS)), posY: optional(ARG.number(0, 1, 'Its center, 0 top to 1 bottom. 0.3 if not given'))
+  },
+  run(p, { text, from, startMs = 0, durationMs, posY = 0.3 }) {
+    if (!text.trim()) fail('badArgument', '"text" must not be empty', 'השאלה לא יכולה להיות ריקה', 'text');
+    noHandles(text);
+    const layer = {
+      id: uid(), text: '', startMs, durationMs: durationMs || Math.max(2500, Math.min(6000, 1200 + wordsIn(text).length * 350)), posX: 0.5, posY, sizeSp: text.length > 90 ? 18 : 23,
+      color: '#131316', bgColor: '#FFFFFF', font: 'sans', animIn: 'pop', animOut: 'fade', card: from
+    };
+    layer.text = breakLines(p, layer, text.trim());
+    p.textLayers.push(layer);
+    return { say: [`Question card: ${quoted(text.trim())}`, `כרטיס שאלה: ${quoted(text.trim())}`], result: { textId: layer.id }, select: ['text', layer.id] };
+  }
+});
+
+defineOperation('setPost', {
+  about: 'Keeps what goes with the video when it is published: a title, the text of the post, and the moment of the cover picture. Nothing is published by this.',
+  args: { title: optional(ARG.text(100, 'The title, also on the cover', 0)), text: optional(ARG.text(5000, 'The text of the post', 0)), coverAtMs: optional(ARG.ms('The moment of the video that the cover shows')) },
+  run(p, fields) {
+    if (!Object.keys(fields).length) fail('nothingToChange', 'say what to change', 'צריך לומר מה לשנות');
+    p.post = cleanPost({ ...p.post, ...fields });
+    const words = [['title', 'title', 'כותרת'], ['text', 'text', 'טקסט'], ['coverAtMs', 'cover', 'תמונת שער']].filter(([key]) => key in fields);
+    return { say: [`For the post: ${words.map(w => w[1]).join(', ')}`, `לפוסט: ${words.map(w => w[2]).join(', ')}`] };
   }
 });
 

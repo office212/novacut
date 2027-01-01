@@ -156,6 +156,18 @@ const CASES = {
     expect(p.clips.slice(-2)).toMatchObject([{ imgKey: 'pic', startMs: 12000 }, { imgKey: 'pic', startMs: 15000, transitionIn: 'fade' }]);
     expect(p.textLayers.slice(-2).map((l) => [l.text, l.startMs])).toEqual([['BEFORE', 12000], ['AFTER', 15000]]);
   }],
+  keepRanges: [{ ranges: [{ fromMs: 8000, toMs: 9000 }, { fromMs: 500, toMs: 3000 }, { fromMs: 8000, toMs: 9000 }] }, (p) => {
+    expect(p.clips.filter((c) => !c.pip).map((c) => [c.name, c.startMs, c.durationMs, c.srcStartMs || 0])).toEqual([['video', 0, 1000, 6000], ['scene', 1000, 2500, 500], ['video', 3500, 1000, 6000]]);
+    expect(p.textLayers.filter((x) => x.text === 'last').map((x) => x.startMs)).toEqual([0, 3500]);
+    expect(new Set([...p.clips, ...p.textLayers, ...p.audioTracks].map((x) => x.id)).size).toBe(p.clips.length + p.textLayers.length + p.audioTracks.length);
+    expect(p.markers).toEqual([1500]);
+  }],
+  styleClips: [{ filter: 'cinema', warmth: 0.2, transitionIn: 'fade', transitionMs: 400 }, (p) => {
+    expect(p.clips.filter((c) => !c.pip).map((c) => [c.filter, c.warmth, c.transitionIn])).toEqual([['cinema', 0.2, 'none'], ['cinema', 0.2, 'fade'], ['cinema', 0.2, 'fade']]);
+    expect(p.clips.find((c) => c.pip).filter).not.toBe('cinema');
+  }],
+  addQuestionCard: [{ text: 'מה עושים אם there is no time?', from: 'viewer' }, (p) => expect(p.textLayers.at(-1)).toMatchObject({ card: 'viewer', startMs: 0, posY: 0.3 })],
+  setPost: [{ title: 'כותרת', text: 'text #tag', coverAtMs: 1500 }, (p) => expect(p.post).toEqual({ title: 'כותרת', text: 'text #tag', coverAtMs: 1500 })],
   addNote: [{ atMs: 5000, text: 'להזיז למעלה, please', mark: { shape: 'box', points: [[0.1, 0.1], [0.5, 0.4]] } }, (p) => {
     expect(p.notes.at(-1)).toMatchObject({ atMs: 5000, text: 'להזיז למעלה, please', state: 'draft', mark: { shape: 'box' } });
   }],

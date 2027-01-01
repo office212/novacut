@@ -260,11 +260,24 @@ function magicEdit(p, style, opts = {}) {
   return cut.length;
 }
 
-/** Looks at the recordings that were not looked at yet, then makes the cut. */
-async function runMagic(p, style, opts, body) {
+/** Looks at the recordings that were not looked at yet. goesOn() false stops it. */
+async function lookAtVideos(p, onStep = () => {}, goesOn = () => true) {
   const videos = (p.clips || []).filter(c => c.type === 'video' && c.mediaKey && !magicScores.has(c.mediaKey));
   const keys = [...new Set(videos.map(c => c.mediaKey))];
-  if (keys.length) {
+  for (const [i, key] of keys.entries()) {
+    onStep(i, keys.length);
+    magicScores.set(key, await analyzeVideo(key, videos.find(c => c.mediaKey === key).sourceDurationMs));
+    if (!goesOn()) return false;
+  }
+  return true;
+}
+
+/** The arguments that keep the standing rules. */
+const magicWithRules = (p) => ({ music: !(ruleHolds('noMusicUnderSpeech') && speechSpans(p).length), sfxOnce: ruleHolds('sfxOnce') });
+
+/** Looks at the recordings, then makes the cut. */
+async function runMagic(p, style, opts, body) {
+  const begin = () => {
     body.innerHTML = `
       <div class="magic-progress" role="status">
         <span class="magic-orb">${icon('wand-sparkles')}</span>
@@ -272,14 +285,14 @@ async function runMagic(p, style, opts, body) {
         <span class="hint mono" id="magicStep" dir="ltr"></span>
         <div class="progress"><div id="magicBar"></div></div>
       </div>`;
-    for (const [i, key] of keys.entries()) {
-      body.querySelector('#magicStep').textContent = `${i + 1} / ${keys.length}`;
-      body.querySelector('#magicBar').style.width = `${Math.round(100 * (i + 0.5) / keys.length)}%`;
-      magicScores.set(key, await analyzeVideo(key, videos.find(c => c.mediaKey === key).sourceDurationMs));
-      if (!body.isConnected || document.getElementById('modalBackdrop').classList.contains('hidden') || activeProject() !== p) return;
-    }
-  }
-  const done = edit('magicEdit', { style: style.id, targetMs: opts.targetMs, title: opts.title, sfx: opts.sfx, take: opts.seed, music: !(ruleHolds('noMusicUnderSpeech') && speechSpans(p).length), sfxOnce: ruleHolds('sfxOnce') }, { source: 'automatic' });
+  };
+  const goesOn = await lookAtVideos(p, (i, count) => {
+    if (!i) begin();
+    body.querySelector('#magicStep').textContent = `${i + 1} / ${count}`;
+    body.querySelector('#magicBar').style.width = `${Math.round(100 * (i + 0.5) / count)}%`;
+  }, () => body.isConnected && !document.getElementById('modalBackdrop').classList.contains('hidden') && activeProject() === p);
+  if (!goesOn) return;
+  const done = edit('magicEdit', { style: style.id, targetMs: opts.targetMs, title: opts.title, sfx: opts.sfx, take: opts.seed, ...magicWithRules(p) }, { source: 'automatic' });
   closeModal();
   if (!done) return;
   lastMagic = { projectId: p.id, style: style.id, opts };
