@@ -1553,8 +1553,12 @@ defineOperation('answerNote', {
  ********************************************************************/
 defineOperation('setFormat', {
   about: 'Changes the shape of the picture: 9:16 for Reels, TikTok and Shorts, 16:9 for YouTube, 1:1 or 4:5 for a feed.',
-  args: { format: ARG.choice(FORMATS.map(([w, h]) => ratioString(w, h)), 'Width to height') },
-  run(p, { format }) {
+  args: {
+    format: ARG.choice(FORMATS.map(([w, h]) => ratioString(w, h)), 'Width to height'),
+    fit: optional({ ...CLIP_FIELDS.fit, description: `How every clip of the main track fits in it from now on. ${CLIP_FIELDS.fit.description}` })
+  },
+  run(p, { format, fit }) {
+    if (fit) mainClips(p).filter(c => c.type === 'image' || c.type === 'video').forEach((c) => { c.fit = fit; });
     [p.outW, p.outH] = FORMATS.find(([w, h]) => ratioString(w, h) === format);
     return { say: [`Format: \u2066${format}\u2069`, `פורמט: \u2066${format}\u2069`] };
   }
@@ -1678,9 +1682,8 @@ defineOperation('useTemplate', {
     const { format, fit, captions, title: look, titleMs } = TEMPLATES[template];
     const kit = brandKit({ brandId });
     const old = p.textLayers.find(tl => tl.part === 'title');
-    call('setFormat', { format });
+    call('setFormat', { format, fit });
     p.template = template;
-    mainClips(p).filter(c => c.type === 'image' || c.type === 'video').forEach((c) => { c.fit = fit; });
     const { look: style, ...place } = captions;
     const words = captionLookArgs({ captionLook: {} }, style);
     p.captionLook = { ...words, font: 'sans', ...place };

@@ -158,38 +158,67 @@ function buildCssFilter(c, forceOriginal = false, px = 1) {
   return parts.join(' ') || 'none';
 }
 
-function drawClipVisual(ctx, c, sourceMs, W, H) {
+const sizeOfMedia = (media) => [media.videoWidth || media.naturalWidth || media.width, media.videoHeight || media.naturalHeight || media.height];
+
+/** The picture of a photo or a video at a moment of its file, with what is taken out of it already gone. Null while it loads. */
+function clipPicture(c, sourceMs, W, H, forceOriginal) {
+  const media = c.type === 'video' ? (exportPictures ? exportPictures.get(c.id) : clipVideo(c, sourceMs)) : clipImage(c);
+  if (!media || forceOriginal || !c.chromaKey) return media || null;
+  const [mw, mh] = sizeOfMedia(media);
+  const k = Math.min(1, Math.max(W / mw, H / mh) * chromaScale); // no larger than it is shown
+  return keyedOut(Math.max(1, Math.round(mw * k)), Math.max(1, Math.round(mh * k)), (ctx, w, h) => ctx.drawImage(media, 0, 0, w, h));
+}
+
+/** Draws something on a canvas of this size and takes what is green out of it. */
+function keyedOut(w, h, draw) {
+  if (!_chromaCanvas) {
+    _chromaCanvas = document.createElement('canvas');
+    _chromaCtx = _chromaCanvas.getContext('2d', { willReadFrequently: true });
+  }
+  if (_chromaCanvas.width !== w || _chromaCanvas.height !== h) { _chromaCanvas.width = w; _chromaCanvas.height = h; }
+  _chromaCtx.clearRect(0, 0, w, h);
+  draw(_chromaCtx, w, h);
+  applyChromaKey(_chromaCanvas, w, h);
+  return _chromaCanvas;
+}
+
+const BACKDROP_PX = 108; // the short side of the blurred copy
+let backdropCanvas = null;
+/**
+ * A picture, large and out of focus, for behind the whole one. It is made small, always at the same size, and then
+ * stretched: this is fast, and the same in the preview and in an export of any size.
+ */
+function backdropOf(media, W, H) {
+  const k = BACKDROP_PX / Math.min(W, H);
+  const [w, h] = [Math.round(W * k), Math.round(H * k)];
+  backdropCanvas = backdropCanvas || document.createElement('canvas');
+  if (backdropCanvas.width !== w || backdropCanvas.height !== h) { backdropCanvas.width = w; backdropCanvas.height = h; }
+  const ctx = backdropCanvas.getContext('2d');
+  const [mw, mh] = sizeOfMedia(media);
+  const cover = Math.max(w / mw, h / mh) * 1.18;
+  ctx.clearRect(0, 0, w, h);
+  ['brightness(62%)', `blur(${(BACKDROP_PX * 0.045).toFixed(2)}px) brightness(62%)`].forEach((filter) => { // the first is for the edges, where a blur lets through
+    ctx.filter = filter;
+    ctx.drawImage(media, (w - mw * cover) / 2, (h - mh * cover) / 2, mw * cover, mh * cover);
+  });
+  ctx.filter = 'none';
+  return backdropCanvas;
+}
+
+/** Whether a clip has that copy of itself behind it, as large as the frame wherever the picture itself is. */
+const hasBackdrop = (c) => c.fit === 'blur' && (c.type === 'image' || c.type === 'video') && !isFreeOverlay(c);
+
+function drawClipVisual(ctx, c, sourceMs, W, H, forceOriginal = false) {
   if (c.type === 'color') {
     ctx.fillStyle = c.src || '#6366F1';
     ctx.fillRect(0, 0, W, H);
   } else if (c.type === 'image' || c.type === 'video') {
-    const isVideo = c.type === 'video';
-    const media = isVideo ? (exportPictures ? exportPictures.get(c.id) : clipVideo(c, sourceMs)) : clipImage(c);
-    if (media) {
-      const mw = media.videoWidth || media.naturalWidth || media.width;
-      const mh = media.videoHeight || media.naturalHeight || media.height;
-      const place = (scale) => ctx.drawImage(media, (W - mw * scale) / 2, (H - mh * scale) / 2, mw * scale, mh * scale);
-      const cover = Math.max(W / mw, H / mh);
-      if (!c.fit || c.fit === 'fill') {
-        place(cover);
-      } else {
-        if (c.fit === 'blur') {
-          // The same picture, large and out of focus, fills what the whole picture leaves empty.
-          const m = ctx.getTransform();
-          const own = ctx.filter && ctx.filter !== 'none' ? ctx.filter + ' ' : '';
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(0, 0, W, H);
-          ctx.clip();
-          ctx.filter = `${own}blur(${(Math.min(W, H) * 0.045 * Math.hypot(m.a, m.b)).toFixed(2)}px) brightness(62%)`;
-          place(cover * 1.18);
-          ctx.restore();
-        }
-        place(Math.min(W / mw, H / mh));
-      }
-    } else {
-      drawMissingMedia(ctx, c, W, H);
-    }
+    const media = clipPicture(c, sourceMs, W, H, forceOriginal);
+    if (!media) { drawMissingMedia(ctx, c, W, H); return; }
+    const [mw, mh] = sizeOfMedia(media);
+    const scale = (!c.fit || c.fit === 'fill' ? Math.max : Math.min)(W / mw, H / mh);
+    if (c.fit === 'blur' && !hasBackdrop(c)) ctx.drawImage(backdropOf(media, W, H), 0, 0, W, H);
+    ctx.drawImage(media, (W - mw * scale) / 2, (H - mh * scale) / 2, mw * scale, mh * scale);
   } else {
     drawProceduralScene(ctx, c.scenePreset || 'neonCity', sourceMs, W, H);
   }
@@ -199,9 +228,14 @@ function drawSingleClipContent(ctx, c, localMs, W, H, forceOriginal = false) {
   ctx.save();
   const m = ctx.getTransform();
   const pose = clipPose(c, localMs);
+  const sourceMs = clipSourceMs(c, localMs);
   ctx.filter = buildCssFilter(c, forceOriginal, Math.hypot(m.a, m.b));
   // Multiply: a transition may already be fading this clip in.
   ctx.globalAlpha *= pose.opacity;
+  if (hasBackdrop(c)) {
+    const media = clipPicture(c, sourceMs, W, H, true);
+    if (media) ctx.drawImage(backdropOf(media, W, H), 0, 0, W, H);
+  }
 
   const cx = W / 2 + pose.posX * (W / 2);
   const cy = H / 2 + pose.posY * (H / 2);
@@ -215,25 +249,10 @@ function drawSingleClipContent(ctx, c, localMs, W, H, forceOriginal = false) {
   ctx.scale(pose.scale, pose.scale);
   ctx.translate(-W / 2, -H / 2);
 
-  const sourceMs = clipSourceMs(c, localMs);
-
-  if (c.chromaKey && !forceOriginal) {
-    const cw = Math.max(1, Math.round(W * chromaScale));
-    const ch = Math.max(1, Math.round(H * chromaScale));
-    if (!_chromaCanvas) {
-      _chromaCanvas = document.createElement('canvas');
-      _chromaCtx = _chromaCanvas.getContext('2d', { willReadFrequently: true });
-    }
-    if (_chromaCanvas.width !== cw || _chromaCanvas.height !== ch) {
-      _chromaCanvas.width = cw;
-      _chromaCanvas.height = ch;
-    }
-    _chromaCtx.clearRect(0, 0, cw, ch);
-    drawClipVisual(_chromaCtx, c, sourceMs, cw, ch);
-    applyChromaKey(_chromaCanvas, cw, ch);
-    ctx.drawImage(_chromaCanvas, 0, 0, W, H);
+  if (c.chromaKey && !forceOriginal && c.type !== 'image' && c.type !== 'video') {
+    ctx.drawImage(keyedOut(Math.max(1, Math.round(W * chromaScale)), Math.max(1, Math.round(H * chromaScale)), (own, w, h) => drawClipVisual(own, c, sourceMs, w, h)), 0, 0, W, H);
   } else {
-    drawClipVisual(ctx, c, sourceMs, W, H);
+    drawClipVisual(ctx, c, sourceMs, W, H, forceOriginal);
   }
   ctx.restore();
 

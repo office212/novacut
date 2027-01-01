@@ -11,7 +11,7 @@ function pictureSize(c, W, H) {
   const mw = media && (media.videoWidth || media.naturalWidth || media.width);
   const mh = media && (media.videoHeight || media.naturalHeight || media.height);
   if (!mw || !mh) return { w: W, h: H };
-  const k = c.fit === 'fit' ? Math.min(W / mw, H / mh) : c.fit === 'blur' ? 0 : Math.max(W / mw, H / mh);
+  const k = c.fit === 'fit' || hasBackdrop(c) ? Math.min(W / mw, H / mh) : c.fit === 'blur' ? 0 : Math.max(W / mw, H / mh);
   return k ? { w: mw * k, h: mh * k } : { w: W, h: H };
 }
 

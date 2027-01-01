@@ -83,6 +83,8 @@ const I18N_UI = {
   'choice_slide-down': ['החלקה למטה', 'Slide down', 'Bajar', 'Vers le bas', 'Runterschieben'],
   applyTransitionAll: ['החל את המעבר על כל הקליפים', 'Use this transition on every clip', 'Usar esta transición en todos los clips', 'Utiliser cette transition partout', 'Diesen Übergang für alle Clips'],
   fitLabel: ['התאמה לפריים', 'Fit in frame', 'Ajuste al cuadro', 'Ajustement au cadre', 'Einpassen'],
+  fitAll: ['איך כל הקליפים יושבים בפריים', 'How all clips fit in the frame', 'Cómo encajan todos los clips', 'Comment tous les clips tiennent dans le cadre', 'Wie alle Clips in das Bild passen'],
+  fitAllHint: ['מילוי חותך את הקצוות. רקע מטושטש מראה את כל התמונה, בלי פסים שחורים.', 'Fill crops the edges. A blurred back shows the whole picture, without black bars.', 'Llenar recorta los bordes. El fondo borroso muestra la imagen entera, sin franjas negras.', 'Remplir coupe les bords. Le fond flou montre l\'image entière, sans bandes noires.', 'Füllen schneidet die Ränder ab. Unscharf zeigt das ganze Bild, ohne schwarze Balken.'],
   fit_fill: ['מילוי', 'Fill', 'Llenar', 'Remplir', 'Füllen'],
   fit_blur: ['רקע מטושטש', 'Blurred back', 'Fondo borroso', 'Fond flou', 'Unscharf'],
   fit_fit: ['התמונה כולה', 'Whole picture', 'Imagen entera', 'Image entière', 'Ganzes Bild'],

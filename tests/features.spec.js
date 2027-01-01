@@ -130,6 +130,57 @@ test('a wide picture can fill the frame, sit on a blurred copy of itself, or be 
   expect(blurMid[0]).toBeGreaterThan(240);
 });
 
+test('the blurred copy fills the frame wherever the picture goes, and is the same in the preview and in an export', async ({ page }) => {
+  await open(page);
+  await importImages(page, ['#FF0000']);
+  await onlyImages(page);
+  const result = await page.evaluate(() => {
+    // A picture with an edge in it, so a blur of another size would be seen.
+    const cv = Object.assign(document.createElement('canvas'), { width: 1600, height: 900 });
+    const c2 = cv.getContext('2d');
+    ['#FF0000', '#00FF00', '#0000FF', '#FFFFFF', '#FF00FF'].forEach((color, i) => { c2.fillStyle = color; c2.fillRect(i * 320, 0, 320, 900); });
+    const clip = activeProject().clips[0];
+    exportPictures = new Map([[clip.id, cv]]);
+    Object.assign(clip, { type: 'video', mediaKey: clip.imgKey, fit: 'blur', brightness: 0.1, filter: 'warm' });
+    const draw = (scale) => {
+      const canvas = document.createElement('canvas');
+      renderPreviewFrame({ canvas, clean: true, scale, timeMs: 1000 });
+      const small = Object.assign(document.createElement('canvas'), { width: 90, height: 160 });
+      const ctx = small.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(canvas, 0, 0, 90, 160);
+      return ctx.getImageData(0, 0, 90, 160).data;
+    };
+    const row = (i) => Math.floor(i / 4 / 90);
+    const most = (a, b) => a.reduce((worst, v, i) => (row(i) > 48 && row(i) < 112 ? worst : Math.max(worst, Math.abs(v - b[i]))), 0); // the sharp picture is between these rows
+    const darkest = (d) => { let low = 999; for (let i = 0; i < d.length; i += 4) low = Math.min(low, d[i] + d[i + 1] + d[i + 2]); return low; };
+    const out = [{}, { scale: 0.5 }, { posX: 0.8, posY: -0.9 }, { rotation: 45, scale: 0.7 }].map((pose) => {
+      Object.assign(clip, { scale: 1, posX: 0, posY: 0, rotation: 0 }, pose);
+      const preview = draw(1);
+      return { apart: pose.posX || pose.rotation ? 0 : most(preview, draw(3)), darkest: darkest(preview) };
+    });
+    exportPictures = null;
+    return out;
+  });
+  result.forEach((x) => {
+    expect(x.apart).toBeLessThanOrEqual(3);
+    expect(x.darkest).toBeGreaterThan(60);
+  });
+});
+
+test('one choice changes how every clip fits in the frame', async ({ page }) => {
+  await open(page);
+  await importImages(page, ['#FF0000', '#00FF00']);
+  await onlyImages(page);
+  await page.evaluate(() => clearUndo());
+  await page.locator('#btnRatioTop').click();
+  await page.locator('#fitAll [data-value="blur"]').click();
+  expect((await page.evaluate(() => JSON.parse(JSON.stringify(activeProject())))).clips.map((c) => c.fit)).toEqual(['blur', 'blur']);
+  await expect(page.locator('#fitAll [data-value="blur"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => undo());
+  expect((await page.evaluate(() => JSON.parse(JSON.stringify(activeProject())))).clips.some((c) => c.fit === 'blur')).toBe(false);
+});
+
 test('every look and every transition draws, and a dip goes through black', async ({ page }) => {
   const errors = await open(page);
   await importImages(page, ['#FFAA66', '#0000FF']);

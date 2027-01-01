@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Web: brand kits, one for each client.** A kit has the names, the logo and its corner, three colors, a typeface, the style of the captions and the end slide. One press gives it all to a video, and titles, captions, question cards and covers that you add later follow it. Change the kit and press again to update the video.
 - **Web: ready templates** for YouTube, a Reel, a Short, TikTok, a podcast clip, a tutorial and a feed post: the shape of the picture, a title in its place, the place, size and style of the captions, and your brand. Start one from the home screen, or give one to the open video from the library.
 - **Web: covers in five designs,** in the colors, letters and logo of your brand. The title is suggested from what is said, the picture is the sharpest one, and you can change all of it: drag the title on the cover, or use the sliders.
+- Web: one choice in the format menu sets how all clips fit in the frame. The blurred back now fills the whole frame wherever you move, turn or shrink the picture, draws faster, and is the same in the preview and in an export of any size.
 - Web: the end slide stays last when you add clips, and the logo stays for the whole video.
 - Web: titles and shapes move too. They have keyframes like clips, and every movement between two keyframes has its own easing: even, soft, slow start, slow end, a little too far and back, or a jump.
 - Web: blend modes and opacity for titles, shapes, small pictures and split screens.
