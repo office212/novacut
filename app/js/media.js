@@ -49,7 +49,7 @@ function isMediaKeyUsed(key) {
   if (key.startsWith(CUTOUT_KEY)) return isMediaKeyUsed(key.slice(CUTOUT_KEY.length)); // the outlines of a recording stay with it
   const inProject = (state.projects || []).some(proj =>
     (proj.clips || []).some(c => c.imgKey === key || c.mediaKey === key || c.backKey === key) ||
-    (proj.audioTracks || []).some(a => a.mediaKey === key) || (proj.notes || []).some(n => n.voiceKey === key)
+    (proj.audioTracks || []).some(a => a.mediaKey === key) || (proj.notes || []).some(n => n.voiceKey === key) || takesOf(proj).some(x => x.mediaKey === key)
   );
   return inProject || state.brands.some(kit => kit.logoKey === key) || reviewNeeds(key) || state.undoStack.concat(state.redoStack).some(step => step.json.includes(`"${key}"`));
 }

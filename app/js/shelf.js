@@ -229,10 +229,22 @@ function fillShelf(body, p) {
     if (canRecordVoice()) {
       const recBtn = makeButton(`btn block ${voiceRecording ? 'recording' : ''}`,
         `${voiceRecording ? '<span class="rec-dot"></span>' : icon('mic')}<span>${t(voiceRecording ? 'stopRecording' : 'recordVoice')}</span>`,
-        () => (voiceRecording ? stopVoiceOver() : startVoiceOver()));
+        () => (voiceRecording ? stopVoiceOver() : recordAtPlayhead()));
       recBtn.id = 'btnVoiceOver';
       body.appendChild(recBtn);
     }
+    const scriptBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('scroll-text')}</span>
+      <span class="list-text"><b>${t('scriptTitle')}</b><small>${t('scriptShort')}</small></span>
+    `, () => openScriptModal());
+    scriptBtn.id = 'btnScript';
+    body.appendChild(scriptBtn);
+    const sayBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('captions')}</span>
+      <span class="list-text"><b>${t('narrationTitle')}</b><small>${t('narrationShort')}</small></span>
+    `, () => openNarrationModal());
+    sayBtn.id = 'btnNarration';
+    body.appendChild(sayBtn);
     const voiceBtn = makeButton('list-row', `
       <span class="list-icon">${icon('audio-waveform')}</span>
       <span class="list-text"><b>${t('voiceTitle')}</b><small>${t('voiceSub')}</small></span>

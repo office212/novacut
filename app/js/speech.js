@@ -29,8 +29,8 @@ const ModelStore = (() => {
     return caches.open(SPEECH_CACHE);
   };
   const keyOf = (sha256) => new URL(`speech-parts/${sha256}`, location.href).href;
-  const partsOf = (id) => SPEECH_MODELS[id].files.flatMap(({ name, size, sha256 }) => sha256.map((sum, i) => ({
-    name, sum, from: i * MODEL_PART, size: Math.min(MODEL_PART, size - i * MODEL_PART), whole: sha256.length === 1
+  const partsOf = (id) => SPEECH_MODELS[id].files.flatMap(({ name, size, sha256, repo, commit }) => sha256.map((sum, i) => ({
+    name, sum, ...(repo ? { repo, commit } : {}), from: i * MODEL_PART, size: Math.min(MODEL_PART, size - i * MODEL_PART), whole: sha256.length === 1
   })));
   const stored = async () => new Set((await (await open()).keys()).map(request => request.url));
   const sumOf = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -52,7 +52,7 @@ const ModelStore = (() => {
   });
 
   async function fetchPart(model, part, signal, onBytes) {
-    const response = await fetch(addressOf(model, part.name), {
+    const response = await fetch(addressOf(part.repo ? part : model, part.name), {
       signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
       headers: part.whole ? {} : { Range: `bytes=${part.from}-${part.from + part.size - 1}` }
     });

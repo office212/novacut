@@ -133,6 +133,25 @@ Press *Text → Edit by text*. What was said stands beside the picture as text. 
 
 On a real Hebrew recording with added hiss and hum, the noise went from 22 to 43 dB below the voice, and the loudness came within 0.4 of what was asked for. A room with an echo, or people talking in the background, is another matter: that stays.
 
+## Say it yourself, or have it read
+
+Press *Audio → Script and teleprompter*, write what you want to say, and read it from the screen while the microphone records and the video plays along. Every recording is kept as a take. Hear them, and choose the one that is used.
+
+<p align="center">
+  <img src="docs/assets/teleprompter-hebrew.webp" alt="The teleprompter: a Hebrew script with English words in it, in large white letters on black. At the top are the time and the level of the microphone, at the side a small picture of the video, and at the bottom the pace, pause and finish" width="62%">
+  &nbsp;
+  <img src="docs/assets/narration-hebrew.webp" alt="The dialog Narration from text in Hebrew: a text with a number and an English name, a choice between this device and a cloud service, and a list of voices with a button to hear each" width="30%">
+</p>
+
+Or press *Audio → Narration from text*, and a voice reads it for you:
+
+- **Hebrew and English, also in one sentence.** Write numbers as digits. Hebrew ones get their gender, *5 דקות* and *5 ימים* each in its own way, and dates, hours, prices and short forms are said the way people say them.
+- **Seven voices, or your own.** Choose a recording in which only you speak, say that the voice is yours, and the narration gets its color. The rhythm and the accent stay those of the reader.
+- **Change the text and read it again.** The new reading takes the place, loudness and fades of the last one. The time of every word is known, so captions come from it at once.
+- **It is made on your device.** The voice is downloaded once, only when you ask. On the computer we measured on, Noa reads at least seven times as fast as the speech plays. The other voices need a second model, and take about as long as they play.
+
+How well is it understood? We gave three Hebrew texts and an English one to the speech model of the captions. It got every word of Noa's right, and one of 52 wrong in Yonatan's. That is a small test, so listen before you publish.
+
 ## Inside the editor
 
 ### Keep the original in view while you change it
@@ -363,7 +382,7 @@ The release page lists the SHA-256 checksum of each download and the fingerprint
 
 NovaCut has no server, so there is nowhere to upload to. Opening the editor loads nothing from any other site, and an [automated test](tests/smoke.spec.js) keeps it that way. 
 
-**What is downloaded, and only when you ask for it:** a speech model (80 to 763 MB) or a translation model (640 MB), from huggingface.co. It is checked against its known fingerprint, stays in the browser, and works without a connection. The download tells that site your network address, as any download does, and nothing about your video. If your browser has a translator of its own, the browser may fetch the languages it needs.
+**What is downloaded, and only when you ask for it:** a speech model (80 to 763 MB), a translation model (640 MB), the voice that reads (98 MB) or what changes its color (131 MB), from huggingface.co. It is checked against its known fingerprint, stays in the browser, and works without a connection. The download tells that site your network address, as any download does, and nothing about your video. If your browser has a translator of its own, the browser may fetch the languages it needs.
 
 **Finding faces and people** happens on the device, with models that are a part of the editor. NovaCut finds *where* a face is, never *whose* it is, and keeps only the outline of the person, beside the recording.
 
@@ -371,7 +390,9 @@ NovaCut has no server, so there is nowhere to upload to. Opening the editor load
 
 **Searching for free footage** sends the words of your search to Wikimedia Commons, and brings the pictures it finds from there. It happens only when you press *Search*.
 
-**The one way for sound to leave:** in *Captions from speech* you can name a cloud speech service, with your own key. It is never chosen by itself. The dialog says that the sound leaves the device and where it goes, and you press a button that says so. The key is kept on this device only if you ask, and never in a project or a backup.
+**Your own voice** is learned from a recording on the device, after you say that it is yours. 256 numbers that describe its color are kept in this browser until you delete them. They are in no project and no backup, and an agent cannot read them.
+
+**The one way for sound or a script to leave:** in *Captions from speech* and in *Narration from text* you can name a cloud service, with your own key. It is never chosen by itself. The dialog says what leaves the device and where it goes, and you press a button that says so. The key is kept on this device only if you ask, and never in a project or a backup.
 
 NovaCut Pro goes further: it has no permission to use the internet at all.
 
@@ -379,7 +400,8 @@ NovaCut Pro goes further: it has no permission to use the internet at all.
 | --- | --- |
 | Imported photos, videos and sounds, and the outlines of people in them | Your browser's on-device database (IndexedDB) |
 | Projects with their captions, transcripts and notes, the change history, your names, rules and saved looks, settings | Your browser's local storage |
-| Speech and translation models | Your browser's cache, until you press *Delete* |
+| Speech, translation and voice models | Your browser's cache, until you press *Delete* |
+| Your own voices | Your browser's local storage, until you delete them |
 | Videos, snapshots and backups | Your downloads folder |
 
 There are no analytics and no cookies. The full text is in the [privacy policy](https://office212.github.io/novacut/#privacy).
@@ -399,6 +421,7 @@ One thing is up to your phone: if Android's own backup is switched on, it may in
 - **Following the speaker goes by faces.** Somebody who turns away or is very far is not found, and it cannot tell who of two people is speaking: choose the one on the left or on the right.
 - **A background is cut out by a model.** Thin hair, things held in the hand and very fast movement can have a rough edge. Look at the video before you publish.
 - **The first use of speech or of a background needs a connection,** to get the part that runs the models from the editor's own site. After that they work offline.
+- **A narration is read by a model.** A Hebrew word with two readings can get the wrong one: write it another way, or with a word that helps. All the library voices share one reader, so they differ in color and not in rhythm. Your own voice gets your color too, and not your accent.
 - **Magic Edit judges pictures, not meaning.** It prefers the sharp, well lit and moving parts of a recording. It does not listen to speech.
 - **It isn't on Google Play.** The Android apps are APK files on the [releases page](https://github.com/office212/novacut/releases).
 - **The automated tests use Chromium,** at desktop and phone size. Firefox and Safari are not covered.
@@ -435,7 +458,7 @@ No. You can add the browser editor to the Home Screen with **Share → Add to Ho
 
 <br>
 
-Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.com/Vanilagy/mediabunny) writes the video files, [Transformers.js](https://github.com/huggingface/transformers.js) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) run the speech models, and the fonts and icons are open source. All of it is served with the editor, and none of it is fetched from elsewhere. The models are not a part of NovaCut: [Whisper](https://github.com/openai/whisper) by OpenAI, as trained for Hebrew by ivrit.ai and as it is, both Apache-2.0, and M2M100 by Meta, MIT. Two small ones do come with it: [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), MIT, finds faces, and [Robust Video Matting](https://github.com/PeterL1n/RobustVideoMatting), GPL-3.0, cuts out people. NovaCut Pro is written in Java and uses no third-party libraries.
+Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.com/Vanilagy/mediabunny) writes the video files, [Transformers.js](https://github.com/huggingface/transformers.js) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) run the speech and voice models, [eSpeak NG](https://github.com/espeak-ng/espeak-ng) (GPL-3.0-or-later, in [phonemizer.js](https://github.com/xenova/phonemizer.js)) writes English in sounds, and the fonts and icons are open source. All of it is served with the editor, and none of it is fetched from elsewhere. The models are not a part of NovaCut: [Whisper](https://github.com/openai/whisper) by OpenAI, as trained for Hebrew by ivrit.ai and as it is, both Apache-2.0, M2M100 by Meta, MIT, the voice [noa](https://huggingface.co/thewh1teagle/piper-he-noa) for Piper and [renikud](https://huggingface.co/renikud/renikud), which writes Hebrew in sounds, both CC BY 4.0, and [OpenVoice V2](https://github.com/myshell-ai/OpenVoice) by MyShell and MIT, MIT. Two small ones do come with it: [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), MIT, finds faces, and [Robust Video Matting](https://github.com/PeterL1n/RobustVideoMatting), GPL-3.0, cuts out people. NovaCut Pro is written in Java and uses no third-party libraries.
 
 </details>
 
@@ -455,7 +478,7 @@ Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.c
 - **Clips:** keyframes for position, zoom, rotation and opacity with ready-made moves and six kinds of easing, following the speaker, a new or blurred background without a green screen, speed from 0.1× to 8×, reverse, freeze frame, rotate, flip, fill or fit with a blurred background, picture-in-picture and green screen.
 - **Text, shapes and stickers:** placed, sized, turned and written right on the picture, with keyframes and blend modes; titles of several lines in four typefaces with outline, shadow or glow, nine entrances with word-by-word karaoke, exits, subtitles from SRT and WebVTT files, circle, rectangle, arrow, line and 24 emoji.
 - **Captions:** made from speech in 21 languages, with the time of every word; four styles; a list to correct, split, join, search and replace; names and terms with proofreading; a translation below, from the device, from a file or from an agent; the same style for all of them at once.
-- **Sound:** your own files, with their real waveform; a library of 30 tracks and 29 effects that the editor's synthesizer makes itself; voice-over recording; fades; music that goes down while a video speaks; markers on the beats of a song. A meter shows the level while you play.
+- **Sound:** your own files, with their real waveform; a library of 30 tracks and 29 effects that the editor's synthesizer makes itself; voice-over recording, with a teleprompter and takes; narration from text; fades; music that goes down while a video speaks; markers on the beats of a song. A meter shows the level while you play.
 - **Backgrounds:** six animated scenes drawn in code.
 - **Automatic work:** one-press edit, clips from a talk, question cards, a cover with its post text, saved looks, standing rules, and a list where every automatic change is kept or taken back.
 - **Agents:** an MCP server, plans to approve, notes drawn on the picture, and a change history with the time and maker of every edit.
@@ -609,6 +632,7 @@ Bug reports, translations, fixes and ideas are welcome: start with [CONTRIBUTING
 - [x] Web: import videos and music, chroma key, MP4 export where the browser supports it
 - [x] Web: exports faster than real time
 - [x] Web: Magic Edit, a music library, keyframes, subtitles and voice-over recording
+- [x] Web: a teleprompter with takes, and narration from text in Hebrew and English
 - [x] The same tools in the browser and in NovaCut Pro, and projects that open in both
 
 </details>

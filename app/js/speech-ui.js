@@ -43,7 +43,7 @@ function updateLongWork() {
   button.classList.toggle('hidden', !now);
   if (!now) return;
   const percent = Math.floor(now.done * 100);
-  const words = t({ download: 'speechDownloading', load: 'speechLoading', listen: 'speechListening', translate: 'translating', look: 'magicLooking', measure: 'measuring', voice: 'autoVoice', edit: 'autoEditing', faces: 'reframeLooking', person: 'cutoutLooking' }[now.stage]);
+  const words = t({ download: 'speechDownloading', load: 'speechLoading', listen: 'speechListening', translate: 'translating', look: 'magicLooking', measure: 'measuring', voice: 'autoVoice', edit: 'autoEditing', faces: 'reframeLooking', person: 'cutoutLooking', read: 'sayReading' }[now.stage]);
   const spent = Date.now() - now.since;
   const left = spent > 8000 && now.done - now.from > 0.01 ? (spent / (now.done - now.from)) * (1 - now.done) : 0;
   button.innerHTML = `<span class="spin">${icon('loader-circle')}</span><span class="mono" dir="ltr">${now.stage === 'load' ? '…' : percent + '%'}</span>`;
@@ -95,6 +95,7 @@ async function longWork(p, title, again, work) {
   }
   SpeechEngine.stop(); // they take a lot of memory
   VisionEngine.stop();
+  VoiceEngine.stop();
   const view = document.getElementById('speechProgress');
   longWorkNow = null;
   updateLongWork();

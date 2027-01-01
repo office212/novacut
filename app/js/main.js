@@ -91,7 +91,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!p) return;
     const dur = videoDurationMs(p);
     if (!state.playing && state.timeMs >= dur) state.timeMs = 0;
-    if (voiceRecording) { stopVoiceOver(); return; }
+    if (voiceRecording) { if (!voiceRecording.reading) stopVoiceOver(); return; }
     if (state.playing) pausePlayback();
     else state.playing = true;
     state.lastFrameTs = performance.now();
@@ -253,7 +253,8 @@ window.addEventListener('DOMContentLoaded', () => {
         stopActiveAudioSources();
         if (voiceRecording) {
           state.timeMs = dur;
-          stopVoiceOver();
+          if (voiceRecording.reading) state.playing = false; // the one who reads says when it is over
+          else stopVoiceOver();
         } else if (state.loopPlayback) {
           state.timeMs = 0;
           lastBeepBeat = -1;

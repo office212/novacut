@@ -47,5 +47,20 @@ const SPEECH_MODELS = {
       {"name":"onnx/encoder_model_quantized.onnx","size":287856370,"sha256":["f6061bd2a4afb3b32fba79e084a3f5632d402d86f2ea929adeb9e08321d1946d","7660acf1218bd58c6d157f42bb9afaad8d8b86a532d056b6d1d7606bbbc2772b","b6385f85ca1ae4d04cd2ffbbd8baeafdd4986fea981a8fe81b7d807e71d3707e","961728a2dde9ec061eb8acf8b309bf7d3edda470de60bb90a2df0db7d1b9ad7a","90b27ed9c8d9003fd95105ceae0d5e27ed62505a5eb83f0beb75e7499650b331","22ef6da0e88fd3daaaae146cbd501f35619446f9d667646a680053244cc47fd5","0899c0e0e86294106825a8044601809c7ff366fe4c1f9a3fbefd1b22f9227749","e37cb18804a5026a9913fcf5a54233698dc72f555f24de047bf0ec309a4e607b","d2183b57ddbcd4a9924f510b31070af3503898a68776027860bcbc72a840c393"]},
       {"name":"onnx/decoder_model_merged_quantized.onnx","size":344128178,"sha256":["44bbfc19fa7b893052b10094079c0ac6d155fe729dbb9f2f2fbaff1d5cbf309c","db551c1a6c5da7be43b4d5a820796d52b8d6d79a596477b3d91193708ef192e7","0f4d813b4446f71432f5a03cb4b11404f273325e6a003d97eeb267fc9d9d5896","f468afa97469a808b232f172ae53e20d4e3aa739a95a4f07e48ded1202218f4f","3d84718562c45362ce8165298aef43504a31efe7a40df48ea961ca034d7ccfe5","ec62292708abca77ff93e2287a82439569e86adf2a444459046dd0819ed44316","9dd2360663b06ab9a4c729a40aec976987dc25db41a976b4b90ce1e10e2baf69","d62dd6c441f1fbe4940f73f0da735cc30dce56c0eedb874ee2051145400fe72e","00e87466efd7407eb6a14940501d513c3e17fbd1fb54eb1ddd606f1a582b777c","51db1d09acae5c42c9e069d49d78f6598e9c5bd3ab6424c573800f9704205343","2e1b701f311182fa2f49f7199e7572033c893342b09ac37ebc627d17712e13ed"]}
     ]
+  },
+  voice: {
+    kind: "voice", repo: "thewh1teagle/piper-he-noa", commit: "23f8e06909e9a1e562a50f99df63e3785451379a", languages: ["he","en"], from: "Piper noa and renikud", license: "CC-BY-4.0",
+    files: [
+      {"name":"he_IL-noa-medium.onnx","size":77056101,"sha256":["e62cf76b703303e1e2529fda9a625e002fa2f42ad293f5ce8119483317c4793c","98ba6ec924717f855391be490d2ab9bb78ca40cf6b2a35ab7bb40f8bda03c36e","a07a44f5a22397b7b39d3a80026df11319270bff2d759001f28c8a4596de41a3"]},
+      {"name":"he_IL-noa-medium.onnx.json","size":5048,"sha256":["109a7a2a0739061510f318d987e81c27ba81ca57c9303444298f712f71b1082c"]},
+      {"name":"model.onnx","repo":"renikud/renikud","commit":"a59c632c8cbac0f8c63f298cad77ef3a3a2547c9","size":20620594,"sha256":["8b881a3a8f00283d86c6d1feea44d37e09c1ea6609a4de7d820d937e7f3dbbca"]}
+    ]
+  },
+  tone: {
+    kind: "tone", repo: "seasonstudio/openvoice_tone_clone_onnx", commit: "abb763f5399bed4a70b79f65915259f285b1956b", languages: null, from: "OpenVoice V2, MyShell and MIT", license: "MIT",
+    files: [
+      {"name":"tone_color_extract_model.onnx","size":3257992,"sha256":["a90ce9048c8ad43ef3ebeb15ea5a1837ffa28669d61d78f749ccc2a648710747"]},
+      {"name":"tone_clone_model.onnx","size":127891564,"sha256":["a87bd889295743438371acd54f38970588f1d18b6bd97cfcd92613d7aebb8c00","b43126b27de6e32ea3aa676d276442e607b3f06fd737f4c50b04c7e59a521e4d","396a45931d8ecdb2406684d4e31a5d2bef9810e0619e4434e1d9340b351875b5","c005db05899c0229ec27f6840010ad7a7e925f7a4164ef009689fa77288645af"]}
+    ]
   }
 };

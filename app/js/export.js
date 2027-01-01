@@ -17,7 +17,7 @@ function exportScale(p, shortSide) {
 const BACKUP_MAGIC = 'NOVACUT1';
 
 async function buildBackup(p) {
-  const keys = [...new Set((p.clips || []).concat(p.audioTracks || []).map(mediaKeyOf).concat((p.notes || []).map(n => n.voiceKey), (p.clips || []).map(c => c.back === 'image' && c.backKey), clipsToCutOut(p).map(c => CUTOUT_KEY + mediaKeyOf(c))).filter(Boolean))];
+  const keys = [...new Set((p.clips || []).concat(p.audioTracks || []).map(mediaKeyOf).concat((p.notes || []).map(n => n.voiceKey), takesOf(p).map(x => x.mediaKey), (p.clips || []).map(c => c.back === 'image' && c.backKey), clipsToCutOut(p).map(c => CUTOUT_KEY + mediaKeyOf(c))).filter(Boolean))];
   const media = [];
   let missing = 0;
   for (const key of keys) {
@@ -62,6 +62,7 @@ async function importBackup(file) {
     if (newKey.has(item.backKey)) item.backKey = newKey.get(item.backKey);
   });
   proj.notes.forEach((n) => { if (newKey.has(n.voiceKey)) n.voiceKey = newKey.get(n.voiceKey); });
+  takesOf(proj).forEach((x) => { if (newKey.has(x.mediaKey)) x.mediaKey = newKey.get(x.mediaKey); });
   for (const f of files) {
     registerMedia(f.key, f.blob);
     await saveMediaBlob(f.key, f.blob);

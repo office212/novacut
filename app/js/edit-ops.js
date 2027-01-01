@@ -1391,6 +1391,94 @@ defineOperation('updateSound', {
   }
 });
 
+defineOperation('addNarration', {
+  about: 'Puts a text that was read aloud on the timeline, and keeps the text with it. The tool narrate reads it and does this by itself.',
+  args: {
+    mediaKey: ARG.id('The key of the sound, from the assets'), text: ARG.text(NARRATION_MAX, 'What is said in it'), voice: optional(ARG.text(70, 'The voice that read it, from the tool voices')),
+    pace: optional(ARG.number(0.5, 2, 'How fast it was read. 1 is the usual pace')), startMs: optional(ARG.ms('Where it starts. 0 if not given')),
+    soundId: optional(ARG.id('It takes the place of this sound, and keeps its loudness and fades'))
+  },
+  run(p, { mediaKey, text, voice = READER, pace = 1, startMs = 0, soundId }) {
+    const { name, durationMs: ms } = knownAsset(p, mediaKey, 'audio');
+    const durationMs = ms || 4000;
+    const fields = { type: 'file', mediaKey, name, text, sayVoice: voice, sayPace: pace, srcStartMs: 0, durationMs, sourceDurationMs: durationMs };
+    const there = soundId && soundOf(p, { soundId });
+    if (there) {
+      ['genre', 'sfx', 'take'].forEach((k) => { delete there[k]; });
+      Object.assign(there, fields);
+    } else p.audioTracks.push({ id: uid(), startMs, volume: 1, muted: false, voice: true, ...fields });
+    const sound = there || p.audioTracks.at(-1);
+    return { say: [`Narration: ${quoted(text.slice(0, 60))}`, `קריינות: ${quoted(text.slice(0, 60))}`], result: { soundId: sound.id, startMs: sound.startMs, durationMs }, select: ['audio', sound.id] };
+  }
+});
+
+/********************************************************************
+ * THE SCRIPT AND ITS TAKES
+ ********************************************************************/
+defineOperation('setScript', {
+  about: 'Writes the script of the video: what the person reads from the teleprompter. It is not seen in the video.',
+  args: { text: ARG.text(SCRIPT_MAX, 'All of it. A new line starts a new paragraph. Empty deletes it', 0) },
+  run(p, { text }) {
+    p.script = text;
+    const words = countWords(text);
+    return { say: words ? [`Script: ${words} words`, `תסריט: ${words} מילים`] : ['Deleted the script', 'מחיקת התסריט'], result: { words } };
+  }
+});
+
+const takeOf = (p, { takeId }) => takesOf(p).find(x => x.id === takeId) || fail('unknownTake', `there is no take with the id "${takeId}"`, 'אין הקלטה כזאת', 'takeId');
+
+/** Puts a take on the timeline, in the place and with the loudness of the one that is there. */
+function putTake(p, take) {
+  const there = soundsOfSlot(p, take.slot).sort((a, b) => a.startMs - b.startMs);
+  const sound = {
+    ...(there[0] || { id: uid(), startMs: take.startMs, volume: 0.9, muted: false, voice: true }),
+    type: 'file', mediaKey: take.mediaKey, name: take.name, srcStartMs: 0, durationMs: take.durationMs, sourceDurationMs: take.durationMs, take: take.id
+  };
+  p.audioTracks = p.audioTracks.filter(a => !there.includes(a)).concat(sound);
+  return sound;
+}
+
+defineOperation('addTake', {
+  about: 'Keeps a recording of the voice as a take and uses it. The takes that were there are kept, and can be chosen with useTake.',
+  args: {
+    mediaKey: ARG.id('The key of the recording, from the assets'), startMs: optional(ARG.ms('Where it starts. 0 if not given')),
+    ofTake: optional(ARG.id('It is another take of the same place as this one, and takes its place'))
+  },
+  run(p, { mediaKey, startMs = 0, ofTake }) {
+    if (takesOf(p).length >= TAKES_MAX) fail('tooMany', `there can be ${TAKES_MAX} takes`, `אפשר עד ${TAKES_MAX} הקלטות`);
+    const { name, durationMs } = knownAsset(p, mediaKey, 'audio');
+    const old = ofTake && takeOf(p, { takeId: ofTake });
+    const id = uid();
+    const take = { id, slot: old ? old.slot : id, mediaKey, name, startMs: old ? old.startMs : startMs, durationMs: durationMs || 4000 };
+    p.takes = takesOf(p).concat(take);
+    const sound = putTake(p, take);
+    return { say: [`Recorded ${quoted(name)}`, `הקלטת ${quoted(name)}`], result: { takeId: id, soundId: sound.id, durationMs: take.durationMs }, select: ['audio', sound.id] };
+  }
+});
+
+defineOperation('useTake', {
+  about: 'Uses another take of the same place: it goes where the one that is used now is, with its loudness and fades.',
+  args: { takeId: ARG.id('The take, from the tool script') },
+  run(p, args) {
+    const take = takeOf(p, args);
+    const number = takesOf(p).filter(x => x.slot === take.slot).indexOf(take) + 1;
+    const sound = putTake(p, take);
+    return { say: [`Use take ${number}`, `שימוש בהקלטה ${number}`], result: { soundId: sound.id }, select: ['audio', sound.id] };
+  }
+});
+
+defineOperation('deleteTake', {
+  about: 'Deletes a take. If it is the one that is used, it leaves the timeline too.',
+  args: { takeId: ARG.id('The take, from the tool script') },
+  run(p, args) {
+    const take = takeOf(p, args);
+    const number = takesOf(p).filter(x => x.slot === take.slot).indexOf(take) + 1;
+    p.audioTracks = p.audioTracks.filter(a => a.take !== take.id);
+    p.takes = takesOf(p).filter(x => x !== take);
+    return { say: [`Deleted take ${number}`, `מחיקת הקלטה ${number}`] };
+  }
+});
+
 /** Sounds are decoded in the background: an operation that has to listen to one may come too early. */
 function notLoaded(sound) {
   soundBuffer(sound);
@@ -1686,6 +1774,7 @@ defineOperation('removeAsset', {
     if (!asset) fail('unknownAsset', 'the project does not use a file with this key', 'הפרויקט לא משתמש בקובץ עם המפתח הזה', 'mediaKey');
     (asset.behind || []).forEach(clipId => call('setBackground', { clipId, back: 'keep' }));
     if (asset.usedBy.length) call('deleteItems', { itemIds: asset.usedBy.filter(itemId => findItem(p, itemId)) });
+    if (p.takes) p.takes = p.takes.filter(x => x.mediaKey !== mediaKey);
     delete (p.transcripts || {})[mediaKey];
     delete (p.voices || {})[mediaKey];
     delete (p.credits || {})[mediaKey];

@@ -663,6 +663,11 @@ function renderShapeInspector(body, s) {
 
 function renderAudioInspector(body, a) {
   const update = (fields, how) => edit('updateSound', { soundId: a.id, ...fields }, how);
+  if (a.text && a.sayVoice) { // it was read from a text
+    const again = makeButton('btn block', `${icon('pencil')}${t('narrationAgain')}`, () => openNarrationModal({ soundId: a.id }));
+    again.dataset.sayAgain = '';
+    body.appendChild(again);
+  }
   addSliderControl(body, t('clipVol'), 0, 150, 5, a.muted ? 0 : Math.round((a.volume !== undefined ? a.volume : 0.9) * 100), 90, '%', (v, how) => update({ volume: v / 100, muted: v === 0 }, how));
   const file = a.type === 'file' ? a.sourceDurationMs || 0 : 0;
   // Stretched on the timeline past the end of its file, a sound repeats: then it keeps its length.

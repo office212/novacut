@@ -35,7 +35,18 @@ await build({
 copyFileSync(join(root, 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm'), join(vendor, 'speech-runtime.wasm'));
 writeFileSync(join(vendor, 'SPEECH-LICENSES.txt'), ['Transformers.js', readFileSync(join(root, 'node_modules/@huggingface/transformers/LICENSE'), 'utf8'),
   'Jinja for JavaScript (a part of Transformers.js)', readFileSync(join(root, 'node_modules/@huggingface/jinja/LICENSE'), 'utf8'),
-  'ONNX Runtime', readFileSync(join(root, 'tools/onnxruntime-LICENSE.txt'), 'utf8')].join('\n\n'));
+  'ONNX Runtime', readFileSync(join(root, 'tools/onnxruntime-LICENSE.txt'), 'utf8'),
+  'phonemizer.js', readFileSync(join(root, 'node_modules/phonemizer/LICENSE'), 'utf8'),
+  `eSpeak NG (inside phonemizer.js, in voice-engine.js)
+
+Copyright (C) 2005-2014 Jonathan Duddington, and the eSpeak NG contributors. GNU General Public License, version 3 or later: the
+text is in the file LICENSE of NovaCut. The source is at https://github.com/espeak-ng/espeak-ng`,
+  `The models of the voices, which are not a part of NovaCut and are downloaded when someone asks for them
+
+The voice noa for Piper, by thewh1teagle: CC BY 4.0, https://huggingface.co/thewh1teagle/piper-he-noa
+renikud, which writes Hebrew in sounds: CC BY 4.0, https://huggingface.co/renikud/renikud
+OpenVoice V2, by MyShell and MIT: MIT License, https://github.com/myshell-ai/OpenVoice
+They are used as they were published. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/`].join('\n\n'));
 
 // The vision engine uses the same compiled part. Its two models are kept in app/vendor as they were published.
 await build({
@@ -44,6 +55,15 @@ await build({
   bundle: true, minify: true, format: 'esm', platform: 'browser', conditions: ['browser'], target: 'es2022',
   legalComments: 'none', logLevel: 'warning',
   banner: { js: `/* With ONNX Runtime ${versionOf('onnxruntime-web')}, MIT License (see SPEECH-LICENSES.txt). Source: https://github.com/microsoft/onnxruntime */` },
+});
+// The voice engine: the same compiled part, and eSpeak NG, which writes English words in sounds.
+await build({
+  entryPoints: [join(root, 'tools/voice-engine.js')],
+  outfile: join(vendor, 'voice-engine.js'),
+  bundle: true, minify: true, format: 'esm', platform: 'browser', conditions: ['browser'], target: 'es2022',
+  legalComments: 'none', logLevel: 'warning',
+  banner: { js: `/* With ONNX Runtime ${versionOf('onnxruntime-web')}, MIT License, and phonemizer.js ${versionOf('phonemizer')}, Apache License 2.0, with eSpeak NG, GPL-3.0-or-later (see SPEECH-LICENSES.txt).
+   Sources: https://github.com/microsoft/onnxruntime, https://github.com/xenova/phonemizer.js and https://github.com/espeak-ng/espeak-ng */` },
 });
 const MODELS = {
   'face-finder.onnx': '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4',
@@ -65,4 +85,4 @@ Source: https://github.com/PeterL1n/RobustVideoMatting
 It is free software under the GNU General Public License, version 3. The text of the license is in the file LICENSE of
 NovaCut, which is under the same license, and at https://www.gnu.org/licenses/gpl-3.0.html
 `);
-console.log('app/vendor: capacitor.js, media-engine.js, speech-engine.js, speech-runtime.wasm, vision-engine.js');
+console.log('app/vendor: capacitor.js, media-engine.js, speech-engine.js, speech-runtime.wasm, vision-engine.js, voice-engine.js');

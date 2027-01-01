@@ -185,6 +185,39 @@ const AGENT_TOOLS = {
       return { ok: true, styles: list.map(x => ({ name: x.name, house: x.id === house, steps: styleSteps(activeProject(), x.look) })) };
     }
   },
+  voices: {
+    about: 'The voices that can read a text aloud, for narrate. Each reads Hebrew and English. `own` are voices that the person made of their own. `ready` says whether what it needs is on this device: if not, the person has to download it, in Audio, Narration from text.', reads: true,
+    run: async () => {
+      const here = { voice: await ModelStore.has('voice'), tone: await ModelStore.has('tone') };
+      return { ok: true, voices: [...LIBRARY_VOICES.map(id => ({ id, name: voiceName(id), about: t('sayKind_' + id) })), ...ownVoices().map(v => ({ id: v.id, name: v.name, own: true }))].map(v => ({ ...v, ready: modelsOfVoice(v.id).every(m => here[m]) })) };
+    }
+  },
+  narrate: {
+    about: 'Reads a text aloud in Hebrew or English, on this device, and puts it on the timeline with the time of its words, ready for captionSpeech. noa reads a minute of speech in about ten seconds. The other voices take about as long as they speak, and twice that on a slow device: give them a long text in parts. Write numbers as digits, and English words in Latin letters: it reads them right. It is one change that can be undone.',
+    args: {
+      text: ARG.text(NARRATION_MAX, 'What to say. A new line is a longer rest'), voice: optional(ARG.text(70, 'The id of a voice, from voices. noa if not given')), pace: optional(ARG.number(PACE.min, PACE.max, 'How fast. 1 is the usual pace')),
+      startMs: optional(ARG.ms('Where it starts. 0 if not given')), soundId: optional(ARG.id('A narration that is on the timeline: this takes its place'))
+    },
+    async run({ voice = READER, ...how }) {
+      if (longWorkNow) fail('busy', 'the editor is listening or looking at a video. Try again when it is done', 'העורך באמצע עבודה אחרת. נסו שוב כשתסתיים');
+      if (!voiceKnown(voice)) fail('unknownVoice', `there is no voice with the id "${voice}"`, 'אין קול כזה', 'voice');
+      const p = activeProject();
+      if (how.soundId) soundOf(p, { soundId: how.soundId });
+      for (const id of modelsOfVoice(voice)) if (!await ModelStore.has(id)) fail('noModel', 'this voice is not on the device yet. Ask the person to download it: Audio, Narration from text', 'הקול הזה עוד לא במכשיר. אפשר להוריד אותו בשמע, קריינות מטקסט');
+      if (longWorkNow) fail('busy', 'the editor is listening or looking at a video. Try again when it is done', 'העורך באמצע עבודה אחרת. נסו שוב כשתסתיים');
+      let made = null;
+      let done = null;
+      await longWork(p, t('narrationTitle'), (problem) => { closeModal(); if (problem) showToast(problem); }, async (now) => {
+        made = await narrationSteps(p, { voice, ...how }, now);
+        if (activeProject() !== p) fail('closed', 'another project was opened meanwhile', 'נפתח בינתיים פרויקט אחר');
+        done = window.novacut.batch(made.steps, { en: made.label[0], he: made.label[1] });
+        return null;
+      });
+      if (!done && made) deleteUnusedMediaKey(made.mediaKey);
+      if (!done) fail('notDone', 'the text could not be read', 'לא היה אפשר להקריא את הטקסט');
+      return { ...done, durationMs: made.durationMs };
+    }
+  },
   brands: {
     about: 'The brand kits of the person, one for each client: names, colors, letters, and what is on the end slide. Give one to the video with applyBrand.', reads: true,
     run: () => ({ ok: true, inUse: state.brand.id, ofThisVideo: (activeProject().brand || {}).id || null, brands: state.brands.map(({ logoKey, logoShape, logoCorner, logoSize, ...kit }) => ({ ...kit, logo: logoKey ? logoCorner : 'none' })) })
@@ -229,6 +262,10 @@ const AGENT_TOOLS = {
   notes: {
     about: 'What the person marked on the picture and sent: when, where (area, in parts of the picture), what is under the mark, and what should be different. For each, edit with its id as `note`, and then call answerNote. Waits for some if there are none.', reads: true,
     args: { waitMs: WAIT }, run: ({ waitMs = 0 }) => window.novacut.notes({ waitMs })
+  },
+  script: {
+    about: 'The script that the person reads from the teleprompter, and the takes that were recorded of it. Write it with setScript.', reads: true,
+    run: () => { const p = activeProject(); return { script: p.script || '', takes: takesOf(p).map(({ id, slot, mediaKey, startMs, durationMs }) => ({ id, slot, mediaKey, startMs, durationMs, used: isTakeUsed(p, takesOf(p).find(x => x.id === id)) })) }; }
   },
   changes: { about: 'What was done to the project and by whom, the last first.', reads: true, args: { limit: optional(ARG.whole(1, CHANGES_KEPT, 'How many. 20 if not given')) }, run: ({ limit }) => window.novacut.changes(limit) },
   takeBack: { about: 'Takes back one change of yours and leaves everything that came after.', args: { change: ARG.id('The id of the change, from changes') }, run: ({ change }) => window.novacut.takeBack(change) },
