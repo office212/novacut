@@ -501,7 +501,8 @@ test('a split video goes on without a jump, also in reverse and at another speed
 
 test('words are replaced in Hebrew, English and mixed captions, whole words only when asked', async ({ page }) => {
   await open(page);
-  const texts = async () => (await project(page)).textLayers.filter((l) => l.caption).map((l) => l.text);
+  // Only the words count here: whether the longer one still fits in the line depends on the machine's text rendering by a hair.
+  const texts = async () => (await project(page)).textLayers.filter((l) => l.caption).map((l) => l.text.replace(/\n/g, ' '));
   await page.evaluate(() => edit('addCaptions', { captions: [
     { text: 'הרב כהנא, הרב כהן ו־USA 2027', startMs: 20000, durationMs: 500 }, { text: 'um', startMs: 21000, durationMs: 500 }, { text: 'So, um, a $5 (test)', startMs: 22000, durationMs: 500 }
   ] }));
