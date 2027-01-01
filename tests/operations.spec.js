@@ -14,7 +14,7 @@ async function open(page) {
     const p = activeProject();
     const clip = (id, type, durationMs, extra) => Object.assign(newMediaClip(type, { name: id }, { durationMs, transitionIn: 'none' }, {}), { id }, extra);
     Object.assign(p, {
-      name: 'Test', outW: 1080, outH: 1920, markers: [1000, 5000], transcripts: {},
+      name: 'Test', outW: 1080, outH: 1920, markers: [1000, 5000], transcripts: {}, voices: {}, credits: {},
       clips: [
         clip('scene', 'scene', 4000, { scenePreset: 'neonCity' }),
         clip('video', 'video', 6000, { mediaKey: 'film', srcStartMs: 2000, sourceDurationMs: 10000 }),
@@ -71,6 +71,20 @@ const CASES = {
     expect(p.shapes).toEqual([]);
   }],
   cutRange: [{ fromMs: 5000, toMs: 7000 }, (p) => expect(p.clips.filter((c) => !c.pip).reduce((sum, c) => sum + c.durationMs, 0)).toBe(10000)],
+  cutRanges: [{ ranges: [{ fromMs: 9000, toMs: 9500 }, { fromMs: 5000, toMs: 7000 }, { fromMs: 6500, toMs: 7500 }] }, (p) => {
+    expect(p.clips.filter((c) => !c.pip).map((c) => [c.startMs, c.durationMs])).toEqual([[0, 4000], [4000, 1000], [5000, 1500], [6500, 500], [7000, 2000]]);
+    expect(p.markers).toEqual([1000, 5000]);
+  }],
+  cutWords: [{ words: [{ itemId: 'video', index: 1 }] }, (p) => {
+    expect(p.clips.filter((c) => c.type === 'video')).toMatchObject([{ durationMs: 1000, srcStartMs: 2000 }, { srcStartMs: 4000, startMs: 5000 }]);
+  }, [{ operation: 'setTranscript', args: { mediaKey: 'film', language: 'en', words: [{ text: 'one', startMs: 2100, endMs: 2900 }, { text: 'two', startMs: 3000, endMs: 3900 }, { text: 'three', startMs: 4000, endMs: 5000 }] } }]],
+  cleanVoice: [{ mediaKey: 'film', noise: 0.5, hum: 50, level: true, target: -16, gainDb: 4, speechDb: -20, profile: new Array(40).fill(-90) }, (p) => expect(p.voices.film).toMatchObject({ noise: 0.5, hum: 50, gainDb: 4 })],
+  stopCleaningVoice: [{ mediaKey: 'film' }, (p) => expect(p.voices).toEqual({}), [{ operation: 'cleanVoice', args: { mediaKey: 'film', noise: 0.5, hum: 0, level: true, target: -16, gainDb: 4, speechDb: -20, profile: new Array(40).fill(-90) } }]],
+  creditFile: [{ mediaKey: 'film', title: 'A film', author: 'Someone', license: 'CC BY 4.0', page: 'https://commons.wikimedia.org/wiki/File:A' }, (p) => expect(p.credits.film).toMatchObject({ title: 'A film', license: 'CC BY 4.0', licenseUrl: '' })],
+  cutOnBeats: [{ soundId: 'music', every: 0 }, (p) => {
+    const beat = 60000 / 80; // the built-in lo-fi has 80 a minute
+    p.clips.filter((c) => !c.pip).slice(1).forEach((c) => expect(Math.abs(c.startMs / beat - Math.round(c.startMs / beat))).toBeLessThan(0.02));
+  }],
   addClip: [{ type: 'color', color: '#112233', index: 1, durationMs: 1500 }, (p) => expect(p.clips[1]).toMatchObject({ type: 'color', src: '#112233', startMs: 4000, durationMs: 1500 })],
   updateClip: [{ clipId: 'scene', filter: 'noir', brightness: 0.2, flipH: true }, (p) => expect(byId(p, 'scene')).toMatchObject({ filter: 'noir', brightness: 0.2, flipH: true })],
   setClipPose: [{ clipId: 'scene', scale: 1.5, posX: -0.2 }, (p) => expect(byId(p, 'scene')).toMatchObject({ scale: 1.5, posX: -0.2 })],
@@ -259,6 +273,8 @@ test('arguments that are wrong are refused with a clear reason, and nothing chan
     ['splitItem', { itemId: 'title', atMs: 1000 }, 'notFound', 'itemId'],
     ['cutRange', { fromMs: 500, toMs: 500 }, 'emptyRange', 'toMs'],
     ['cutRange', { fromMs: 0, toMs: 60000 }, 'lastClip', null],
+    ['cutRanges', { ranges: [{ fromMs: 0, toMs: 10 }, { fromMs: 5, toMs: 5 }] }, 'emptyRange', 'ranges[1].toMs'],
+    ['cutWords', { words: [{ itemId: 'video', index: 7 }] }, 'notFound', 'words[0]'],
     ['cutRange', { fromMs: 60000, toMs: 61000 }, 'pastTheEnd', 'fromMs'],
     ['addClip', { type: 'scene' }, 'missingArgument', 'scene'],
     ['addClip', { type: 'color', color: '#000', scene: 'aurora' }, 'unknownArgument', 'scene'],

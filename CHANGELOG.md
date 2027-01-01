@@ -3,6 +3,24 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [96.7.0] - 2027-01-01
+
+### Added
+- **Web: edit by text.** What is said in a video is written out beside the picture. Mark words, like in a document, and cut them: the gap closes, and the captions and sounds follow. A cut goes through the quiet moment between words. It needs the transcript that *Captions from speech* makes, and works for a talk of two hours.
+- Web: pauses are found and cut, with your choice of how quiet, how long and how much to leave. So are hesitations (um, אה, אממ) and words said twice. Every find is listed and shown in red on the timeline. You can hear how the video would sound without it, and only what is ticked is cut, as one step to undo.
+- Web: clean voice. Noise and the hum of the mains go, quiet sentences come nearer to loud ones, and the loudness is set for the web, podcasts or television. You compare before and after by ear first. The recording itself never changes, and everything happens on your device.
+- Web: zooms on what is said with force. They are suggested from the voice, listed, and can be watched before they are added. They never come in a steady rhythm, and each becomes ordinary keyframes.
+- Web: cuts on the beat. The clips get a little longer or shorter so that every cut lands on a beat of the music, after a list of what changes. Clips in which someone speaks keep their length.
+- Web: free photos and videos from Wikimedia Commons, over the talk or after it. Only files that may be changed and used for anything are shown, and the credits are kept in the project, ready to copy. Your search words go to that site when you press Search, and nothing else of your project does.
+- Web, for agents: `cutWords`, `cutRanges`, `cleanVoice`, `cutOnBeats` and `creditFile`, and the finders `findPauses`, `findFillers`, `findZooms`, `measureVoice`, `findStock` and `getStock`.
+
+### Changed
+- Web: the beat of a song is found also where nothing hits on it, so *Mark the beats* gives an even row of markers.
+- Web: a project with hundreds of pieces of video opens without waiting for all of them, and holds no more than 24 players at a time.
+
+### Fixed
+- Web: a cut inside speech or music no longer clicks in the exported video.
+
 ## [96.6.0] - 2027-01-01
 
 ### Added
@@ -269,7 +287,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.6.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.7.0...HEAD
+[96.7.0]: https://github.com/office212/novacut/compare/v96.6.0...v96.7.0
 [96.6.0]: https://github.com/office212/novacut/compare/v96.5.0...v96.6.0
 [96.5.0]: https://github.com/office212/novacut/compare/v96.4.0...v96.5.0
 [96.4.0]: https://github.com/office212/novacut/compare/v96.3.2...v96.4.0

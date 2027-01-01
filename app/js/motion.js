@@ -14,7 +14,7 @@ function basePose(c) {
 
 /** Position, zoom, rotation and opacity of a clip at a moment inside it. */
 function clipPose(c, localMs) {
-  const keys = c.keyframes;
+  const keys = (zoomTrial && !exportInProgress && zoomTrial.get(c.id)) || c.keyframes;
   if (!keys || !keys.length) return basePose(c);
   if (localMs <= keys[0].t) return keys[0];
   const last = keys[keys.length - 1];
@@ -30,7 +30,7 @@ function clipPose(c, localMs) {
   return pose;
 }
 
-const KEYFRAMES_MAX = 200; // in one clip
+const KEYFRAMES_MAX = 4000; // in one clip, which can be a talk of hours
 
 /** Time inside the clip that the playhead is at, kept within the clip. */
 function clipLocalMs(c) {

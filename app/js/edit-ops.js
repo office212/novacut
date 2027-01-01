@@ -22,6 +22,7 @@ const ARG = {
   color: (description) => ({
     type: 'string', pattern: '^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|transparent)$', title: 'a color such as #FF7A1A, or transparent', titleHe: 'צבע כמו ‎#FF7A1A או transparent', description
   }),
+  object: (properties, description) => ({ type: 'object', properties, ...(description ? { description } : {}) }),
   list: (items, maxItems, description, minItems = 1) => ({ type: 'array', items, minItems, maxItems, description })
 };
 const optional = (schema) => Object.assign({}, schema, { optional: true });
@@ -192,6 +193,13 @@ function knownAsset(p, mediaKey, kind, argument = 'mediaKey') {
   const asset = mediaKey && assetOf(p, mediaKey);
   if (!asset) fail('unknownAsset', `"${argument}" must be the key of a file that was imported`, `"${argument}" צריך להיות המפתח של קובץ שיובא`, argument);
   if (asset.kind !== kind) fail('wrongAsset', `${quoted(asset.name)} is ${asset.kind}, not ${kind}`, `הקובץ ${quoted(asset.name)} אינו מהסוג המתאים`, argument);
+  return asset;
+}
+
+/** A video or a sound that the project uses. */
+function knownRecording(p, mediaKey) {
+  const asset = assetsOf(p).find(a => a.mediaKey === mediaKey && (a.kind === 'video' || a.kind === 'audio'));
+  if (!asset) fail('unknownAsset', '"mediaKey" must be the key of a recording that the project uses', '"mediaKey" צריך להיות המפתח של הקלטה שהפרויקט משתמש בה', 'mediaKey');
   return asset;
 }
 
@@ -393,8 +401,8 @@ function cutInTwo(item, type, from, to) {
   return [item, after];
 }
 
-/** Takes the time between two moments out of one item. Returns what is left of it. */
-function cutItem(item, type, fromMs, toMs) {
+/** Takes the time between two moments out of one item. Returns what is left of it. With `goesOn` a sound plays on over the cut. */
+function cutItem(item, type, fromMs, toMs, goesOn) {
   if (item.under) return [item]; // a translation goes with its caption: see keepLayersTogether()
   const start = item.startMs;
   const length = item.durationMs || 4000;
@@ -411,7 +419,7 @@ function cutItem(item, type, fromMs, toMs) {
     if (!from) item.startMs = fromMs;
     return cutCaption(item, from, to) ? [item] : [];
   }
-  if (from > 0 && to < length && !playsFile(item, type)) {
+  if (from > 0 && to < length && (goesOn || !playsFile(item, type))) {
     // A title, a photo or music goes on over the cut: it is only shorter.
     if (item.keyframes) item.keyframes = item.keyframes.filter(k => k.t <= from || k.t >= to).map(k => (k.t >= to ? Object.assign({}, k, { t: k.t - gone }) : k));
     item.durationMs = length - gone;
@@ -425,15 +433,16 @@ function cutItem(item, type, fromMs, toMs) {
 /**
  * Takes the time between two moments out of everything: what is inside goes, what comes later moves up, and
  * what reaches over it gets shorter. Pieces too short to keep go with it. Returns what was really cut.
+ * playOn: the ids of sounds that are not cut in two but end earlier.
  */
-function cutTime(p, fromMs, toMs) {
+function cutTime(p, fromMs, toMs, playOn = new Set()) {
   mainClips(p).forEach((c) => {
     const end = c.startMs + c.durationMs;
     if (fromMs > c.startMs && fromMs - c.startMs < MIN_PART_MS) fromMs = c.startMs;
     if (toMs < end && end - toMs < MIN_PART_MS) toMs = end;
   });
   LANES.forEach(({ type, list }) => {
-    p[list] = (p[list] || []).flatMap(item => cutItem(item, type, fromMs, toMs)).filter(item => !(item.durationMs < MIN_PART_MS));
+    p[list] = (p[list] || []).flatMap(item => cutItem(item, type, fromMs, toMs, playOn.has(item.id))).filter(item => !(item.durationMs < MIN_PART_MS));
   });
   p.markers = (p.markers || []).filter(m => m <= fromMs || m >= toMs).map(m => (m >= toMs ? m - (toMs - fromMs) : m));
   relayoutMainClips(p);
@@ -452,6 +461,53 @@ defineOperation('cutRange', {
       say: [`Cut ${moment(cut.fromMs)} to ${moment(cut.toMs)} out of the video`, `חיתוך ${moment(cut.fromMs)} עד ${moment(cut.toMs)} מהסרטון`],
       result: { ...cut, removedMs: cut.toMs - cut.fromMs, durationMs: videoDurationMs(p) }, seekMs: cut.fromMs
     };
+  }
+});
+
+const RANGES_MAX = 20000; // a talk of some hours has thousands of pauses
+
+/** Cuts several stretches out, the last one first, so that each is where it was. Music is not cut in two: it ends earlier. */
+function cutAll(p, ranges) {
+  const total = projectDurationMs(p);
+  const inside = joinRanges(ranges.filter(r => r.fromMs < total).map(r => ({ fromMs: r.fromMs, toMs: Math.min(r.toMs, total) })));
+  if (!inside.length) fail('pastTheEnd', `the video is ${total} ms long`, `אורך הסרטון ${total} מילישניות`, 'ranges');
+  const before = videoDurationMs(p);
+  const music = new Set(p.audioTracks.filter(a => !carriesSpeech(p, a)).map(a => a.id));
+  for (let i = inside.length - 1; i >= 0; i--) cutTime(p, inside[i].fromMs, inside[i].toMs, music);
+  keepSomeClip(p);
+  return { cuts: inside.length, removedMs: before - videoDurationMs(p), durationMs: videoDurationMs(p) };
+}
+
+defineOperation('cutRanges', {
+  about: 'Cuts many stretches of time out of the video in one step, such as pauses, and closes the gaps. The times are those of the video before any of them is cut. Captions, titles and speech follow. Music under the speech is not cut in two: it goes on, and ends earlier.',
+  args: { ranges: ARG.list(ARG.object({ fromMs: ARG.ms('Where it starts'), toMs: ARG.ms('Where it ends') }), RANGES_MAX, 'What to cut') },
+  run(p, { ranges }) {
+    ranges.forEach((r, i) => { if (r.toMs <= r.fromMs) fail('emptyRange', '"toMs" must be after "fromMs"', '"toMs" צריך להיות אחרי "fromMs"', `ranges[${i}].toMs`); });
+    const result = cutAll(p, ranges);
+    const [en, he] = countOf(result.cuts, 'cut', 'cuts', 'חיתוך אחד', 'חיתוכים');
+    return { say: [`${en}: the video is ${moment(result.removedMs)} shorter`, `${he}: הסרטון התקצר ב־${moment(result.removedMs)}`], result, seekMs: Math.min(...ranges.map(r => r.fromMs)) };
+  }
+});
+
+defineOperation('cutWords', {
+  about: 'Cuts words out of the video, as they stand in its transcript: the picture, the voice and the captions of those words go, and the gap closes. Words that stand next to each other are one cut, made where it is quiet.',
+  args: { words: ARG.list(ARG.object({ itemId: ARG.id('The clip or sound in which it is said, from the transcript'), index: ARG.whole(0, WORDS_MAX, 'The index of the word, from the transcript') }), RANGES_MAX, 'Which words') },
+  run(p, { words }) {
+    const all = spokenWords(p);
+    const places = new Map(all.map((w, i) => [`${w.itemId} ${w.index}`, i]));
+    const chosen = [...new Set(words.map((w, i) => {
+      const at = places.get(`${w.itemId} ${w.index}`);
+      if (at === undefined) fail('notFound', 'there is no such word in what is heard: read the transcript again', 'אין מילה כזאת במה שנשמע: צריך לקרוא שוב את התמלול', `words[${i}]`);
+      return at;
+    }))].sort((a, b) => a - b);
+    const ranges = [];
+    for (let i = 0; i < chosen.length; i++) {
+      const from = chosen[i];
+      while (chosen[i + 1] === chosen[i] + 1) i++;
+      ranges.push(rangeOfWords(p, all, from, chosen[i]));
+    }
+    const text = chosen.slice(0, 12).map(i => all[i].text).join(' ') + (chosen.length > 12 ? '…' : '');
+    return { say: [`Cut the words ${quoted(text)}`, `חיתוך המילים ${quoted(text)}`], result: cutAll(p, ranges), seekMs: ranges[0].fromMs };
   }
 });
 
@@ -894,8 +950,7 @@ defineOperation('setTranscript', {
     engine: optional(ARG.text(80, 'What wrote it down'))
   },
   run(p, { mediaKey, language, words, engine = '' }) {
-    const asset = assetsOf(p).find(a => a.mediaKey === mediaKey && (a.kind === 'video' || a.kind === 'audio'));
-    if (!asset) fail('unknownAsset', '"mediaKey" must be the key of a recording that the project uses', '"mediaKey" צריך להיות המפתח של הקלטה שהפרויקט משתמש בה', 'mediaKey');
+    const asset = knownRecording(p, mediaKey);
     words.forEach((w, i) => {
       if (w.endMs < w.startMs) fail('badArgument', `"words[${i}]" ends before it starts`, `"words[${i}]" נגמרת לפני שהיא מתחילה`, `words[${i}]`);
     });
@@ -991,6 +1046,46 @@ defineOperation('removeCaptionLanguage', {
     const [en, he] = countOf(some.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
     const [nameEn, nameHe] = languageNames(language);
     return { say: [`Removed ${en} in ${nameEn}`, `הסרת ${he} ב${nameHe}`], result: { removed: some.length } };
+  }
+});
+
+defineOperation('creditFile', {
+  about: 'Keeps who made a file that came from elsewhere, and under which license. All of these credits together can be copied, to stand under the published video.',
+  args: {
+    mediaKey: ARG.id('The file, from the assets of the project'), title: ARG.text(200, 'What the file is called'), author: ARG.text(200, 'Who made it', 0), license: ARG.text(60, 'The license, such as "CC BY 4.0"', 0),
+    licenseUrl: optional(ARG.text(500, 'The address of the license', 0)), page: optional(ARG.text(1000, 'The address of the page it came from', 0))
+  },
+  run(p, { mediaKey, ...credit }) {
+    if (!assetsOf(p).some(a => a.mediaKey === mediaKey)) fail('unknownAsset', '"mediaKey" must be the key of a file that the project uses', '"mediaKey" צריך להיות המפתח של קובץ שהפרויקט משתמש בו', 'mediaKey');
+    ['licenseUrl', 'page'].forEach((key) => { if (credit[key] && !webPage(credit[key])) fail('badArgument', `"${key}" must be the address of a page`, `"${key}" צריך להיות כתובת של דף`, key); });
+    p.credits = { ...p.credits, ...cleanCredits({ [mediaKey]: credit }) };
+    return { say: [`Credit for ${quoted(credit.title)}`, `קרדיט ל${quoted(credit.title)}`] };
+  }
+});
+
+defineOperation('cleanVoice', {
+  about: 'Cleans the voice of a recording: less noise and hum, quiet and loud sentences nearer to each other, and one loudness. It holds for every piece of that recording, and the file itself stays as it is. Take the arguments from novacut.measureVoice(), which listens to the recording.',
+  args: {
+    mediaKey: ARG.id('The recording, from the assets of the project'), noise: ARG.number(0, 1, 'How much of the noise goes, from none to all that can. More than 0.8 can be heard in the voice'),
+    hum: { type: 'integer', enum: [0, 50, 60], description: 'The hum of the mains that was found, in Hz, or 0' }, level: ARG.flag('Bring quiet and loud sentences nearer to each other'),
+    target: ARG.number(-40, -8, 'How loud the voice should be, in LUFS: -14 for most sites, -16 for podcasts, -23 for television'), gainDb: ARG.number(-40, 40, 'How much louder that is, as measured'),
+    speechDb: ARG.number(-100, 0, 'How loud the speech is, as measured'), profile: ARG.list(ARG.number(-200, 0, 'dB'), VOICE_BANDS, 'The noise in each band, as measured', VOICE_BANDS)
+  },
+  run(p, { mediaKey, ...settings }) {
+    const asset = knownRecording(p, mediaKey);
+    p.voices = { ...p.voices, [mediaKey]: settings };
+    return { say: [`Cleaned the voice of ${quoted(asset.name)}`, `ניקוי הקול של ${quoted(asset.name)}`], result: { mediaKey } };
+  }
+});
+
+defineOperation('stopCleaningVoice', {
+  about: 'Brings a voice back to how it was recorded.',
+  args: { mediaKey: ARG.id('The recording') },
+  run(p, { mediaKey }) {
+    const asset = knownRecording(p, mediaKey);
+    if (!(p.voices || {})[mediaKey]) fail('notCleaned', 'this voice is not cleaned', 'הקול הזה לא עבר ניקוי', 'mediaKey');
+    p.voices = Object.fromEntries(Object.entries(p.voices).filter(([key]) => key !== mediaKey));
+    return { say: [`The voice of ${quoted(asset.name)} is as it was recorded`, `הקול של ${quoted(asset.name)} חזר למה שהוקלט`] };
   }
 });
 
@@ -1116,6 +1211,49 @@ defineOperation('markBeats', {
   }
 });
 
+/** The clips of the main track whose ends would move so that the cuts land on beats: [{ clip, durationMs }]. */
+function clipsOnBeats(p, beats, { every = 0, speechToo = false } = {}) {
+  const spoken = spokenWords(p);
+  const out = [];
+  let cursor = 0;
+  mainClips(p).forEach((clip) => {
+    const speaks = !speechToo && playsFile(clip, 'clip') && spoken.some(w => w.itemId === clip.id);
+    const most = clip.type === 'video' ? maxClipDurationMs(clip) : Infinity;
+    const first = beats.findIndex(b => b > cursor + 60);
+    let durationMs = clip.durationMs;
+    if (!speaks && first >= 0) {
+      const possible = beats.slice(first).map(b => b - cursor).filter(ms => ms >= MIN_PART_MS && ms <= most);
+      if (possible.length && every) durationMs = possible[Math.min(possible.length - 1, every - 1)];
+      else if (possible.length && cursor + clip.durationMs <= beats[beats.length - 1] + 2000) durationMs = possible.reduce((best, ms) => (Math.abs(ms - clip.durationMs) < Math.abs(best - clip.durationMs) ? ms : best));
+    }
+    out.push({ clip, durationMs });
+    cursor += durationMs;
+  });
+  return out;
+}
+
+defineOperation('cutOnBeats', {
+  about: 'Makes the clips of the main track a little longer or shorter, so that every cut lands on a beat of a sound. Clips in which someone speaks keep their length, unless asked otherwise, because words would be cut off.',
+  args: {
+    soundId: ARG.id('The music'), every: optional(ARG.whole(0, 64, 'How many beats each clip lasts. 0, or not given: each cut goes to the nearest beat')),
+    speechToo: optional(ARG.flag('Also change clips in which someone speaks. False if not given'))
+  },
+  run(p, { soundId, every = 0, speechToo = false }) {
+    const sound = soundOf(p, { soundId });
+    const beats = beatsOfTrack(sound);
+    if (!beats) notLoaded(sound);
+    if (beats.length < 2) fail('noBeats', 'no beat was found in this sound', 'לא נמצא קצב בצליל הזה', 'soundId');
+    const changes = clipsOnBeats(p, beats, { every, speechToo }).filter(x => x.durationMs !== x.clip.durationMs);
+    changes.forEach(({ clip, durationMs }) => {
+      if (clip.keyframes) clip.keyframes.forEach((k) => { k.t = Math.round(k.t * durationMs / clip.durationMs); });
+      clip.durationMs = durationMs;
+    });
+    relayoutMainClips(p);
+    const [en, he] = countOf(changes.length, 'cut', 'cuts', 'חיתוך אחד', 'חיתוכים');
+    return { say: [`${en} on the beat of ${nameOf(sound)}`, `${he} לפי הקצב של ${nameOf(sound)}`], result: { changed: changes.length, durationMs: videoDurationMs(p) } };
+  }
+});
+
 defineOperation('fitClipsToSound', {
   about: 'Makes all clips longer or shorter, in proportion, so that the video is as long as its sound.',
   run(p) {
@@ -1167,6 +1305,8 @@ defineOperation('removeAsset', {
     if (!asset) fail('unknownAsset', 'the project does not use a file with this key', 'הפרויקט לא משתמש בקובץ עם המפתח הזה', 'mediaKey');
     call('deleteItems', { itemIds: asset.usedBy });
     delete (p.transcripts || {})[mediaKey];
+    delete (p.voices || {})[mediaKey];
+    delete (p.credits || {})[mediaKey];
     return { say: [`Removed the file ${quoted(asset.name)}`, `הסרת הקובץ ${quoted(asset.name)}`], result: { deleted: asset.usedBy.length } };
   }
 });

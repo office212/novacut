@@ -12,7 +12,8 @@ const SCENES = [['neonCity', 'Neon City'], ['sunsetWaves', 'Sunset Waves'], ['au
 
 const SHAPE_ICONS = { arrow: 'move-right', circle: 'circle', rect: 'square', line: 'minus', pixelate: 'grid-3x3' };
 
-function renderShelf() {
+/** Draws the library panel. A list that is open in it stays as it is and is only brought up to date, unless it is drawn `again`. */
+function renderShelf(again = false) {
   Object.keys(SHELVES).forEach((k) => {
     [document.querySelector(`[data-shelf="${k}"]`), document.getElementById('dockBtn' + SHELVES[k])].forEach((b) => {
       b.classList.toggle('active', k === state.activeShelf);
@@ -24,6 +25,8 @@ function renderShelf() {
   const p = activeProject();
   if (state.activeShelf !== 'text') captionList = null;
   else if (captionList && captionList.root && captionList.root.isConnected && body.dataset.lang === state.lang) { updateCaptionList(); return; }
+  if (state.activeShelf !== 'text') leaveSpeechPanel();
+  else if (again !== true && speechPanel && speechPanel.root && speechPanel.root.isConnected && body.dataset.lang === state.lang && speechPanel.root.dataset.tab === speechPanel.tab) { updateSpeechPanel(); return; }
   body.dataset.lang = state.lang;
   keepFocus(body, () => {
     body.innerHTML = '';
@@ -51,7 +54,21 @@ function fillShelf(body, p) {
     pairBtn.id = 'btnBeforeAfter';
     const tools = document.createElement('div');
     tools.className = 'stack';
-    tools.append(magicBtn, pairBtn);
+    const stockBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('image')}</span>
+      <span class="list-text"><b>${t('stockTitle')}</b><small>${t('stockSub')}</small></span>
+    `, () => openStockModal());
+    stockBtn.id = 'btnStock';
+    tools.append(magicBtn, pairBtn, stockBtn);
+    const owed = creditsOf(p).length;
+    if (owed) {
+      const credits = makeButton('list-row', `
+        <span class="list-icon">${icon('badge-check')}</span>
+        <span class="list-text"><b>${t('creditsTitle')}</b><small><bdi>${owed}</bdi></small></span>
+      `, openCreditsModal);
+      credits.id = 'btnCredits';
+      tools.append(credits);
+    }
     body.appendChild(tools);
 
     addSectionLabel(body, t('builtInScenes'));
@@ -68,6 +85,7 @@ function fillShelf(body, p) {
     body.appendChild(grid);
   } else if (state.activeShelf === 'text') {
     if (captionList) { renderCaptionList(body); return; }
+    if (speechPanel) { renderSpeechPanel(body); return; }
     const presets = [
       {
         label: t('addHeadline'),
@@ -165,7 +183,12 @@ function fillShelf(body, p) {
       <span class="list-text"><b>${t('translateTitle')}</b><small>${t('translateTitleSub')}</small></span>
     `, () => openTranslateModal());
     translateBtn.id = 'btnTranslate';
-    captionTools.append(speechBtn, listBtn, translateBtn);
+    const textBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('text-cursor')}</span>
+      <span class="list-text"><b>${t('editByText')}</b><small>${t('editByTextSub')}</small></span>
+    `, () => openSpeechPanel());
+    textBtn.id = 'btnEditByText';
+    captionTools.append(textBtn, speechBtn, listBtn, translateBtn);
     body.prepend(captionTools);
     const srtBtn = makeButton('btn block', `${icon('captions')}${t('importCaptions')}`, () => document.getElementById('fileInputCaptions').click());
     srtBtn.id = 'btnImportCaptions';
@@ -204,6 +227,12 @@ function fillShelf(body, p) {
       recBtn.id = 'btnVoiceOver';
       body.appendChild(recBtn);
     }
+    const voiceBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('audio-waveform')}</span>
+      <span class="list-text"><b>${t('voiceTitle')}</b><small>${t('voiceSub')}</small></span>
+    `, () => openVoiceModal());
+    voiceBtn.id = 'btnCleanVoice';
+    body.appendChild(voiceBtn);
     body.appendChild(makeButton('btn block', `${icon('move-horizontal')}${t('fitVideoToAudio')}`, () => {
       if (!p.clips.length || !p.audioTracks.length) return;
       if (edit('fitClipsToSound')) showToast(t('fitVideoToAudio') + ' ✓');

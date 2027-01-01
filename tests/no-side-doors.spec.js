@@ -122,15 +122,18 @@ test('everything the library adds is an operation that can be undone', async ({ 
   test.setTimeout(120_000);
   await open(page);
   // Choosing files and recording start a dialog of the browser, and are covered by their own tests.
-  const found = await page.evaluate(() => ['media', 'text', 'text/captions', 'stickers', 'audio/music', 'audio/sfx', 'filters', 'brand'].map((shelf) => ({
+  await page.evaluate(() => edit('setTranscript', { mediaKey: 'speech', language: 'he', words: ['אז', 'אה', 'שלום'].map((text, i) => ({ text, startMs: 2000 + i * 500, endMs: 2400 + i * 500 })) }));
+  const found = await page.evaluate(() => ['media', 'text', 'text/captions', 'text/speech', 'stickers', 'audio/music', 'audio/sfx', 'filters', 'brand'].map((shelf) => ({
     shelf, ...window.tryAll(() => {
       musicCat = 'all';
       captionList = null;
+      leaveSpeechPanel();
       soundTab = shelf.split('/')[1] || 'music';
       Object.assign(state, { activeShelf: shelf.split('/')[0], selectedType: 'clip', selectedId: 'scene', timeMs: 1200 });
       refreshEditorUI();
       renderShelf();
       if (shelf === 'text/captions') openCaptionList();
+      if (shelf === 'text/speech') { openSpeechPanel(); setMark(0, 1); }
     }, '#shelfBody', '#btnVoiceOver, [data-sound-play]')
   })));
   found.forEach(({ shelf, problems, edited }) => {

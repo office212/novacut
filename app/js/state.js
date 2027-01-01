@@ -13,6 +13,7 @@ const state = {
   selectedId: null,
   activeClipTab: 'filter', // 'trim' | 'transform' | 'filter' | 'adjust' | 'transition' | 'speed' | 'effects'
   playing: false,
+  skip: null, // [{ fromMs, toMs }]: what playing jumps over, to hear a cut before it is made
   playUntilMs: null, // where playing stops by itself, when a part was asked for
   loopPlayback: true,
   showSafeGrid: false,
@@ -230,7 +231,7 @@ function normalizeProject(raw) {
     name: String(p.name || 'Project').slice(0, 120),
     clips: items(p.clips), textLayers: texts, audioTracks: items(p.audioTracks),
     shapes: items(p.shapes).map(s => Object.assign({ shape: 'arrow' }, s)),
-    transcripts: cleanTranscripts(p.transcripts),
+    transcripts: cleanTranscripts(p.transcripts), voices: cleanVoices(p.voices), credits: cleanCredits(p.credits),
     markers: (Array.isArray(p.markers) ? p.markers : []).filter(m => typeof m === 'number' && isFinite(m)).map(Math.round),
     outW: number(p.outW, 1080, 16), outH: number(p.outH, 1920, 16), fps: number(p.fps, 30, 1)
   });
