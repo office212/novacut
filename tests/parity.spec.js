@@ -401,7 +401,7 @@ test('finished exports are listed, and can be shared where the browser can share
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#btnRunExport').click()]);
   await expect(page.locator('#exportDone')).toContainText('File size');
   await page.locator('#btnShareExport').click();
-  expect(await page.evaluate(() => /** @type {any} */ (window).sharedFile)).toEqual([download.suggestedFilename(), true, 'video/webm']);
+  expect(await page.evaluate(() => /** @type {any} */ (window).sharedFile)).toEqual([download.suggestedFilename(), true, download.suggestedFilename().endsWith('mp4') ? 'video/mp4' : 'video/webm']);
   await page.locator('#btnEarlierExports').click();
   const row = page.locator('#modalBody .list-row');
   await expect(row).toHaveCount(1);

@@ -362,9 +362,8 @@ function openClipFiles(ME, p) {
   return { inputOf, clipSound, close };
 }
 
-/** The whole soundtrack as a WAV file, or null if the project is silent. */
-async function renderSoundOnly(p) {
-  if (!hasSound(p)) return null;
+/** The whole soundtrack, mixed in parts: AudioBuffers that follow each other. */
+async function* mixParts(p) {
   await loadProjectMedia({ clips: [], audioTracks: p.audioTracks });
   const needsFiles = (p.clips || []).some(clipIsHeard);
   let files = null;
@@ -377,15 +376,40 @@ async function renderSoundOnly(p) {
   clipSound.done = (c) => files && files.clipSound.done(c);
   try {
     const totalMs = videoDurationMs(p);
-    const parts = [];
-    for (let at = 0; at < totalMs; at += SOUND_PART_MS) {
-      parts.push(await mixSound(p, at, Math.min(totalMs, at + SOUND_PART_MS), clipSound));
-      await breathe();
-    }
-    return wavFile(parts);
+    for (let at = 0; at < totalMs; at += SOUND_PART_MS) yield await mixSound(p, at, Math.min(totalMs, at + SOUND_PART_MS), clipSound);
   } finally {
     if (files) await files.close();
   }
+}
+
+/** The whole soundtrack as a WAV file, or null if the project is silent. */
+async function renderSoundOnly(p) {
+  if (!hasSound(p)) return null;
+  const parts = [];
+  for await (const part of mixParts(p)) {
+    parts.push(part);
+    await breathe();
+  }
+  return wavFile(parts);
+}
+
+const EXPORT_LOUDNESS = -14; // LUFS, which is where YouTube, TikTok and the others bring a video to
+const LOUDEST_GAIN = 24; // dB. What is quieter than that is mostly noise
+
+/** How loud the whole mix is and how much it takes to the standard loudness: { before, gainDb }, or null if nothing is heard. */
+async function measureMix(p, { signal, onProgress = () => {} }) {
+  if (!hasSound(p)) return null;
+  const heard = new VoiceLoudness(EXPORT_SAMPLE_RATE);
+  const total = videoDurationMs(p);
+  let done = 0;
+  for await (const part of mixParts(p)) {
+    if (signal.aborted) throw stopped();
+    heard.add(part.getChannelData(0), part.getChannelData(1));
+    done += part.duration * 1000;
+    onProgress(Math.min(1, done / total));
+    await breathe();
+  }
+  return heard.value > -70 ? { before: heard.value, gainDb: Math.max(-LOUDEST_GAIN, Math.min(LOUDEST_GAIN, EXPORT_LOUDNESS - heard.value)) } : null;
 }
 
 /** 16-bit stereo WAV from pieces of sound that follow each other. */
@@ -419,7 +443,7 @@ function wavFile(buffers) {
 }
 
 /** Makes the video. Resolves with null if it was cancelled, and throws if this browser can't do it. */
-async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps }) {
+async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps, loudness = null, onStage = () => {} }) {
   exportFps = fps === 60 ? 60 : EXPORT_FPS;
   if (typeof VideoEncoder === 'undefined' || typeof VideoDecoder === 'undefined' || typeof AudioEncoder === 'undefined') {
     throw new Error('no WebCodecs');
@@ -467,6 +491,7 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps })
     output.addVideoTrack(videoOut, { frameRate: exportFps });
     const audioOut = sound ? new ME.AudioBufferSource({ codec: codecs.audio, bitrate: 192000 }) : null;
     if (audioOut) output.addAudioTrack(audioOut);
+    const master = loudness && new SoundMaster(EXPORT_SAMPLE_RATE, loudness.gainDb);
     await output.start();
 
     let mixedMs = 0;
@@ -475,7 +500,9 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps })
       const timeMs = timeOf(i);
       if (audioOut && timeMs >= mixedMs) {
         const to = Math.min(totalMs, mixedMs + SOUND_PART_MS);
-        await audioOut.add(await mixSound(p, mixedMs, to, clipSound));
+        const part = await mixSound(p, mixedMs, to, clipSound);
+        if (master) master.process(part.getChannelData(0), part.getChannelData(1));
+        await audioOut.add(part);
         mixedMs = to;
       }
       const now = new Map();
@@ -508,9 +535,11 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps })
       }
       if (signal.aborted) return null;
     }
+    onStage('exportFinishing');
     videoOut.close();
     if (audioOut) audioOut.close();
     await output.finalize();
+    if (master) loudness.after = master.heard.value;
     return signal.aborted ? null : writer.result();
   } finally {
     exportPictures = null;

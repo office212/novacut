@@ -193,6 +193,9 @@ const CASES = {
   addNote: [{ atMs: 5000, text: 'להזיז למעלה, please', mark: { shape: 'box', points: [[0.1, 0.1], [0.5, 0.4]] } }, (p) => {
     expect(p.notes.at(-1)).toMatchObject({ atMs: 5000, text: 'להזיז למעלה, please', state: 'draft', mark: { shape: 'box' } });
   }],
+  clearOfButtons: [{ places: ['reel'] }, (p) => {
+    expect(byId(p, 'cap1').posY).toBeLessThan(0.8);
+  }],
   addNarration: [{ mediaKey: 'speech', text: 'שלום, this is a test.', voice: 'yonatan', pace: 1.1, soundId: 'voice' }, (p) => {
     expect(byId(p, 'voice')).toMatchObject({ mediaKey: 'speech', text: 'שלום, this is a test.', sayVoice: 'yonatan', sayPace: 1.1, startMs: 1000, srcStartMs: 0 });
   }],

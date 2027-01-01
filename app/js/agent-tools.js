@@ -64,24 +64,21 @@ async function pictureAt(p, timeMs, shortSide) {
   }
 }
 
-let agentExport = null; // { status: 'working' | 'done' | 'failed' | 'cancelled', share, fileName, path }
+let agentExport = null; // { status: 'working' | 'done' | 'failed' | 'cancelled', share, files: [{ fileName, sizeBytes, format, places, path }] }
 const agentExportWaiters = new Set();
 
 /** Starts an export in the export dialog, where the person sees it and can cancel it. */
-function exportForAgent({ quality = '1080p', mp4 = true, fps = 30 }) {
+function exportForAgent({ quality = '1080p', mp4 = true, fps = 30, places = [], fit }) {
   if (!document.getElementById('modalBackdrop').classList.contains('hidden') || exportInProgress) fail('busy', 'the person has a dialog open. Try again in a moment', 'יש חלון פתוח בעורך. נסו שוב עוד רגע');
   if (!activeProject().clips.length) fail('noClips', 'the project has no clips', 'אין קליפים בפרויקט');
   agentExport = { status: 'working', share: 0 };
   const mine = agentExport;
   openExportModal({
-    quality, mp4, fps: String(fps),
+    quality, mp4, fps: Number(fps), places: [...new Set(places)], fit,
     onProgress: (share) => { mine.share = share; },
-    onEnd: async (status, video, fileName) => {
-      if (video) {
-        mine.fileName = fileName;
-        mine.sizeBytes = video.size;
-        mine.path = await saveForAgent(video, fileName).catch(() => null);
-      }
+    onEnd: async (status, made = []) => {
+      mine.files = [];
+      for (const { video, fileName, format, places: list } of made) mine.files.push({ fileName, sizeBytes: video.size, format, ...(list.length ? { places: list } : {}), path: await saveForAgent(video, fileName).catch(() => null) });
       mine.status = status;
       agentExportWaiters.forEach(look => look());
     }
@@ -90,8 +87,9 @@ function exportForAgent({ quality = '1080p', mp4 = true, fps = 30 }) {
 }
 
 function exportState() {
-  const { status, share, fileName, sizeBytes, path } = agentExport || fail('noExport', 'no export was started', 'לא התחיל ייצוא');
-  return { status, percent: Math.round(status === 'done' ? 100 : share * 100), ...(fileName ? { fileName, sizeBytes } : {}), ...(path ? { path } : status === 'done' ? { note: 'The file is in the downloads of the browser.' } : {}) };
+  const { status, share, files = [] } = agentExport || fail('noExport', 'no export was started', 'לא התחיל ייצוא');
+  const shown = files.map(({ path, ...file }) => ({ ...file, ...(path ? { path } : { note: 'The file is in the downloads of the browser.' }) }));
+  return { status, percent: Math.round(status === 'done' ? 100 : share * 100), ...shown[0], ...(shown.length > 1 ? { files: shown } : {}) };
 }
 
 /**
@@ -273,7 +271,9 @@ const AGENT_TOOLS = {
   redo: { about: 'Does again what was undone last.', run: () => window.novacut.redo() },
   exportVideo: {
     about: 'Makes the video file. The person sees it in the editor and can cancel. Answers at once: then call exportStatus. Ask before you call this.',
-    args: { quality: optional(ARG.choice(['720p', '1080p', '4K'], '1080p if not given')), mp4: optional(ARG.flag('MP4. False gives what this browser does best. True if not given')), fps: optional(ARG.choice(['30', '60'], 'Frames per second. 30 if not given')) },
+    args: { quality: optional(ARG.choice(['720p', '1080p', '4K'], '1080p if not given')), mp4: optional(ARG.flag('MP4. False gives what this browser does best. True if not given')), fps: optional(ARG.choice(['30', '60'], 'Frames per second. 30 if not given')),
+      places: optional(ARG.list(ARG.choice(Object.keys(PLACES), 'Where it goes'), 7, 'Where it goes: one file for each shape that they need, such as youtube and reel for 16:9 and 9:16 together. The project as it is if not given')),
+      fit: optional(ARG.choice(EXPORT_FITS, 'How the picture goes into another shape than that of the project. blur if not given')) },
     run: (args) => ({ ok: true, ...exportForAgent(args) })
   },
   exportStatus: {

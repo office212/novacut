@@ -92,6 +92,43 @@ const voiceBandHz = (i) => 60 * (16000 / 60) ** (i / (VOICE_BANDS - 1));
 const voiceWindowSize = (rate) => (rate > 30000 ? 1024 : 512);
 const VOICE_HUM_TONES = 8;
 
+/** Keeps every peak under a ceiling, in place, and `ahead` samples later. */
+class PeakLimiter {
+  constructor(rate) {
+    this.rate = rate;
+    this.ahead = Math.round(rate * 0.004); // how far it looks ahead
+    this.tail = [0, 1].map(() => new Float32Array(this.ahead));
+    this.tailAt = 0;
+    this.limit = 1;
+    this.goal = 1;
+    this.held = 0;
+  }
+
+  /** Keeps every peak under -1.5 dB, so that no player clips. As soon as a peak comes in sight it turns down, and is there when the peak is. */
+  run(left, right) {
+    const [tailLeft, tailRight] = this.tail;
+    const { ahead } = this;
+    const ceiling = 0.84;
+    const release = 1 - Math.exp(-1 / (this.rate * 0.08));
+    const attack = 1 - Math.exp(-4 / ahead);
+    let { limit, goal, held, tailAt } = this;
+    for (let i = 0; i < left.length; i++) {
+      const a = left[i];
+      const b = right[i];
+      const peak = Math.max(a, -a, b, -b);
+      const need = peak > ceiling ? ceiling / peak : 1;
+      if (need <= goal || held <= 0) { goal = need; held = ahead; } else held--;
+      limit += (goal - limit) * (goal < limit ? attack : release);
+      left[i] = Math.max(-0.98, Math.min(0.98, tailLeft[tailAt] * limit));
+      right[i] = Math.max(-0.98, Math.min(0.98, tailRight[tailAt] * limit));
+      tailLeft[tailAt] = a;
+      tailRight[tailAt] = b;
+      tailAt = tailAt + 1 === ahead ? 0 : tailAt + 1;
+    }
+    Object.assign(this, { limit, goal, held, tailAt });
+  }
+}
+
 /**
  * Cleans the two channels of a voice, block by block. What goes in comes out `delay` samples later.
  * settings: { noise: 0 to 1, hum: 0, 50 or 60, level: true or false, gainDb, speechDb, profile: [dB of the noise in each band] }
@@ -102,8 +139,8 @@ class VoiceCleaner {
     this.settings = settings;
     const size = this.size = voiceWindowSize(rate);
     this.hop = size / 4;
-    this.ahead = Math.round(rate * 0.004); // the limiter looks this far ahead
-    this.delay = size + this.ahead;
+    this.limiter = new PeakLimiter(rate);
+    this.delay = size + this.limiter.ahead;
     this.fourier = new VoiceFourier(size);
     this.window = Float32Array.from({ length: size }, (_, i) => Math.sqrt(0.5 - 0.5 * Math.cos(2 * Math.PI * i / size)));
     this.filters = [0, 1].map(() => [VoiceFilter.highPass(rate, 75)].concat(settings.hum
@@ -125,11 +162,6 @@ class VoiceCleaner {
     this.speech = 10 ** ((Number.isFinite(settings.speechDb) ? settings.speechDb : -24) / 10);
     this.power = this.speech;
     this.ride = 1;
-    this.tail = [0, 1].map(() => new Float32Array(this.ahead));
-    this.tailAt = 0;
-    this.limit = 1;
-    this.goal = 1;
-    this.held = 0;
   }
 
   /** How strong the noise is in every bin of a window. */
@@ -185,7 +217,7 @@ class VoiceCleaner {
       this.input[ch].copyWithin(0, hop);
     }
     this.even();
-    this.limitPeaks();
+    this.limiter.run(...this.ready);
   }
 
   /** Brings quiet and loud sentences nearer to each other. In a pause it waits. */
@@ -207,31 +239,6 @@ class VoiceCleaner {
       left[i] *= g;
       right[i] *= g;
     }
-  }
-
-  /** Keeps every peak under -1.5 dB, so that no player clips. As soon as a peak comes in sight it turns down, and is there when the peak is. */
-  limitPeaks() {
-    const [left, right] = this.ready;
-    const [tailLeft, tailRight] = this.tail;
-    const { ahead } = this;
-    const ceiling = 0.84;
-    const release = 1 - Math.exp(-1 / (this.rate * 0.08));
-    const attack = 1 - Math.exp(-4 / ahead);
-    let { limit, goal, held, tailAt } = this;
-    for (let i = 0; i < left.length; i++) {
-      const a = left[i];
-      const b = right[i];
-      const peak = Math.max(a, -a, b, -b);
-      const need = peak > ceiling ? ceiling / peak : 1;
-      if (need <= goal || held <= 0) { goal = need; held = ahead; } else held--;
-      limit += (goal - limit) * (goal < limit ? attack : release);
-      left[i] = Math.max(-0.98, Math.min(0.98, tailLeft[tailAt] * limit));
-      right[i] = Math.max(-0.98, Math.min(0.98, tailRight[tailAt] * limit));
-      tailLeft[tailAt] = a;
-      tailRight[tailAt] = b;
-      tailAt = tailAt + 1 === ahead ? 0 : tailAt + 1;
-    }
-    Object.assign(this, { limit, goal, held, tailAt });
   }
 
   /** Cleans a block of both channels, in place. */
@@ -382,4 +389,20 @@ if (typeof registerProcessor === 'function') {
       return true;
     }
   });
+}
+
+/** Gives a finished mix a standard loudness: turns all of it up or down by the same, and holds its peaks. */
+class SoundMaster {
+  constructor(rate, gainDb) {
+    this.gain = 10 ** (gainDb / 20);
+    this.limiter = new PeakLimiter(rate);
+    this.heard = new VoiceLoudness(rate);
+  }
+
+  /** In place. */
+  process(left, right) {
+    for (let i = 0; i < left.length; i++) { left[i] *= this.gain; right[i] *= this.gain; }
+    this.limiter.run(left, right);
+    this.heard.add(left, right);
+  }
 }

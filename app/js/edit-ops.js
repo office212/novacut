@@ -1744,7 +1744,7 @@ defineOperation('answerNote', {
  * THE PROJECT
  ********************************************************************/
 defineOperation('setFormat', {
-  about: 'Changes the shape of the picture: 9:16 for Reels, TikTok and Shorts, 16:9 for YouTube, 1:1 or 4:5 for a feed.',
+  about: 'Changes the shape of the picture: 9:16 for Reels, TikTok and Shorts, 16:9 for YouTube, 1:1 or 4:5 for a feed. Titles and captions that are too wide for it get more lines.',
   args: {
     format: ARG.choice(FORMATS.map(([w, h]) => ratioString(w, h)), 'Width to height'),
     fit: optional({ ...CLIP_FIELDS.fit, description: `How every clip of the main track fits in it from now on. ${CLIP_FIELDS.fit.description}` })
@@ -1752,7 +1752,19 @@ defineOperation('setFormat', {
   run(p, { format, fit }) {
     if (fit) mainClips(p).filter(c => c.type === 'image' || c.type === 'video').forEach((c) => { c.fit = fit; });
     [p.outW, p.outH] = FORMATS.find(([w, h]) => ratioString(w, h) === format);
+    refitTexts(p);
     return { say: [`Format: \u2066${format}\u2069`, `פורמט: \u2066${format}\u2069`] };
+  }
+});
+
+defineOperation('clearOfButtons', {
+  about: 'Moves titles and captions of an upright video out from under the buttons and the text that an app lays over it, in narrower lines where it is needed. What is about covered is measured from the apps, which change.',
+  args: { places: optional(ARG.list(ARG.choice(Object.keys(SAFE_AREAS), 'The app'), 4, 'The apps it is for. All of them if not given', 1)) },
+  run(p, { places }) {
+    const area = safeAreaFor(p, places);
+    if (!area) fail('notUpright', 'only an upright video, 9:16, has buttons over it', 'רק על סרטון לאורך, 9:16, יש כפתורים');
+    const moved = clearOfButtons(p, area);
+    return { say: [`Kept ${moved} texts clear of the buttons`, `הרחקת ${moved} טקסטים מהכפתורים`], result: { moved } };
   }
 });
 
