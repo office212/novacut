@@ -37,7 +37,8 @@
 - **עריכה על התמונה עצמה:** גוררים כותרות ומדבקות, עם הצמדה למרכז ורשת שלישים.
 - **ייצוא לקובץ וידאו** ב־720p, ב־1080p או ב־4K, עם הפסקול ובלי סימן מים. אפשר גם לשמור פריים כתמונת PNG, ולגבות פרויקט יחד עם קובצי המדיה שלו.
 - **עריכה יחד עם סוכן AI:** כל עריכה היא פעולה עם שם שגם תוכנה יכולה לבצע. רואים אותה מיד על ציר הזמן, היא נרשמת בהיסטוריית השינויים, ומבטלים אותה בלחיצה אחת.
-- **הכול נשאר במכשיר:** אין שרת, ואין בקשות לאתרים אחרים.
+- **כתוביות מהדיבור:** העורך מאזין להקלטה וכותב כל מילה ברגע שבו היא נאמרת, בעברית, באנגלית ובעוד שפות. ההאזנה נעשית במכשיר. יש רשימת שמות ומונחים שנכתבים תמיד כמו שאתם כותבים, הגהה שמראה מה היא מציעה לתקן, ותרגום קטן מתחת לכתוביות.
+- **הסרטונים נשארים במכשיר:** אין שרת, והעורך נפתח בלי אף בקשה לאתר אחר. מודל דיבור או תרגום יורד פעם אחת, רק אם מבקשים. רק מי שבוחר לחבר שירות ענן עם מפתח משלו שולח את הקול החוצה, והעורך אומר את זה לפני כן.
 - **פועל גם בלי אינטרנט** אחרי הביקור הראשון, ואפשר להתקין אותו כאפליקציה.
 - **חמש שפות,** ובהן עברית מלאה מימין לשמאל, בערכת נושא כהה או בהירה.
 
@@ -82,6 +83,27 @@ An image on this page can't play sound. The real file can: it has the music and 
   &nbsp;
   <img src="docs/assets/music-library.webp" alt="The music library on a phone: kinds of music across the top, and a list of tracks with their tempo, one of them playing, each with a button that adds it to the timeline" width="26%">
 </p>
+
+## Captions of what is said
+
+Press *Text → Captions from speech*, say which language is spoken, and the editor listens. Every word gets the moment it is said, so word-by-word captions light up with the voice, and when you cut the video the captions go with it.
+
+<picture>
+  <img src="docs/assets/captions-two-languages-hebrew.webp" alt="The editor in Hebrew. The list of captions stands beside the picture, each Hebrew caption with its English translation under it. In the picture, a Hebrew caption is half lit, word by word, with the smaller English line below" width="100%">
+</picture>
+
+- **It listens on your device,** with a speech model that is downloaded once, only when you ask. The one for Hebrew is the work of [ivrit.ai](https://www.ivrit.ai).
+- **Fix it beside the picture.** Every caption is in a list, to correct, split, join, search and replace. A correction also goes into the transcript.
+- **Names your way.** Keep a list of people, places and terms. The model gets it before it listens, and proofreading finds names that sound right but are spelled otherwise. You see each one before anything changes.
+- **Two languages at once.** A translation stands under the captions, smaller, and keeps their timing. Either language can be removed. It is made on the device too, and it is a draft: read it before you publish.
+
+<p align="center">
+  <img src="docs/assets/captions-from-speech.webp" alt="The dialog Captions from speech: the spoken language, a choice of speech models with their sizes, a cloud service marked The sound leaves this device, the list of names, and the style of the captions" width="40%">
+  &nbsp;
+  <img src="docs/assets/names-proofreading.webp" alt="Proofreading: rabbi knock man becomes Rabbi Nachman, Bratslav becomes Breslov and Likutei Moharan becomes Likutey Moharan, each with a tick box and the time of its caption" width="40%">
+</p>
+
+How well does it hear? On the two short recordings in the tests, it got 4 of 33 Hebrew words wrong and 2 of 49 English ones. A poor recording, or several people at once, will be worse. English goes about as fast as the recording plays, or faster with the small model. **Hebrew takes about two to three times the length of the recording** on an ordinary computer. You can go on editing meanwhile, and what was heard is kept if you stop.
 
 ## Inside the editor
 
@@ -162,10 +184,11 @@ novacut.batch([
   { operation: 'addCaptions', args: { captions: [{ text: 'שלום, NovaCut 2027!', startMs: 0, durationMs: 1800 }] } },
   { operation: 'setCaptionStyle', args: { color: '#FFD60A' } }
 ], { en: 'Added the opening caption', he: 'הוספת כתובית הפתיחה' });
+novacut.transcript();                     // what is said, word by word; novacut.captions(), novacut.names()
 novacut.changes();                        // what was done, by whom; novacut.undo() and novacut.redo() too
 ```
 
-**An MCP server is not there yet.** For now an agent needs a way to run JavaScript in the page, such as a browser automation tool. NovaCut itself doesn't contact an AI service or open a connection to anything. If you let an agent read your project, what it reads goes wherever that agent runs. NovaCut Pro for Android doesn't have this.
+**An MCP server is not there yet.** For now an agent needs a way to run JavaScript in the page, such as a browser automation tool. NovaCut itself doesn't contact an AI service, unless you connect a speech service of your own. If you let an agent read your project, what it reads goes wherever that agent runs. NovaCut Pro for Android doesn't have this.
 
 <br clear="both">
 
@@ -193,6 +216,7 @@ novacut.changes();                        // what was done, by whom; novacut.und
 | **Runs in** | A browser | Android 8 or later |
 | **Magic Edit, music library, keyframes, looks, titles** | Yes | The same |
 | **Projects of the other one** | Opens them | Opens them |
+| **Captions from speech, names, translation** | Yes | No, but it shows captions that were made in NovaCut Web |
 | **Text-to-speech** | No: browsers don't let a page keep the voice | Yes, with the phone's voices |
 | **Video file** | WebM, or MP4 where the browser can make it | MP4 |
 | **Sound-only file** | WAV | M4A |
@@ -215,12 +239,19 @@ The release page lists the SHA-256 checksum of each download and the fingerprint
 
 ## Your footage stays on your device
 
-NovaCut has no server, so there is nowhere to upload to. Opening the editor loads nothing from any other site, and an [automated test](tests/smoke.spec.js) keeps it that way. NovaCut Pro goes further: it has no permission to use the internet at all.
+NovaCut has no server, so there is nowhere to upload to. Opening the editor loads nothing from any other site, and an [automated test](tests/smoke.spec.js) keeps it that way. 
+
+**What is downloaded, and only when you ask for it:** a speech model (80 to 763 MB) or a translation model (640 MB), from huggingface.co. It is checked against its known fingerprint, stays in the browser, and works without a connection. The download tells that site your network address, as any download does, and nothing about your video. If your browser has a translator of its own, the browser may fetch the languages it needs.
+
+**The one way for sound to leave:** in *Captions from speech* you can name a cloud speech service, with your own key. It is never chosen by itself. The dialog says that the sound leaves the device and where it goes, and you press a button that says so. The key is kept on this device only if you ask, and never in a project or a backup.
+
+NovaCut Pro goes further: it has no permission to use the internet at all.
 
 | What you make | Where it is kept |
 | --- | --- |
 | Imported photos, videos and sounds | Your browser's on-device database (IndexedDB) |
-| Projects, their change history and settings | Your browser's local storage |
+| Projects with their captions and transcripts, the change history, your list of names, settings | Your browser's local storage |
+| Speech and translation models | Your browser's cache, until you press *Delete* |
 | Videos, snapshots and backups | Your downloads folder |
 
 There are no analytics and no cookies. The full text is in the [privacy policy](https://office212.github.io/novacut/#privacy).
@@ -234,6 +265,8 @@ One thing is up to your phone: if Android's own backup is switched on, it may in
 - **On the web, video is exported as WebM by default,** at 30 or 60 frames a second. MP4 depends on your browser.
 - **On the web, reversed and frozen clips are silent.**
 - **The built-in music is synthesized,** not recorded: the editor makes every track in your browser. It is free to use anywhere, and it does not sound like a band in a studio. Your own music files work as before.
+- **Transcripts and translations have mistakes.** Read them before you publish, above all names, quotations and numbers.
+- **The browser's storage has room for about seven hours of captioned speech,** over all projects. The editor tells you when it is full.
 - **Magic Edit judges pictures, not meaning.** It prefers the sharp, well lit and moving parts of a recording. It does not recognize faces or speech.
 - **It isn't on Google Play.** The Android apps are APK files on the [releases page](https://github.com/office212/novacut/releases).
 - **The automated tests use Chromium,** at desktop and phone size. Firefox and Safari are not covered.
@@ -270,7 +303,7 @@ No. You can add the browser editor to the Home Screen with **Share → Add to Ho
 
 <br>
 
-Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.com/Vanilagy/mediabunny) writes the video files, and the fonts and icons are open source. All of it is served with the editor, and none of it is fetched from elsewhere. NovaCut Pro is written in Java and uses no third-party libraries.
+Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.com/Vanilagy/mediabunny) writes the video files, [Transformers.js](https://github.com/huggingface/transformers.js) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) run the speech models, and the fonts and icons are open source. All of it is served with the editor, and none of it is fetched from elsewhere. The models are not a part of NovaCut: [Whisper](https://github.com/openai/whisper) by OpenAI, as trained for Hebrew by ivrit.ai and as it is, both Apache-2.0, and M2M100 by Meta, MIT. NovaCut Pro is written in Java and uses no third-party libraries.
 
 </details>
 
@@ -289,6 +322,7 @@ Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.c
 - **Transitions:** fade, slide, slide up, push, zoom, spin, wipe, iris, dip to black, flash and glitch.
 - **Clips:** keyframes for position, zoom, rotation and opacity with ready-made moves, speed from 0.25× to 4×, reverse, freeze frame, rotate, flip, fill or fit with a blurred background, picture-in-picture and green screen.
 - **Text, shapes and stickers:** titles of several lines in four typefaces with outline, shadow or glow, nine entrances with word-by-word karaoke, exits, subtitles from SRT and WebVTT files, circle, rectangle, arrow, line and 24 emoji.
+- **Captions:** made from speech in 21 languages, with the time of every word; four styles; a list to correct, split, join, search and replace; names and terms with proofreading; a translation below, from the device, from a file or from an agent; the same style for all of them at once.
 - **Sound:** your own files, with their real waveform; a library of 30 tracks and 12 effects that the editor's synthesizer makes itself; voice-over recording; fades; music that goes down while a video speaks; markers on the beats of a song. A meter shows the level while you play.
 - **Backgrounds:** six animated scenes drawn in code.
 - **Change history:** every edit with its time and who made it, and the same operations for an agent through `window.novacut`.

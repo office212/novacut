@@ -3,6 +3,23 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [96.6.0] - 2027-01-01
+
+### Added
+- **Web: captions from speech, on your own device.** The editor listens to the recordings in a video, in Hebrew, English and 19 more languages, and writes each word at the moment it is said. The sound stays on the device. The speech model is downloaded once from huggingface.co, after you press a button that says how big it is (80 to 763 MB); it can also be loaded from files, works offline, and can be deleted. Hebrew uses a model by ivrit.ai. Listening goes on while you edit, and when it is stopped it goes on from there.
+- Web: captions made from speech light up word by word when each word is said, and stay with what is said: when you cut, move, trim, split or speed up a recording, its captions follow.
+- Web: a list of all captions beside the picture, for fixing mistakes: play one, correct it, split it at the cursor, join it with the next, delete it, and find and replace in all of them. A correction keeps the time of every other word, and the transcript learns it too. It stays quick for a talk of two hours.
+- Web: a list of names and terms the way you spell them: people, places, Hebrew words in English text. The speech model gets it before it listens, and proofreading finds where a name sounds right but is written otherwise, in Hebrew and in English. You see every place first and choose what to correct. The list stays on your device and serves all your projects.
+- Web: captions in two languages at once. A translation is smaller, right under its caption, and stays with it when you cut, move, join or split. Each language can be removed. Translating is done on the device, by the browser where it can and by a model of 640 MB otherwise, in 21 languages, with the names on your list kept as you spell them. It is a draft: the list of captions shows it next to the original, and tells you when the original changed since. A translation can also come from a subtitle file, and the SRT export makes a file for each language.
+- Web: "Give all captions this style", in the panel of a caption.
+- Web: captions from speech can also be made by a cloud service of your own choice, with your own key. It is never chosen by itself and never needed. The dialog says where the sound goes before anything is sent, and the key is kept on your device only if you ask for it.
+- Web, for agents: the transcript of a video, word by word (`novacut.transcript()`), and operations to give one, to make captions of it and to split a caption.
+
+### Fixed
+- Web: in word-by-word captions with both Hebrew and English in a line, the words light up in the order they are read.
+- Web: a Hebrew line that begins with an English name is read from the right in captions made from speech, and in the subtitle file.
+- A subtitle file comes in whole. Everything after the first 1,000 captions was left out without a word, and so was what came after the first 300 letters of a caption. In the web app, entries whose times make no sense are listed after the import.
+
 ## [96.5.0] - 2027-01-01
 
 ### Added
@@ -252,7 +269,9 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.4.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.6.0...HEAD
+[96.6.0]: https://github.com/office212/novacut/compare/v96.5.0...v96.6.0
+[96.5.0]: https://github.com/office212/novacut/compare/v96.4.0...v96.5.0
 [96.4.0]: https://github.com/office212/novacut/compare/v96.3.2...v96.4.0
 [96.3.2]: https://github.com/office212/novacut/compare/v96.3.1...v96.3.2
 [96.3.1]: https://github.com/office212/novacut/compare/v96.3.0...v96.3.1

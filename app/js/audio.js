@@ -167,6 +167,7 @@ function stopActiveAudioSources() {
 /** Stops playback and every sound with it. */
 function pausePlayback() {
   state.playing = false;
+  state.playUntilMs = null;
   stopActiveAudioSources();
 }
 

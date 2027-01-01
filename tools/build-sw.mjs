@@ -8,11 +8,16 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const app = join(root, 'app');
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-writeFileSync(join(app, 'js/version.js'), `// Generated from package.json by tools/build-sw.mjs.\nconst APP_VERSION = '${version}';\n`);
+// The speech engine's compiled part is large and only some people need it. It is left out of the offline copy, and
+// kept with the speech model when that is downloaded (see speechRuntime() in js/speech.js), under this name.
+const LATER = 'vendor/speech-runtime.wasm';
+const runtime = createHash('sha256').update(readFileSync(join(app, LATER))).digest('hex').slice(0, 10);
+writeFileSync(join(app, 'js/version.js'), `// Generated from package.json by tools/build-sw.mjs.\nconst APP_VERSION = '${version}';\nconst SPEECH_RUNTIME = '${runtime}';\n`);
 
 const files = readdirSync(app, { recursive: true, withFileTypes: true })
   .filter(f => f.isFile() && !f.name.startsWith('.') && !f.name.endsWith('.txt') && f.name !== 'sw.js')
   .map(f => join(f.parentPath ?? f.path, f.name).slice(app.length + 1).replaceAll('\\', '/'))
+  .filter(f => f !== LATER)
   .sort();
 const hash = createHash('sha256');
 for (const f of files) hash.update(f).update('\0').update(readFileSync(join(app, f)));

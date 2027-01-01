@@ -13,12 +13,14 @@ window.addEventListener('DOMContentLoaded', () => {
   // Shelf Category Tabs
   document.querySelectorAll('.shelf-tab').forEach(btn => {
     btn.addEventListener('click', () => {
+      captionList = null;
       state.activeShelf = btn.getAttribute('data-shelf');
       renderShelf();
     });
   });
 
   const activateShelf = (name) => {
+    captionList = null;
     state.activeShelf = name;
     renderShelf();
     document.getElementById('shelfPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -36,6 +38,7 @@ window.addEventListener('DOMContentLoaded', () => {
     applyThemeAndLocale();
   });
   document.getElementById('btnLangOpen').addEventListener('click', openLanguageModal);
+  document.getElementById('btnListening').addEventListener('click', showLongWork);
   document.getElementById('btnSettingsOpen').addEventListener('click', openSettingsModal);
   document.getElementById('btnExportOpen').addEventListener('click', openExportModal);
   document.getElementById('btnModalClose').addEventListener('click', closeModal);
@@ -157,9 +160,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('fileInputCaptions').addEventListener('change', async (e) => {
     const file = (e.target.files || [])[0];
     e.target.value = '';
-    if (!file) return;
-    const count = await importCaptionFile(file).catch(() => 0);
-    showToast(count ? t('captionsImported').replace('{n}', count) : t('notCaptions'));
+    if (file) await importCaptionFile(file).catch(() => showToast(t('notCaptions')));
   });
 
   // Direct On-Canvas Manipulation + Magnetic Center Snap Guides + Split-Compare Drag
@@ -185,7 +186,8 @@ window.addEventListener('DOMContentLoaded', () => {
         if (Math.abs(vx - tl.posX) < Math.max(0.1, (box.w / 2 + 18) / size.w) && Math.abs(vy - tl.posY) < Math.max(0.06, (box.h / 2 + 10) / size.h)) {
           state.selectedType = 'text';
           state.selectedId = tl.id;
-          previewDrag = { mode: 'layer', operation: 'updateText', target: { textId: tl.id } };
+          const main = tl.under && p.textLayers.find(x => x.id === tl.under); // a translation moves with its caption
+          previewDrag = { mode: 'layer', operation: 'updateText', target: { textId: main ? main.id : tl.id }, above: main ? tl.posY - main.posY : 0 };
           refreshEditorUI();
           return;
         }
@@ -224,7 +226,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (state.snapGuideX) vx = 0.5;
     if (state.snapGuideY) vy = 0.5;
 
-    edit(previewDrag.operation, { ...previewDrag.target, posX: vx, posY: vy }, { gesture: previewDrag, save: false });
+    edit(previewDrag.operation, { ...previewDrag.target, posX: vx, posY: Math.max(0.05, vy - (previewDrag.above || 0)) }, { gesture: previewDrag, save: false });
   });
 
   window.addEventListener('pointerup', () => {
@@ -308,7 +310,10 @@ window.addEventListener('DOMContentLoaded', () => {
       state.timeMs += dt;
       tunePreview(dt);
       triggerPlaybackAudioTick(p, state.timeMs);
-      if (state.timeMs >= dur) {
+      if (state.playUntilMs !== null && state.timeMs >= state.playUntilMs) { // only one caption was asked for
+        state.timeMs = Math.max(0, state.playUntilMs - 1);
+        pausePlayback();
+      } else if (state.timeMs >= dur) {
         stopActiveAudioSources();
         if (voiceRecording) {
           state.timeMs = dur;
@@ -328,6 +333,7 @@ window.addEventListener('DOMContentLoaded', () => {
         followPlayhead();
         renderTimeline();
         document.getElementById('tcCurrent').textContent = fmtTimeShort(state.timeMs);
+        markCurrentCaption();
       } else {
         refreshEditorUI();
       }
@@ -350,6 +356,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // Redraw once the self-hosted fonts are ready so canvas text uses them. A title's font is loaded when it is first used.
   if (document.fonts && document.fonts.ready) {
+    document.fonts.load(textFont({}, 30), 'אa').catch(() => {}); // the lines of captions are measured in it, so it can't wait until one is shown
     document.fonts.ready.then(() => { if (state.view === 'editor') refreshEditorUI(); });
     document.fonts.addEventListener('loadingdone', redrawWhenIdle);
   }

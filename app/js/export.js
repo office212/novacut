@@ -306,7 +306,9 @@ function openExportModal() {
     $('#btnRunSrtExport').addEventListener('click', () => {
       const srt = buildSrt(p);
       if (!srt) { showToast(t('noTitles')); return; }
-      downloadBlob(new Blob([srt], { type: 'application/x-subrip' }), `${safeFileName(p.name)}.srt`);
+      const save = (text, ending) => downloadBlob(new Blob([text], { type: 'application/x-subrip' }), `${safeFileName(p.name)}${ending}.srt`);
+      save(srt, '');
+      captionLanguages(p).filter(x => !x.main).forEach(({ language }) => save(buildSrt(p, language), `.${language}`)); // a file for each translation
       showToast(t('srtSaved'));
     });
     $('#btnRunSoundExport').addEventListener('click', async (e) => {

@@ -122,13 +122,15 @@ test('everything the library adds is an operation that can be undone', async ({ 
   test.setTimeout(120_000);
   await open(page);
   // Choosing files and recording start a dialog of the browser, and are covered by their own tests.
-  const found = await page.evaluate(() => ['media', 'text', 'stickers', 'audio/music', 'audio/sfx', 'filters', 'brand'].map((shelf) => ({
+  const found = await page.evaluate(() => ['media', 'text', 'text/captions', 'stickers', 'audio/music', 'audio/sfx', 'filters', 'brand'].map((shelf) => ({
     shelf, ...window.tryAll(() => {
       musicCat = 'all';
+      captionList = null;
       soundTab = shelf.split('/')[1] || 'music';
       Object.assign(state, { activeShelf: shelf.split('/')[0], selectedType: 'clip', selectedId: 'scene', timeMs: 1200 });
       refreshEditorUI();
       renderShelf();
+      if (shelf === 'text/captions') openCaptionList();
     }, '#shelfBody', '#btnVoiceOver, [data-sound-play]')
   })));
   found.forEach(({ shelf, problems, edited }) => {

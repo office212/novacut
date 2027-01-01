@@ -9,11 +9,12 @@ async function open(page) {
   await page.addInitScript(() => { if (!sessionStorage.started) { localStorage.clear(); localStorage.setItem('novacut_lang', 'en'); sessionStorage.started = '1'; } });
   await page.goto('/app/');
   await expect(page.locator('#viewEditor')).toBeVisible();
+  await page.evaluate(() => document.fonts.load(textFont({}, 30), 'אa').then(() => {})); // lines are broken by their width in this font
   await page.evaluate(() => {
     const p = activeProject();
     const clip = (id, type, durationMs, extra) => Object.assign(newMediaClip(type, { name: id }, { durationMs, transitionIn: 'none' }, {}), { id }, extra);
     Object.assign(p, {
-      name: 'Test', outW: 1080, outH: 1920, markers: [1000, 5000],
+      name: 'Test', outW: 1080, outH: 1920, markers: [1000, 5000], transcripts: {},
       clips: [
         clip('scene', 'scene', 4000, { scenePreset: 'neonCity' }),
         clip('video', 'video', 6000, { mediaKey: 'film', srcStartMs: 2000, sourceDurationMs: 10000 }),
@@ -94,6 +95,28 @@ const CASES = {
     expect(byId(p, 'cap2')).toBeUndefined();
   }],
   replaceInCaptions: [{ find: 'WORD', replace: 'world', wholeWords: true }, (p) => expect(byId(p, 'cap1').text).toBe('Hello world')],
+  correctCaptions: [{ corrections: [{ captionId: 'cap1', fromWord: 1, toWord: 1, text: 'world!' }, { captionId: 'cap2', fromWord: 0, toWord: 1, text: 'שלום לכולם' }] }, (p) => {
+    expect([byId(p, 'cap1').text, byId(p, 'cap2').text]).toEqual(['Hello world!', 'שלום לכולם']);
+  }],
+  addTranslation: [{ language: 'he', from: 'en', lines: [{ captionId: 'cap1', text: 'שלום עולם' }] }, (p) => {
+    const under = p.textLayers.find((l) => l.under === 'cap1');
+    expect(under).toMatchObject({ text: 'שלום עולם', lang: 'he', caption: true, startMs: byId(p, 'cap1').startMs, durationMs: byId(p, 'cap1').durationMs });
+    expect(under.sizeSp).toBeLessThan(byId(p, 'cap1').sizeSp);
+    expect(byId(p, 'cap1').lang).toBe('en');
+  }],
+  removeCaptionLanguage: [{ language: 'en' }, (p) => expect(p.textLayers.filter((l) => l.caption && l.startMs === 0 && !l.under).map((l) => l.text)).not.toContain('Hello word')],
+  splitCaption: [{ captionId: 'cap2', atWord: 1 }, (p) => {
+    const made = p.textLayers.filter((l) => l.caption).slice(1, 3);
+    expect(made.map((l) => [l.text, l.startMs, l.durationMs])).toEqual([['שלום', 1000, 500], ['עולם', 1500, 500]]);
+  }],
+  captionSpeech: [{ color: '#FFD60A' }, (p) => {
+    expect(p.textLayers.filter((l) => l.words)).toMatchObject([{ text: 'שלום לכולם.', startMs: 2000, lang: 'he', color: '#FFD60A', caption: true, words: [[0, 400], [500, 1000]] }]);
+    expect(byId(p, 'cap1').text).toBe('Hello word'); // what was typed stays
+  }, [{ operation: 'setTranscript', args: { mediaKey: 'speech', language: 'he', words: [{ text: 'אה,', startMs: 700, endMs: 900 }, { text: 'שלום', startMs: 1500, endMs: 1900 }, { text: 'לכולם.', startMs: 2000, endMs: 2500 }] } }]],
+  removeTranscript: [{ mediaKey: 'speech' }, (p) => expect(p.transcripts).toEqual({}), [{ operation: 'setTranscript', args: { mediaKey: 'speech', language: 'en', words: [] } }]],
+  setTranscript: [{ mediaKey: 'speech', language: 'he', words: [{ text: 'שלום', startMs: 900, endMs: 1300 }, { text: 'אז', startMs: 600, endMs: 800 }] }, (p) => {
+    expect(p.transcripts).toEqual({ speech: { language: 'he', engine: '', words: [[600, 800, 'אז'], [900, 1300, 'שלום']] } });
+  }],
   setCaptionStyle: [{ color: '#FFD60A', posY: 0.7 }, (p) => {
     expect(p.textLayers.filter((l) => l.caption).every((l) => l.color === '#FFD60A' && l.posY === 0.7)).toBe(true);
     expect(byId(p, 'title').color).toBe('#FFFFFF');
@@ -478,7 +501,8 @@ test('a split video goes on without a jump, also in reverse and at another speed
 
 test('words are replaced in Hebrew, English and mixed captions, whole words only when asked', async ({ page }) => {
   await open(page);
-  const texts = async () => (await project(page)).textLayers.filter((l) => l.caption).map((l) => l.text);
+  // Only the words count here: whether the longer one still fits in the line depends on the machine's text rendering by a hair.
+  const texts = async () => (await project(page)).textLayers.filter((l) => l.caption).map((l) => l.text.replace(/\n/g, ' '));
   await page.evaluate(() => edit('addCaptions', { captions: [
     { text: 'הרב כהנא, הרב כהן ו־USA 2027', startMs: 20000, durationMs: 500 }, { text: 'um', startMs: 21000, durationMs: 500 }, { text: 'So, um, a $5 (test)', startMs: 22000, durationMs: 500 }
   ] }));

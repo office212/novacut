@@ -13,6 +13,7 @@ const state = {
   selectedId: null,
   activeClipTab: 'filter', // 'trim' | 'transform' | 'filter' | 'adjust' | 'transition' | 'speed' | 'effects'
   playing: false,
+  playUntilMs: null, // where playing stops by itself, when a part was asked for
   loopPlayback: true,
   showSafeGrid: false,
   splitCompareMode: false,
@@ -186,9 +187,9 @@ function readBrand() {
 
 const NUMBER_FIELDS = ['srcStartMs', 'sourceDurationMs', 'speed', 'volume', 'scale', 'rotation', 'posX', 'posY', 'brightness', 'contrast',
   'saturation', 'warmth', 'opacity', 'transitionMs', 'pipCorner', 'sizeSp', 'size', 'strokeWidth', 'hue', 'blur', 'vignette', 'grain', 'stroke',
-  'fadeInMs', 'fadeOutMs'];
+  'fadeInMs', 'fadeOutMs', 'homeY', 'source'];
 const TEXT_FIELDS = ['name', 'type', 'text', 'filter', 'shape', 'mood', 'src', 'scenePreset', 'transitionIn', 'animIn', 'animOut', 'splitMode', 'color',
-  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx'];
+  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang', 'under'];
 const COLOR_FIELDS = ['color', 'bgColor', 'strokeColor'];
 
 /**
@@ -213,14 +214,23 @@ function normalizeProject(raw) {
       item.keyframes = cleanKeyframes(item.keyframes);
       if (!item.keyframes) delete item.keyframes;
     }
+    if ('words' in item) { // when each word of a caption is said
+      const words = Array.isArray(item.words) ? item.words.filter(w => Array.isArray(w) && w.length === 2 && w.every(ms => typeof ms === 'number' && isFinite(ms) && ms >= 0)).map(w => w.map(Math.round)) : [];
+      if (words.length && words.length === item.words.length) item.words = words;
+      else delete item.words;
+    }
     return item;
   });
   const p = raw || {};
+  const texts = items(p.textLayers);
+  const mains = new Set(texts.filter(tl => tl.caption && !tl.under).map(tl => tl.id));
+  texts.forEach((tl) => { if ('under' in tl && !mains.has(tl.under)) delete tl.under; }); // a translation of nothing is a caption
   return Object.assign({}, p, {
     id: id(p.id),
     name: String(p.name || 'Project').slice(0, 120),
-    clips: items(p.clips), textLayers: items(p.textLayers), audioTracks: items(p.audioTracks),
+    clips: items(p.clips), textLayers: texts, audioTracks: items(p.audioTracks),
     shapes: items(p.shapes).map(s => Object.assign({ shape: 'arrow' }, s)),
+    transcripts: cleanTranscripts(p.transcripts),
     markers: (Array.isArray(p.markers) ? p.markers : []).filter(m => typeof m === 'number' && isFinite(m)).map(Math.round),
     outW: number(p.outW, 1080, 16), outH: number(p.outH, 1920, 16), fps: number(p.fps, 30, 1)
   });

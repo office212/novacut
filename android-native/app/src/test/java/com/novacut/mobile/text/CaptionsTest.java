@@ -31,6 +31,15 @@ public class CaptionsTest {
     }
 
     @Test
+    public void aLongTalkIsReadWhole() {
+        StringBuilder srt = new StringBuilder();
+        for (int i = 0; i < 6000; i++) srt.append(i + 1).append("\n00:00:01,000 --> 00:00:02,000\nline ").append(i).append("\n\n");
+        List<TextLayer> read = Captions.parse(srt.toString());
+        assertEquals(6000, read.size());
+        assertEquals("line 5999", read.get(5999).text);
+    }
+
+    @Test
     public void whatIsWrittenCanBeReadAgain() {
         Project p = new Project();
         assertNull(Captions.srt(p));

@@ -266,6 +266,7 @@ defineOperation('trimItem', {
     }
     if (playsFile(item, type)) trimSource(item, edge, was - durationMs);
     if (edge === 'start' && !isMain) item.startMs = Math.max(0, item.startMs + was - durationMs);
+    if (edge === 'start' && type === 'text' && item.words) item.words = item.words.map(times => times.map(ms => Math.max(0, ms - (was - durationMs)))); // they are said when they were
     item.durationMs = durationMs;
     if (isMain) relayoutMainClips(p);
     return {
@@ -326,6 +327,7 @@ defineOperation('duplicateItem', {
   run(p, { itemId }) {
     const { item, type, list } = findItem(p, itemId, 'itemId');
     const copy = Object.assign(JSON.parse(JSON.stringify(item)), { id: uid() });
+    delete copy.under;
     if (type === 'clip') {
       if (copy.pip) copy.startMs += item.durationMs;
       list.splice(list.indexOf(item) + 1, 0, copy);
@@ -393,6 +395,7 @@ function cutInTwo(item, type, from, to) {
 
 /** Takes the time between two moments out of one item. Returns what is left of it. */
 function cutItem(item, type, fromMs, toMs) {
+  if (item.under) return [item]; // a translation goes with its caption: see keepLayersTogether()
   const start = item.startMs;
   const length = item.durationMs || 4000;
   const end = start + length;
@@ -404,6 +407,10 @@ function cutItem(item, type, fromMs, toMs) {
   }
   const from = Math.max(0, fromMs - start);
   const to = Math.min(length, toMs - start);
+  if (type === 'text' && isTimed(item)) { // the words that are said then go, and the rest stays
+    if (!from) item.startMs = fromMs;
+    return cutCaption(item, from, to) ? [item] : [];
+  }
   if (from > 0 && to < length && !playsFile(item, type)) {
     // A title, a photo or music goes on over the cut: it is only shorter.
     if (item.keyframes) item.keyframes = item.keyframes.filter(k => k.t <= from || k.t >= to).map(k => (k.t >= to ? Object.assign({}, k, { t: k.t - gone }) : k));
@@ -676,6 +683,8 @@ defineOperation('updateText', {
     const layer = findItem(p, args.textId, 'textId', ['text']).item;
     const fields = changesIn(args, 'textId');
     Object.assign(layer, fields);
+    const main = layer.under && 'text' in fields && p.textLayers.find(tl => tl.id === layer.under);
+    if (main) Object.assign(layer, { source: printOf(main.text), checked: true }); // somebody looked at it
     const [en, he] = fieldWords(fields);
     return { say: [`Changed ${nameOf(layer)}: ${en}`, `שינוי ${nameOf(layer)}: ${he}`] };
   }
@@ -701,14 +710,15 @@ function closeGaps(text) {
   }).trim();
 }
 
-const CAPTION_IDS = ARG.list(ARG.id('An id'), 5000, 'Which captions');
+const CAPTIONS_MAX = 5000; // in one step. A project can have any number of them
+const CAPTION_IDS = ARG.list(ARG.id('An id'), 20000, 'Which captions');
 
 defineOperation('addCaptions', {
   about: 'Adds captions, each at its own time. They are texts with a style of their own, at the bottom of the picture.',
   args: {
     captions: ARG.list({
       type: 'object', description: 'A caption', properties: { text: ARG.text(TEXT_MAX, 'The words'), startMs: ARG.ms('Where it starts'), durationMs: ARG.ms('How long it is shown', MIN_PART_MS) }
-    }, 5000, 'The captions')
+    }, CAPTIONS_MAX, 'The captions')
   },
   run(p, { captions }) {
     const layers = captions.map(c => captionLayer(c.startMs, c.durationMs, c.text));
@@ -722,18 +732,60 @@ defineOperation('mergeCaptions', {
   about: 'Makes one caption of several that follow one another. It has the style of the first and lasts until the end of the last.',
   args: { captionIds: Object.assign({}, CAPTION_IDS, { minItems: 2, maxItems: 100 }) },
   run(p, { captionIds }) {
-    const all = captionsOf(p);
-    const some = captionsOf(p, captionIds);
+    const all = mainCaptions(p);
+    const some = mainOnly(captionsOf(p, captionIds), 'captionIds');
     if (some.length < 2) fail('tooFew', 'it takes two different captions', 'צריך שתי כתוביות שונות', 'captionIds');
     if (all.indexOf(some[some.length - 1]) - all.indexOf(some[0]) !== some.length - 1) {
       fail('notNeighbours', 'there is another caption between them', 'יש ביניהן כתובית אחרת', 'captionIds');
     }
     const [first] = some;
     const endMs = Math.max(...some.map(tl => tl.startMs + tl.durationMs));
+    if (some.every(isTimed)) first.words = some.flatMap(tl => tl.words.map(times => times.map(ms => tl.startMs + ms - first.startMs)));
+    else delete first.words;
+    const layers = layersByMain(p);
+    const fresh = new Map(some.map(tl => [tl, printOf(tl.text)]));
     first.text = some.map(tl => tl.text.trim()).filter(Boolean).join(' ');
     first.durationMs = endMs - first.startMs;
+    // Their translations are merged too, each language for itself.
+    new Set(some.flatMap(tl => (layers.get(tl.id) || []).map(x => x.lang))).forEach((language) => {
+      const parts = some.map(tl => (layers.get(tl.id) || []).find(x => x.lang === language));
+      const known = parts.every((x, i) => x && x.source === fresh.get(some[i]));
+      const [into] = parts.filter(Boolean);
+      Object.assign(into, { under: first.id, text: parts.filter(Boolean).map(x => x.text.trim()).join(' '), source: known ? printOf(first.text) : 0 });
+    });
     p.textLayers = p.textLayers.filter(tl => tl === first || !some.includes(tl));
     return { say: [`Merged ${some.length} captions: ${nameOf(first)}`, `מיזוג ${some.length} כתוביות: ${nameOf(first)}`], result: { captionId: first.id }, select: ['text', first.id] };
+  }
+});
+
+defineOperation('splitCaption', {
+  about: 'Makes two captions of one. The second begins with word number `atWord`, when it is said if that is known.',
+  args: { captionId: ARG.id('The caption'), atWord: ARG.whole(1, 1000, 'The first word of the second caption, counted from 0') },
+  run(p, { captionId, atWord }) {
+    const [first] = mainOnly(captionsOf(p, [captionId]), 'captionId');
+    const words = wordsIn(first.text);
+    if (atWord >= words.length) fail('badIndex', `"atWord" must be less than ${words.length}, the number of words`, `"atWord" צריך להיות קטן מ־${words.length}, מספר המילים`, 'atWord');
+    const timed = isTimed(first);
+    const letters = (list) => list.join('').length;
+    const at = Math.round(timed ? first.words[atWord][0] : first.durationMs * letters(words.slice(0, atWord)) / letters(words));
+    if (at < MIN_PART_MS || first.durationMs - at < MIN_PART_MS) fail('tooShort', 'one of the parts would be too short to see', 'אחד החלקים יהיה קצר מכדי לראות אותו', 'atWord');
+    const second = Object.assign(JSON.parse(JSON.stringify(first)), { id: uid(), startMs: first.startMs + at, durationMs: first.durationMs - at });
+    if (timed) {
+      keepWords(second, (_, i) => i >= atWord).words = second.words.map(times => times.map(ms => Math.max(0, ms - at)));
+      keepWords(first, (_, i) => i < atWord).words = first.words.map(times => times.map(ms => Math.min(ms, at)));
+    } else {
+      second.text = words.slice(atWord).join(' ');
+      first.text = words.slice(0, atWord).join(' ');
+    }
+    first.durationMs = at;
+    (layersByMain(p).get(first.id) || []).forEach((tl) => { // its translations are divided about where it is
+      const known = tl.source === printOf(words.join(' '));
+      const [one, two] = divideText(tl.text, [first.text.length, second.text.length]);
+      if (two) p.textLayers.push(Object.assign(JSON.parse(JSON.stringify(tl)), { id: uid(), under: second.id, text: two, source: known ? printOf(second.text) : 0 }));
+      Object.assign(tl, { text: one, source: known ? printOf(first.text) : 0 });
+    });
+    p.textLayers.splice(p.textLayers.indexOf(first) + 1, 0, second);
+    return { say: [`Split a caption: ${nameOf(first)} and ${nameOf(second)}`, `פיצול כתובית: ${nameOf(first)} ו${nameOf(second)}`], result: { captionIds: [first.id, second.id] } };
   }
 });
 
@@ -748,7 +800,7 @@ defineOperation('replaceInCaptions', {
   run(p, { find, replace, wholeWords = false, matchCase = false, captionIds }) {
     // \b knows only English letters: a word ends where no letter, sign or digit of any language follows.
     const edge = '[\\p{L}\\p{M}\\p{N}]';
-    const words = find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const words = (find.trim() || find).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'); // a phrase can go on in the next line
     const pattern = new RegExp(wholeWords ? `(?<!${edge})${words}(?!${edge})` : words, matchCase ? 'gu' : 'giu');
     let replaced = 0;
     const blank = new Set();
@@ -768,17 +820,189 @@ defineOperation('replaceInCaptions', {
   }
 });
 
+defineOperation('correctCaptions', {
+  about: 'Puts other words in place of some words of captions: the result of proofreading. The rest keeps its time. All the numbers count words as they are before this.',
+  args: {
+    corrections: ARG.list({
+      type: 'object', description: 'A correction', properties: {
+        captionId: ARG.id('The caption'), fromWord: ARG.whole(0, 1000, 'The first word to replace, counted from 0'), toWord: ARG.whole(0, 1000, 'The last word to replace'),
+        text: ARG.text(200, 'What to put there, with the signs that belong to it')
+      }
+    }, CAPTIONS_MAX, 'The corrections')
+  },
+  run(p, { corrections }) {
+    const layers = new Map(captionsOf(p).map(tl => [tl.id, tl]));
+    const byCaption = new Map();
+    corrections.forEach((c, i) => {
+      const tl = layers.get(c.captionId);
+      if (!tl) fail('notFound', `there is no caption with the id "${c.captionId}"`, `אין כתובית עם המזהה "${c.captionId}"`, 'corrections');
+      const count = wordsIn(tl.text).length;
+      if (c.toWord < c.fromWord || c.toWord >= count) fail('badIndex', `"corrections[${i}]" must name words from 0 to ${count - 1}`, `"corrections[${i}]" צריך לציין מילים מ־0 עד ${count - 1}`, 'corrections');
+      const others = byCaption.get(tl) || [];
+      if (others.some(o => o.fromWord <= c.toWord && c.fromWord <= o.toWord)) fail('overlap', `"corrections[${i}]" changes the same words as another one`, `"corrections[${i}]" משנה אותן מילים כמו תיקון אחר`, 'corrections');
+      byCaption.set(tl, others.concat(c));
+    });
+    byCaption.forEach((list, tl) => {
+      let n = -1;
+      tl.text = tl.text.replace(/(\s*)(\S+)/g, (all, space, word) => {
+        n++;
+        const c = list.find(x => n >= x.fromWord && n <= x.toWord);
+        return !c ? all : n === c.fromWord ? space + c.text.trim() : '';
+      }).trim();
+    });
+    const [en, he] = countOf(corrections.length, 'correction', 'corrections', 'תיקון אחד', 'תיקונים');
+    const first = corrections[0].text.trim();
+    return { say: [`${en} in the captions: ${quoted(first)}${corrections.length > 1 ? '…' : ''}`, `${he} בכתוביות: ${quoted(first)}${corrections.length > 1 ? '…' : ''}`], result: { captions: byCaption.size } };
+  }
+});
+
 defineOperation('setCaptionStyle', {
-  about: 'Changes the style and the place of all captions, or of some.',
+  about: 'Changes the style and the place of all captions, or of some. Translations under them get the same style, but stay smaller and below.',
   args: { captionIds: optional(CAPTION_IDS), ...allOptional(TEXT_LOOK_FIELDS) },
   run(p, args) {
     const fields = changesIn(args, 'captionIds');
     const some = captionsOf(p, args.captionIds);
     if (!some.length) fail('noCaptions', 'the project has no captions', 'אין כתוביות בפרויקט');
-    some.forEach(tl => Object.assign(tl, fields));
+    const wider = ['sizeSp', 'font', 'bgColor', 'stroke'].some(key => key in fields);
+    some.forEach((tl) => {
+      if (tl.under && !args.captionIds) {
+        const { posX, posY, ...under } = fields;
+        if (under.sizeSp) under.sizeSp = Math.round(under.sizeSp * TRANSLATION_SIZE * 10) / 10;
+        if (under.animIn === 'karaoke') under.animIn = 'none'; // when its words are said isn't known
+        Object.assign(tl, under);
+      } else Object.assign(tl, fields);
+      if (wider && !linesFit(p, tl, tl.text)) tl.text = breakLines(p, tl, tl.text);
+    });
     const [en, he] = fieldWords(fields);
     const count = countOf(some.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
     return { say: [`Style of ${count[0]}: ${en}`, `סגנון של ${count[1]}: ${he}`], result: { changed: some.length } };
+  }
+});
+
+/********************************************************************
+ * WHAT IS SAID
+ ********************************************************************/
+const LANGUAGE = ARG.choice(Object.keys(SPOKEN), 'The language, as a two-letter code');
+
+defineOperation('setTranscript', {
+  about: 'Keeps what is said in a recording, word by word. The times are those of the file, not of the video, so they stay right when its clips are cut or moved. It takes the place of the one before.',
+  args: {
+    mediaKey: ARG.id('The key of the recording, from the assets of the project'), language: LANGUAGE,
+    words: ARG.list({
+      type: 'object', description: 'A word', properties: { text: ARG.text(100, 'The word, with the signs that belong to it'), startMs: ARG.ms('Where it starts in the file'), endMs: ARG.ms('Where it ends in the file') }
+    }, WORDS_MAX, 'Every word that is said, hesitations too', 0),
+    engine: optional(ARG.text(80, 'What wrote it down'))
+  },
+  run(p, { mediaKey, language, words, engine = '' }) {
+    const asset = assetsOf(p).find(a => a.mediaKey === mediaKey && (a.kind === 'video' || a.kind === 'audio'));
+    if (!asset) fail('unknownAsset', '"mediaKey" must be the key of a recording that the project uses', '"mediaKey" צריך להיות המפתח של הקלטה שהפרויקט משתמש בה', 'mediaKey');
+    words.forEach((w, i) => {
+      if (w.endMs < w.startMs) fail('badArgument', `"words[${i}]" ends before it starts`, `"words[${i}]" נגמרת לפני שהיא מתחילה`, `words[${i}]`);
+    });
+    p.transcripts = { ...p.transcripts, [mediaKey]: { language, engine, words: words.map(w => [w.startMs, w.endMs, w.text.trim()]).filter(w => w[2]).sort((a, b) => a[0] - b[0]) } };
+    const [en, he] = countOf(words.length, 'word', 'words', 'מילה אחת', 'מילים');
+    return { say: [`Transcript of ${quoted(asset.name)}: ${en}`, `תמלול של ${quoted(asset.name)}: ${he}`], result: { words: p.transcripts[mediaKey].words.length } };
+  }
+});
+
+defineOperation('captionSpeech', {
+  about: 'Makes captions of what is said, from the transcripts, with the time of every word. They take the place of the captions it made before. Hesitations are left out of them, but stay in the transcript.',
+  args: {
+    maxLines: optional(ARG.whole(1, 3, 'The most lines in one caption. 2 if not given')), maxWords: optional(ARG.whole(1, 30, 'The most words in one caption, for short ones that change fast')),
+    hesitations: optional(ARG.flag('Write "um" and the like too. False if not given')), ...allOptional(TEXT_LOOK_FIELDS)
+  },
+  run(p, { maxLines = 2, maxWords = 30, hesitations = false, ...style }) {
+    const spoken = spokenWords(p).filter(w => hesitations || !w.hesitation);
+    if (!spoken.length) fail('noTranscript', 'nothing that is heard has a transcript: listen to it first, or give one with setTranscript', 'אין תמלול למה שנשמע בסרטון: צריך קודם להאזין לו, או לתת תמלול עם setTranscript');
+    const look = Object.assign(captionLayer(0, 1000, ''), style);
+    const layers = groupIntoCaptions(p, spoken, look, { maxLines, maxWords }).map(c => Object.assign({}, look, c, { id: uid() }));
+    layers.forEach((tl) => {
+      const first = spoken.find(w => w.startMs === tl.startMs);
+      tl.lang = p.transcripts[first.mediaKey].language;
+    });
+    p.textLayers = p.textLayers.filter(tl => !(tl.caption && (tl.words || tl.fromSpeech))).concat(layers); // translations go with them: see keepLayersTogether()
+    const [en, he] = countOf(layers.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
+    return { say: [`Made ${en} from what is said`, `יצירת ${he} ממה שנאמר`], result: { captionIds: layers.map(l => l.id) } };
+  }
+});
+
+/** Those captions, which must not be translations of others. */
+function mainOnly(captions, argument) {
+  const tl = captions.find(x => x.under);
+  if (tl) fail('isTranslation', `${nameOf(tl)} is a translation: name the caption above it`, `${nameOf(tl)} הוא תרגום: צריך לציין את הכתובית שמעליו`, argument);
+  return captions;
+}
+
+/** [English, Hebrew] name of a language. */
+const languageNames = (code) => ['en', 'he'].map(lang => new Intl.DisplayNames([lang], { type: 'language' }).of(code));
+
+defineOperation('addTranslation', {
+  about: 'Puts a translation under captions: smaller, and always there together with them. A translation into the same language that a caption has already is replaced. Translate by the sense of whole sentences, and give each caption its part.',
+  args: {
+    language: LANGUAGE, from: optional(ARG.choice(Object.keys(SPOKEN), 'The language of the captions themselves, if they have none yet')),
+    lines: ARG.list({
+      type: 'object', description: 'The translation of one caption', properties: { captionId: ARG.id('The caption'), text: ARG.text(TEXT_MAX, 'What it says, in the other language') }
+    }, CAPTIONS_MAX, 'The translations')
+  },
+  run(p, { language, from, lines }) {
+    const mains = new Map(mainCaptions(p).map(tl => [tl.id, tl]));
+    const made = new Map(p.textLayers.filter(tl => tl.under && tl.lang === language).map(tl => [tl.under, tl]));
+    const fresh = [];
+    lines.forEach(({ captionId, text }, i) => {
+      const main = mains.get(captionId);
+      if (!main) fail('notFound', `"lines[${i}]": there is no main caption with the id "${captionId}"`, `"lines[${i}]": אין כתובית ראשית עם המזהה "${captionId}"`, 'lines');
+      if (from && !main.lang) main.lang = from;
+      if (main.lang === language) fail('sameLanguage', `"lines[${i}]": that caption is in this language already`, `"lines[${i}]": הכתובית הזו כבר בשפה הזו`, 'lines');
+      const layer = made.get(captionId);
+      if (!layer) {
+        made.set(captionId, translationLayer(p, main, language, text));
+        fresh.push(made.get(captionId));
+        return;
+      }
+      Object.assign(layer, { text, source: printOf(main.text) });
+      layer.text = breakLines(p, layer, text);
+      delete layer.checked;
+    });
+    p.textLayers.push(...fresh);
+    const [en, he] = countOf(lines.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
+    const [nameEn, nameHe] = languageNames(language);
+    return { say: [`Translated ${en} into ${nameEn}`, `תרגום של ${he} ל${nameHe}`], result: { captionIds: lines.map(line => made.get(line.captionId).id) } };
+  }
+});
+
+defineOperation('removeCaptionLanguage', {
+  about: 'Removes the captions of one language. If it is the main one, the translation under it takes its place and its size.',
+  args: { language: LANGUAGE },
+  run(p, { language }) {
+    const some = captionsOf(p).filter(tl => captionLanguage(tl) === language);
+    if (!some.length) fail('notFound', 'there are no captions in this language', 'אין כתוביות בשפה הזו', 'language');
+    const layers = layersByMain(p);
+    some.filter(tl => !tl.under).forEach((main) => {
+      const [next, ...others] = layers.get(main.id) || [];
+      if (!next) return;
+      const known = next.source === printOf(main.text);
+      Object.assign(next, { posX: main.posX, posY: main.homeY ?? main.posY, sizeSp: main.sizeSp, ...(isTimed(main) ? { fromSpeech: true } : {}) });
+      ['under', 'source', 'checked'].forEach((key) => { delete next[key]; });
+      if (!linesFit(p, next, next.text)) next.text = breakLines(p, next, next.text);
+      others.forEach((tl) => { Object.assign(tl, { under: next.id, source: known && tl.source === printOf(main.text) ? printOf(next.text) : 0 }); });
+    });
+    const gone = new Set(some);
+    p.textLayers = p.textLayers.filter(tl => !gone.has(tl));
+    const [en, he] = countOf(some.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
+    const [nameEn, nameHe] = languageNames(language);
+    return { say: [`Removed ${en} in ${nameEn}`, `הסרת ${he} ב${nameHe}`], result: { removed: some.length } };
+  }
+});
+
+defineOperation('removeTranscript', {
+  about: 'Forgets what is said in a recording. Captions that were made from it stay.',
+  args: { mediaKey: ARG.id('The key of the recording') },
+  run(p, { mediaKey }) {
+    if (!(p.transcripts || {})[mediaKey]) fail('notFound', 'this recording has no transcript', 'להקלטה הזו אין תמלול', 'mediaKey');
+    const { [mediaKey]: gone, ...rest } = p.transcripts;
+    p.transcripts = rest;
+    const { name } = assetsOf(p).find(a => a.mediaKey === mediaKey) || { name: mediaKey };
+    return { say: [`Removed the transcript of ${quoted(name)}`, `הסרת התמלול של ${quoted(name)}`], result: { words: gone.words.length } };
   }
 });
 
@@ -942,6 +1166,7 @@ defineOperation('removeAsset', {
     const asset = assetsOf(p).find(a => a.mediaKey === mediaKey);
     if (!asset) fail('unknownAsset', 'the project does not use a file with this key', 'הפרויקט לא משתמש בקובץ עם המפתח הזה', 'mediaKey');
     call('deleteItems', { itemIds: asset.usedBy });
+    delete (p.transcripts || {})[mediaKey];
     return { say: [`Removed the file ${quoted(asset.name)}`, `הסרת הקובץ ${quoted(asset.name)}`], result: { deleted: asset.usedBy.length } };
   }
 });

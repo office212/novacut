@@ -3,7 +3,7 @@
 // browser downloads the new copy in the background and the next visit uses it.
 
 // <generated> by tools/build-sw.mjs (npm run build). Don't edit by hand.
-const CACHE_VERSION = 'novacut-v96.5.0-81034dd962';
+const CACHE_VERSION = 'novacut-v96.6.0-436378adce';
 const PRECACHE = [
   './',
   './css/editor.css',
@@ -31,6 +31,8 @@ const PRECACHE = [
   './js/agent-api.js',
   './js/audio.js',
   './js/brand.js',
+  './js/caption-editor.js',
+  './js/caption-words.js',
   './js/captions.js',
   './js/edit-ops.js',
   './js/export.js',
@@ -47,17 +49,25 @@ const PRECACHE = [
   './js/modals.js',
   './js/motion.js',
   './js/music.js',
+  './js/names.js',
   './js/operations.js',
   './js/platform.js',
   './js/render.js',
   './js/shelf.js',
+  './js/speech-cloud.js',
+  './js/speech-models.js',
+  './js/speech-ui.js',
+  './js/speech.js',
   './js/state.js',
   './js/timeline.js',
+  './js/transcript.js',
+  './js/translate.js',
   './js/ui.js',
   './js/version.js',
   './manifest.webmanifest',
   './vendor/capacitor.js',
   './vendor/media-engine.js',
+  './vendor/speech-engine.js',
 ];
 // </generated>
 
@@ -73,14 +83,28 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_VERSION && k !== 'novacut-speech').map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
+
+/**
+ * A page gets several threads only when it is isolated: nothing of another site can be shown inside it. The editor
+ * shows nothing of other sites anyway, and turning speech into text is several times faster that way.
+ */
+function isolated(response) {
+  const headers = new Headers(response.headers);
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
   const wanted = request.mode === 'navigate' ? './index.html' : request;
-  event.respondWith(caches.match(wanted).then((cached) => cached || fetch(request)));
+  event.respondWith(caches.open(CACHE_VERSION).then((cache) => cache.match(wanted)).then((cached) => {
+    if (!cached) return fetch(request);
+    return request.mode === 'navigate' || request.destination === 'worker' ? isolated(cached) : cached;
+  }));
 });

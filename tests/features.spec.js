@@ -219,7 +219,7 @@ test('subtitle files come in as titles and go out as SRT', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => activeProject().textLayers.length)).toBe(2);
   expect(await page.evaluate(() => activeProject().textLayers.map((t) => [t.startMs, t.durationMs, t.text]))).toEqual([[1000, 1500, 'Hello there'], [3000, 1000, 'Two\nlines']]);
   expect(await page.evaluate(() => buildSrt(activeProject()))).toBe('1\n00:00:01,000 --> 00:00:02,500\nHello there\n\n2\n00:00:03,000 --> 00:00:04,000\nTwo\nlines\n');
-  expect(await page.evaluate(() => parseCaptions('WEBVTT\n\n00:01.000 --> 00:02.000 align:center\nVtt cue\n').map((c) => [c.startMs, c.endMs, c.text]))).toEqual([[1000, 2000, 'Vtt cue']]);
+  expect(await page.evaluate(() => parseCaptions('WEBVTT\n\n00:01.000 --> 00:02.000 align:center\nVtt cue\n').captions.map((c) => [c.startMs, c.endMs, c.text]))).toEqual([[1000, 2000, 'Vtt cue']]);
   // The export dialog saves the same file.
   await page.locator('#btnExportOpen').click();
   const download = page.waitForEvent('download');

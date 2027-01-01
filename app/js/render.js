@@ -344,10 +344,103 @@ function measureTextLayer(ctx, tl, H, text) {
   return { fontPx, lines, lineH, w: Math.max(...lines.map(l => ctx.measureText(l).width)), h: lineH * lines.length };
 }
 
-/** Whether a line is read from the right: its first letter decides, whatever the language of the page is. */
-function lineDirection(line) {
+const RTL_LETTER = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+
+/**
+ * Whether a line is read from the right: its first letter decides, whatever the language of the page is. When the
+ * language of the text is known, that decides, so a Hebrew caption can begin with an English name.
+ */
+function lineDirection(line, lang) {
+  const sign = /^\s*([\u200E\u200F\u202A\u202B\u2066\u2067])/.exec(line); // someone says it outright, as subtitle files do
+  if (sign) return '\u200F\u202B\u2067'.includes(sign[1]) ? 'rtl' : 'ltr';
   const first = /\p{L}/u.exec(line);
-  return first && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(first[0]) ? 'rtl' : 'ltr';
+  if (lang && first) {
+    const rtl = RTL_LANGUAGES.includes(lang);
+    if ((line.match(/\p{L}/gu) || []).some(letter => RTL_LETTER.test(letter) === rtl)) return rtl ? 'rtl' : 'ltr';
+  }
+  return first && RTL_LETTER.test(first[0]) ? 'rtl' : 'ltr';
+}
+
+/**
+ * The level of each letter of a line, as the Unicode rules for text in both directions have it: an odd one is read
+ * from the right. The browser does the same when it draws the line, but doesn't say where each word went.
+ */
+function bidiLevels(letters, direction) {
+  const base = direction === 'rtl' ? 'R' : 'L';
+  const kinds = letters.map(c => (/\p{M}/u.test(c) ? 'same' : c === '\u200F' || (RTL_LETTER.test(c) && !/\p{Nd}/u.test(c)) ? 'R' : /\p{L}/u.test(c) ? 'L' : /\p{Nd}/u.test(c) ? 'N'
+    : /[#$%°\u00A2-\u00A5\u20A0-\u20CF]/.test(c) ? 'unit' : /[+\-.,:/\u00A0]/.test(c) ? 'joint' : 'other'));
+  kinds.forEach((kind, i) => { if (kind === 'same') kinds[i] = i ? kinds[i - 1] : 'other'; });
+  // Signs that belong to a number: 1,000 and 3.5 and 50% and ₪20.
+  kinds.forEach((kind, i) => { if (kind === 'joint' && kinds[i - 1] === 'N' && kinds[i + 1] === 'N') kinds[i] = 'N'; });
+  for (let i = 0; i < kinds.length; i++) {
+    if (kinds[i] !== 'unit') continue;
+    let end = i;
+    while (kinds[end] === 'unit') end++;
+    kinds.fill(kinds[i - 1] === 'N' || kinds[end] === 'N' ? 'N' : 'other', i, end);
+    i = end - 1;
+  }
+  // A number after an English word is a part of it.
+  let strong = base;
+  kinds.forEach((kind, i) => { if (kind === 'L' || kind === 'R') strong = kind; else if (kind === 'N' && strong === 'L') kinds[i] = 'L'; else if (kind === 'joint') kinds[i] = 'other'; });
+  const pull = (i) => (kinds[i] === 'N' ? 'R' : kinds[i]); // how it acts on the signs next to it
+  // Brackets go together, and with the line if something inside does.
+  const open = [];
+  letters.forEach((c, i) => {
+    if (kinds[i] !== 'other') return;
+    const close = { '(': ')', '[': ']', '{': '}' }[c];
+    if (close) { open.push([close, i]); return; }
+    const at = open.map(([sign]) => sign).lastIndexOf(c);
+    if (at < 0) return;
+    const from = open[at][1];
+    open.length = at;
+    const inside = new Set(letters.slice(from + 1, i).map((_, j) => pull(from + 1 + j)));
+    if (!inside.has('L') && !inside.has('R')) return;
+    let way = base;
+    if (!inside.has(base)) for (let j = from - 1; j >= 0; j--) if (pull(j) !== 'other') { way = pull(j); break; }
+    kinds[from] = kinds[i] = way;
+  });
+  // Other signs and spaces go with both sides if they agree, or else with the line.
+  for (let i = 0; i < kinds.length; i++) {
+    if (kinds[i] !== 'other') continue;
+    let end = i;
+    while (kinds[end] === 'other') end++;
+    const before = i ? pull(i - 1) : base;
+    const after = end < kinds.length ? pull(end) : base;
+    kinds.fill(before === after ? before : base, i, end);
+    i = end - 1;
+  }
+  return kinds.map(kind => (base === 'L' ? { L: 0, R: 1, N: 2 } : { R: 1, L: 2, N: 2 })[kind]);
+}
+
+/** Where each word of a line is drawn, from the left end of the line: for each word [{ x, w }], more than one if it is in pieces. */
+function wordPlaces(ctx, line, direction) {
+  const letters = [...line];
+  const levels = bidiLevels(letters, direction);
+  // Pieces that are drawn as one: letters next to each other, of one word and one level.
+  let pieces = [];
+  let word = -1;
+  letters.forEach((c, i) => {
+    const space = c === ' ';
+    if (!space && (!i || letters[i - 1] === ' ')) word++;
+    const last = pieces[pieces.length - 1];
+    if (last && last.level === levels[i] && last.space === space) last.text += c;
+    else pieces.push({ text: c, level: levels[i], space, word });
+  });
+  for (let level = 2; level > 0; level--) {
+    for (let i = 0; i < pieces.length; i++) {
+      let end = i;
+      while (end < pieces.length && pieces[end].level >= level) end++;
+      if (end > i) { pieces.splice(i, end - i, ...pieces.slice(i, end).reverse()); i = end; }
+    }
+  }
+  const places = Array.from({ length: word + 1 }, () => []);
+  let x = 0;
+  pieces.forEach((piece) => {
+    const w = ctx.measureText(piece.text).width;
+    if (!piece.space) places[piece.word].push({ x, w });
+    x += w;
+  });
+  return places;
 }
 
 /** One title, at a moment inside it: its entrance, its exit, and its style. */
@@ -398,7 +491,7 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
   const drawLines = (fill) => {
     lines.forEach((line, i) => {
       const y = (i - (lines.length - 1) / 2) * lineH;
-      ctx.direction = lineDirection(line);
+      ctx.direction = lineDirection(line, tl.lang);
       if (tl.stroke > 0) {
         ctx.strokeStyle = tl.strokeColor || '#000000';
         ctx.lineWidth = tl.stroke * (H / 640) * 2;
@@ -418,27 +511,23 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
   }
   if (animIn === 'karaoke') {
     // Every word lights up in its turn; the ones still to come wait in white.
-    const words = tl.text.split(/\s+/).filter(Boolean);
-    const done = Math.min(1, Math.ceil((localMs + 1) / Math.max(1, tl.durationMs - TEXT_ANIM_MS) * words.length) / Math.max(1, words.length));
+    const words = wordsIn(tl.text);
+    const lit = isTimed(tl) ? tl.words.filter(([from]) => from <= localMs).length // when it is said
+      : Math.min(words.length, Math.ceil((localMs + 1) / Math.max(1, tl.durationMs - TEXT_ANIM_MS) * words.length));
     drawLines(color === '#FFFFFF' ? 'rgba(255,255,255,0.55)' : '#FFFFFF');
     ctx.shadowColor = 'transparent';
-    let before = 0;
-    const total = lines.reduce((sum, l) => sum + l.length, 0) || 1;
+    let n = 0;
     lines.forEach((line, i) => {
-      // How much of this line has been said, by its share of the letters.
-      const part = Math.max(0, Math.min(1, (done * total - before) / Math.max(1, line.length)));
-      before += line.length;
-      const lw = ctx.measureText(line).width;
-      const shown = wordEdge(ctx, line, part) ;
-      if (shown <= 0) return;
       const y = (i - (lines.length - 1) / 2) * lineH;
-      const rtl = lineDirection(line) === 'rtl';
+      const direction = lineDirection(line, tl.lang);
+      const left = -ctx.measureText(line).width / 2;
+      const edge = fontPx * 0.08; // letters can reach a little over their own width
       ctx.save();
       ctx.beginPath();
-      ctx.rect(rtl ? lw / 2 - shown : -lw / 2, y - lineH / 2, shown, lineH);
+      wordPlaces(ctx, line, direction).forEach((pieces) => { if (n++ < lit) pieces.forEach(({ x, w }) => ctx.rect(left + x - edge, y - lineH / 2, w + edge * 2, lineH)); });
       ctx.clip();
       ctx.fillStyle = color;
-      ctx.direction = lineDirection(line);
+      ctx.direction = direction;
       ctx.fillText(line, 0, y);
       ctx.restore();
     });
@@ -449,16 +538,6 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
 
   if (selected) drawTransformGizmo(ctx, -box.w / 2 - 18, -box.h / 2 - 8, box.w + 36, box.h + 16);
   ctx.restore();
-}
-
-/** Width of the words of a line that are lit when `part` of its letters are: whole words only. */
-function wordEdge(ctx, line, part) {
-  if (part >= 1) return ctx.measureText(line).width;
-  let end = 0;
-  const re = /\S+/g;
-  let word;
-  while ((word = re.exec(line)) && (word.index + word[0].length) / line.length <= part + 1e-6) end = word.index + word[0].length;
-  return end ? ctx.measureText(line.slice(0, end)).width : 0;
 }
 
 /** The size the renderer works in; exports draw the same picture larger. */
