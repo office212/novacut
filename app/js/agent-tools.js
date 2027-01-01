@@ -160,13 +160,22 @@ const AGENT_TOOLS = {
   measureVoice: { about: 'Listens to a recording and says how to clean its voice: `settings` are the arguments for cleanVoice.', reads: true, args: MEASURE_VOICE, run: (args) => window.novacut.measureVoice(args) },
   findStock: { about: 'Looks for free films and pictures on Wikimedia Commons. The words of the search go there.', reads: true, outside: true, args: FIND_STOCK, run: (args) => window.novacut.findStock(args) },
   getStock: { about: 'Brings a file that findStock found, and answers with `steps` for the tool batch, which lay it over the video with its credit.', outside: true, args: GET_STOCK, run: (args) => window.novacut.getStock(args) },
+  coverIdeas: {
+    about: 'For the cover of the video: the moments with the sharpest pictures, the best first, and titles from what is said in it. `steps` keep the best of them, ready for the tool batch. To see it, call picture with cover.', reads: true,
+    async run() {
+      const p = activeProject();
+      const moments = (await sharpMoments(p)).slice(0, 5);
+      const titles = coverTitles(p);
+      return { ok: true, moments, titles, designs: COVER_DESIGNS, steps: [{ operation: 'setPost', args: { ...(titles[0] ? { title: titles[0] } : {}), coverAtMs: moments[0] || 0 } }] };
+    }
+  },
   picture: {
     about: 'One moment of the video as it will look when exported. Only if the person allowed pictures.', reads: true,
-    args: { atMs: ARG.ms('The moment'), notes: optional(ARG.flag('With the marks of the notes at that moment. False if not given')), size: optional(ARG.whole(120, 1080, 'The short side in pixels. 480 if not given')) },
-    async run({ atMs, notes, size = 480 }) {
+    args: { atMs: ARG.ms('The moment'), cover: optional(ARG.flag('The cover instead, with its title. False if not given')), notes: optional(ARG.flag('With the marks of the notes at that moment. False if not given')), size: optional(ARG.whole(120, 1080, 'The short side in pixels. 480 if not given')) },
+    async run({ atMs, cover, notes, size = 480 }) {
       if (!agentMaySee()) fail('notAllowed', 'the person did not allow pictures of the video. They can, in the editor: the robot button at the top', 'אין הרשאה לראות תמונות מהווידאו');
-      const canvas = await pictureAt(activeProject(), Math.min(atMs, Math.max(0, videoDurationMs(activeProject()) - 1)), size);
-      if (notes) {
+      const canvas = cover ? await coverPicture(activeProject(), cleanPost(activeProject().post), size) : await pictureAt(activeProject(), Math.min(atMs, Math.max(0, videoDurationMs(activeProject()) - 1)), size);
+      if (notes && !cover) {
         const ctx = canvas.getContext('2d');
         const drawn = previewSize(activeProject());
         ctx.setTransform(canvas.width / drawn.w, 0, 0, canvas.height / drawn.h, 0, 0);

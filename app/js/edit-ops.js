@@ -1459,12 +1459,17 @@ defineOperation('addQuestionCard', {
 });
 
 defineOperation('setPost', {
-  about: 'Keeps what goes with the video when it is published: a title, the text of the post, and the moment of the cover picture. Nothing is published by this.',
-  args: { title: optional(ARG.text(100, 'The title, also on the cover', 0)), text: optional(ARG.text(5000, 'The text of the post', 0)), coverAtMs: optional(ARG.ms('The moment of the video that the cover shows')) },
+  about: 'Keeps what goes with the video when it is published: a title, the text of the post, and the cover: the moment it shows, its design, and where the title is. Nothing is published by this.',
+  args: { title: optional(ARG.text(100, 'The title, also on the cover', 0)), text: optional(ARG.text(5000, 'The text of the post', 0)), coverAtMs: optional(ARG.ms('The moment of the video that the cover shows')),
+    coverDesign: optional(ARG.choice(COVER_DESIGNS, 'shade is the title over a dark shade, box in a box of the main color, band on a strip of it, side on a panel beside the picture, frame in a frame on a darker picture')),
+    coverY: optional(ARG.number(0, 1, 'The middle of the title, 0 top to 1 bottom')), coverSize: optional(ARG.number(0.5, 1.6, 'The size of the title, 1 is usual')),
+    coverMain: optional(ARG.color('The main color of the cover. That of the brand if not given')), coverInk: optional(ARG.color('The color of the title'))
+  },
   run(p, fields) {
     if (!Object.keys(fields).length) fail('nothingToChange', 'say what to change', 'צריך לומר מה לשנות');
+    ['coverMain', 'coverInk'].forEach((key) => { if (key in fields && !/^#[0-9a-f]{6}$/i.test(fields[key])) fail('badArgument', `"${key}" must be like #RRGGBB`, `"${key}" חייב להיות בצורה #RRGGBB`, key); });
     p.post = cleanPost({ ...p.post, ...fields });
-    const words = [['title', 'title', 'כותרת'], ['text', 'text', 'טקסט'], ['coverAtMs', 'cover', 'תמונת שער']].filter(([key]) => key in fields);
+    const words = [['title', 'title', 'כותרת'], ['text', 'text', 'טקסט'], ['cover', 'cover', 'תמונת שער']].filter(([key]) => Object.keys(fields).some(x => x.startsWith(key)));
     return { say: [`For the post: ${words.map(w => w[1]).join(', ')}`, `לפוסט: ${words.map(w => w[2]).join(', ')}`] };
   }
 });

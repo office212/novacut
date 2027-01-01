@@ -24,13 +24,13 @@ function linesFit(p, style, text) {
   return w <= size.w * 0.9 && text.split('\n').every(line => line.length <= CAPTION_LINE_MAX + 4);
 }
 
-/** Breaks text into lines that fit the picture, as even as possible. Null if it takes more than `maxLines`. */
-function breakLines(p, style, text, maxLines = Infinity) {
+/** Breaks text into lines that fit the picture, as even as possible. Null if it takes more than `maxLines`. `share` is how much of the width they may take. */
+function breakLines(p, style, text, maxLines = Infinity, share = 0.86) {
   const size = previewSize(p);
   const ctx = document.getElementById('previewCanvas').getContext('2d');
   ctx.save();
   measureTextLayer(ctx, style, size.h, text); // sets the font
-  const fits = (line) => line.length <= CAPTION_LINE_MAX && ctx.measureText(line).width <= size.w * 0.86;
+  const fits = (line) => line.length <= CAPTION_LINE_MAX && ctx.measureText(line).width <= size.w * share;
   const words = wordsIn(text);
   const fill = (fit) => {
     const lines = [];

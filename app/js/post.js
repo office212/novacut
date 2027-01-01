@@ -3,9 +3,13 @@
  * Nothing is sent anywhere from here: the picture is saved and the text is copied.
  ********************************************************************/
 function cleanPost(raw) {
-  const { title, text, coverAtMs } = raw && typeof raw === 'object' ? raw : {};
+  const from = raw && typeof raw === 'object' ? raw : {};
+  const { title, text, coverAtMs } = from;
+  const number = (key, min, max) => (typeof from[key] === 'number' && isFinite(from[key]) ? { [key]: Math.max(min, Math.min(max, from[key])) } : {});
+  const color = (key) => (/^#[0-9a-f]{6}$/i.test(from[key]) ? { [key]: from[key] } : {});
   return {
     title: String(title || '').slice(0, 100), text: String(text || '').slice(0, 5000),
+    ...(COVER_DESIGNS.includes(from.coverDesign) ? { coverDesign: from.coverDesign } : {}), ...number('coverY', 0, 1), ...number('coverSize', 0.5, 1.6), ...color('coverMain'), ...color('coverInk'),
     ...(typeof coverAtMs === 'number' && coverAtMs >= 0 && isFinite(coverAtMs) ? { coverAtMs: Math.round(coverAtMs) } : {})
   };
 }
@@ -50,38 +54,13 @@ async function sharpestMoment(p) {
   return best === undefined ? null : best;
 }
 
-/** The cover as a canvas: a picture of the video with the title over it. */
-async function coverPicture(p, { title, coverAtMs = 0 }, shortSide = 1080) {
-  const canvas = await pictureAt(withoutWords(p), Math.min(coverAtMs, Math.max(0, videoDurationMs(p) - 1)), shortSide);
-  if (!title) return canvas;
-  const { w: W, h: H } = previewSize(p);
-  const layer = { text: title, startMs: 0, durationMs: 10000, posX: 0.5, posY: 0.5, color: '#FFFFFF', bgColor: 'transparent', font: 'display', stroke: 0, fx: 'shadow', sizeSp: 52 };
-  await document.fonts.load(textFont(layer, 30), 'אa').catch(() => {});
-  let lines = null;
-  for (; !lines && layer.sizeSp >= 20; layer.sizeSp -= 3) lines = breakLines(p, layer, title, 4);
-  layer.sizeSp += 3;
-  layer.text = lines || title;
-  const ctx = canvas.getContext('2d');
-  const k = canvas.width / W;
-  ctx.setTransform(k, 0, 0, k, 0, 0);
-  const box = measureTextLayer(ctx, layer, H);
-  const top = H * 0.9 - box.h;
-  layer.posY = (top + box.h / 2) / H;
-  const shade = ctx.createLinearGradient(0, top - H * 0.16, 0, H);
-  shade.addColorStop(0, 'rgba(0,0,0,0)');
-  shade.addColorStop(0.45, 'rgba(0,0,0,0.62)');
-  shade.addColorStop(1, 'rgba(0,0,0,0.82)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, top - H * 0.16, W, H - top + H * 0.16);
-  drawTextLayer(ctx, layer, 5000, W, H, false);
-  return canvas;
-}
-
 function openPostModal(projectId = activeProject().id) {
   pausePlayback();
   const p = state.projects.find(x => x.id === projectId);
   openModal(t('postTitle'), (body) => {
-    const post = { title: p.name, text: '', ...(p.post ? cleanPost(p.post) : {}) };
+    const titles = coverTitles(p);
+    const post = { text: '', ...(p.post ? cleanPost(p.post) : {}) };
+    if (!post.title) post.title = titles[0] || '';
     let sharp = null;
     let turn = 0;
     body.innerHTML = `<div class="cover-view"><canvas role="img" aria-label="${t('postCover')}"></canvas></div>`;
@@ -94,6 +73,15 @@ function openPostModal(projectId = activeProject().id) {
         view.getContext('2d').drawImage(made, 0, 0);
       }).catch((e) => { if (!(e instanceof OperationError)) console.warn('NovaCut: no cover', e); });
     };
+    view.addEventListener('pointerdown', (e) => { // the title goes up and down with the finger
+      if (e.button) return;
+      const { top, height } = view.getBoundingClientRect();
+      const from = post.coverY === undefined ? COVER_Y[post.coverDesign || 'shade'] : post.coverY;
+      const start = (e.clientY - top) / height;
+      view.setPointerCapture(e.pointerId);
+      view.onpointermove = (m) => { post.coverY = Math.round(Math.max(0, Math.min(1, from + (m.clientY - top) / height - start)) * 100) / 100; draw(); };
+      view.onpointerup = view.onpointercancel = () => { view.onpointermove = view.onpointerup = view.onpointercancel = null; if (post.coverY !== undefined && post.coverY !== from) { keep({ coverY: post.coverY }); drawDesign(); } };
+    });
     const keep = (fields) => { if (!p.post || Object.keys(fields).some(k => p.post[k] !== fields[k])) edit('setPost', fields, { projectId: p.id }); };
     const buttons = document.createElement('div');
     buttons.className = 'btn-row';
@@ -110,10 +98,34 @@ function openPostModal(projectId = activeProject().id) {
     here.id = 'btnCoverHere';
     buttons.append(other, here);
     body.appendChild(buttons);
+    const change = (fields) => { Object.assign(post, fields); keep(fields); draw(); drawDesign(); };
+    const slide = (fields, how) => { Object.assign(post, fields); edit('setPost', fields, { ...how, projectId: p.id }); draw(); };
+    const design = document.createElement('div');
+    design.className = 'stack';
+    const drawDesign = () => keepFocus(design, () => {
+      design.innerHTML = '';
+      const now = post.coverDesign || 'shade';
+      addSegmented(addGroup(design, t('coverDesign')), COVER_DESIGNS.map(id => [id, t('coverDesign_' + id)]), now, id => change({ coverDesign: id })).id = 'coverDesigns';
+      const look = coverLook(p, post);
+      if (now !== 'shade') addColorRow(addGroup(design, t('coverColors')), [...new Set([look.kit.main, '#FF7A1A', '#6366F1', '#10B981', '#EF4444', '#FFD60A'])], look.main, color => change({ coverMain: color }));
+      addSliderControl(design, t('coverPlace'), 0, 100, 1, Math.round((post.coverY === undefined ? COVER_Y[now] : post.coverY) * 100), COVER_Y[now] * 100, '%', (v, how) => slide({ coverY: v / 100 }, how));
+      addSliderControl(design, t('coverSize'), 50, 160, 5, Math.round((post.coverSize || 1) * 100), 100, '%', (v, how) => slide({ coverSize: v / 100 }, how));
+    });
     const title = addField(body, 'postName', t('postName'), post.title);
     Object.assign(title, { maxLength: 100, dir: 'auto' });
     title.addEventListener('input', () => { post.title = title.value; draw(); });
     title.addEventListener('change', () => keep({ title: title.value.trim() }));
+    if (titles.length > 1) {
+      const next = makeButton('btn block', `${icon('dices')}${t('coverTitleOther')}`, () => {
+        title.value = post.title = titles[(titles.indexOf(post.title) + 1) % titles.length];
+        keep({ title: post.title });
+        draw();
+      });
+      next.id = 'btnCoverTitle';
+      body.appendChild(next);
+    }
+    body.appendChild(design);
+    drawDesign();
     const field = document.createElement('div');
     field.className = 'field';
     field.innerHTML = `<label for="postText">${t('postText')}</label><textarea id="postText" class="input" rows="7" maxlength="5000" dir="auto"></textarea>`;
