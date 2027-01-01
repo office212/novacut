@@ -12,7 +12,8 @@ const SCENES = [['neonCity', 'Neon City'], ['sunsetWaves', 'Sunset Waves'], ['au
 
 const SHAPE_ICONS = { arrow: 'move-right', circle: 'circle', rect: 'square', line: 'minus', pixelate: 'grid-3x3' };
 
-function renderShelf() {
+/** Draws the library panel. A list that is open in it stays as it is and is only brought up to date, unless it is drawn `again`. */
+function renderShelf(again = false) {
   Object.keys(SHELVES).forEach((k) => {
     [document.querySelector(`[data-shelf="${k}"]`), document.getElementById('dockBtn' + SHELVES[k])].forEach((b) => {
       b.classList.toggle('active', k === state.activeShelf);
@@ -24,6 +25,8 @@ function renderShelf() {
   const p = activeProject();
   if (state.activeShelf !== 'text') captionList = null;
   else if (captionList && captionList.root && captionList.root.isConnected && body.dataset.lang === state.lang) { updateCaptionList(); return; }
+  if (state.activeShelf !== 'text') leaveSpeechPanel();
+  else if (again !== true && speechPanel && speechPanel.root && speechPanel.root.isConnected && body.dataset.lang === state.lang && speechPanel.root.dataset.tab === speechPanel.tab) { updateSpeechPanel(); return; }
   body.dataset.lang = state.lang;
   keepFocus(body, () => {
     body.innerHTML = '';
@@ -68,6 +71,7 @@ function fillShelf(body, p) {
     body.appendChild(grid);
   } else if (state.activeShelf === 'text') {
     if (captionList) { renderCaptionList(body); return; }
+    if (speechPanel) { renderSpeechPanel(body); return; }
     const presets = [
       {
         label: t('addHeadline'),
@@ -165,7 +169,12 @@ function fillShelf(body, p) {
       <span class="list-text"><b>${t('translateTitle')}</b><small>${t('translateTitleSub')}</small></span>
     `, () => openTranslateModal());
     translateBtn.id = 'btnTranslate';
-    captionTools.append(speechBtn, listBtn, translateBtn);
+    const textBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('text-cursor')}</span>
+      <span class="list-text"><b>${t('editByText')}</b><small>${t('editByTextSub')}</small></span>
+    `, () => openSpeechPanel());
+    textBtn.id = 'btnEditByText';
+    captionTools.append(textBtn, speechBtn, listBtn, translateBtn);
     body.prepend(captionTools);
     const srtBtn = makeButton('btn block', `${icon('captions')}${t('importCaptions')}`, () => document.getElementById('fileInputCaptions').click());
     srtBtn.id = 'btnImportCaptions';

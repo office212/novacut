@@ -168,6 +168,7 @@ function stopActiveAudioSources() {
 function pausePlayback() {
   state.playing = false;
   state.playUntilMs = null;
+  state.skip = null;
   stopActiveAudioSources();
 }
 

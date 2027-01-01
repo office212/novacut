@@ -7,6 +7,7 @@ let exportFps = EXPORT_FPS; // 30, or 60 when asked for
 const EXPORT_SAMPLE_RATE = 48000;
 const SOUND_PART_MS = 24000; // the soundtrack is mixed in parts; a multiple of the 480 ms beat, so no note is cut
 const REVERSED_BATCH = 16;
+const CUT_FADE_MS = 6;
 
 let mediaEngine = null;
 function loadMediaEngine() {
@@ -237,7 +238,13 @@ async function mixSound(p, fromMs, toMs, clipSound) {
     const node = ctx.createBufferSource();
     node.buffer = new AudioBuffer({ length: data[0].length, numberOfChannels: 2, sampleRate: sound.rate });
     data.forEach((ch, i) => node.buffer.copyToChannel(ch, i));
-    play(node, clipVolume(c, 1), from);
+    const gain = play(node, clipVolume(c, 1), from).gain;
+    // A cut in the middle of a sound clicks: the first and last moments of every clip fade.
+    const second = (ms) => (ms - fromMs) / 1000;
+    const end = c.startMs + c.durationMs;
+    if (from === c.startMs) { gain.setValueAtTime(0, second(from)); gain.linearRampToValueAtTime(clipVolume(c, 1), second(from + CUT_FADE_MS)); }
+    if (to === end) { gain.setValueAtTime(clipVolume(c, 1), second(end - CUT_FADE_MS)); gain.linearRampToValueAtTime(0, second(end)); }
+    if (to === end && clipSound.done) await clipSound.done(c); // a talk without its pauses is hundreds of clips
   }
   return ctx.startRendering();
 }
@@ -303,6 +310,11 @@ function openClipFiles(ME) {
     }
     return sounds.get(c.id);
   };
+  clipSound.done = async (c) => {
+    const sound = sounds.get(c.id);
+    sounds.delete(c.id);
+    if (sound) await sound.close().catch(() => {});
+  };
   const close = async () => {
     for (const s of sounds.values()) if (s) await s.close().catch(() => {});
     inputs.forEach((input) => { if (input) input.dispose(); });
@@ -322,6 +334,7 @@ async function renderSoundOnly(p) {
   const clipSound = async (c) => {
     try { return files ? await files.clipSound(c) : null; } catch (e) { return null; }
   };
+  clipSound.done = (c) => files && files.clipSound.done(c);
   try {
     const totalMs = videoDurationMs(p);
     const parts = [];
@@ -440,7 +453,7 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps })
         const { value } = await reader.all.next();
         if (!value) throw new Error('a picture could not be decoded');
         now.set(c.id, value.canvas);
-        if (--reader.left === 0) finished.push(reader);
+        if (--reader.left === 0) { finished.push(reader); pictures.delete(c.id); }
       }
       exportPictures = now;
       renderPreviewFrame({ canvas, clean: true, scale, timeMs });

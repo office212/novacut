@@ -92,7 +92,10 @@ const ICONS = {
   "fold-horizontal": "<path d=\"M12 10V8\"/><path d=\"M12 16v-2\"/><path d=\"M12 22v-2\"/><path d=\"M12 4V2\"/><path d=\"M16 12h6\"/><path d=\"m19 15-3-3 3-3\"/><path d=\"M2 12h6\"/><path d=\"m5 15 3-3-3-3\"/>",
   "chevrons-left-right": "<path d=\"m9 7-5 5 5 5\"/><path d=\"m15 7 5 5-5 5\"/>",
   "languages": "<path d=\"m5 8 6 6\"/><path d=\"m4 14 6-6 2-3\"/><path d=\"M2 5h12\"/><path d=\"M7 2h1\"/><path d=\"m22 22-5-10-5 10\"/><path d=\"M14 18h6\"/>",
-  "cloud-upload": "<path d=\"M12 13v8\"/><path d=\"M5 16.75A7 7 0 1 1 15.71 9h1.79a4.5 4.5 0 0 1 1.5 8.742\"/><path d=\"m9 16 3-3 3 3\"/>"
+  "cloud-upload": "<path d=\"M12 13v8\"/><path d=\"M5 16.75A7 7 0 1 1 15.71 9h1.79a4.5 4.5 0 0 1 1.5 8.742\"/><path d=\"m9 16 3-3 3 3\"/>",
+  "text-cursor": "<path d=\"M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1\"/><path d=\"M7 22h1a4 4 0 0 0 4-4\"/><path d=\"M7 2h1a4 4 0 0 1 4 4\"/>",
+  "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>",
+  "message-circle": "<path d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719\"/>"
 };
 
 function icon(name) {

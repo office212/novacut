@@ -139,11 +139,18 @@ function clipImage(c) {
   return img && img.complete && img.naturalWidth ? img : null;
 }
 
+const VIDEOS_KEPT = 24; // players that are ready at once: many more than can be seen or are about to be
+
 function videoEntry(c) {
   const key = mediaKeyOf(c);
   if (!key) return null;
   let entry = clipVideos.get(c.id);
-  if (entry && entry.key === key) return entry;
+  if (entry && entry.key === key) {
+    if (clipVideos.size > VIDEOS_KEPT / 2) { clipVideos.delete(c.id); clipVideos.set(c.id, entry); } // the one used last is at the end
+    return entry;
+  }
+  // A talk with its pauses cut out is hundreds of clips, and a browser has only so many players.
+  for (const id of [...clipVideos.keys()].slice(0, Math.max(0, clipVideos.size - VIDEOS_KEPT + 1))) releaseClipVideo(id);
   entry = { key, el: null, target: -1 };
   clipVideos.set(c.id, entry);
   mediaUrl(key).then((url) => {
@@ -219,7 +226,7 @@ function prepareUpcomingVideos(p, timeMs) {
 /** Waits until every file of the project is loaded, so an export never records a half-loaded frame. */
 async function loadProjectMedia(p, timeoutMs = 15000) {
   const loaded = () => {
-    const clipsReady = (p.clips || []).every((c) => {
+    const clipsReady = (p.clips || []).filter((c, i, all) => c.type !== 'video' || all.length <= VIDEOS_KEPT || i < VIDEOS_KEPT / 2).every((c) => { // the players of the rest come while it plays
       const key = mediaKeyOf(c);
       if (!key || missingMedia.has(key)) return true;
       if (c.type === 'video') return videoReady(videoEntry(c)) && !videoEntry(c).el.seeking;

@@ -62,6 +62,12 @@ function projectSummary(p) {
   return summary;
 }
 
+const FIND_PAUSES = {
+  quieterThanDb: optional(ARG.number(-90, 0, 'How loud a pause may be. Chosen to fit the recording if not given')),
+  minMs: optional(ARG.ms('The shortest pause to find. 700 if not given')), keepMs: optional(ARG.ms('How much of each pause to leave. 250 if not given'))
+};
+const FIND_FILLERS = { also: optional(ARG.list(ARG.text(100, 'A word or a few'), 200, 'More words to find, such as "you know"', 0)) };
+
 window.novacut = (() => {
   const copy = (value) => JSON.parse(JSON.stringify(value));
   /** Runs something for the agent and answers with plain data, also when it can't be done. */
@@ -77,6 +83,14 @@ window.novacut = (() => {
       return copy({ ok: false, error: { code, message, reason, operation, step, argument } });
     }
   };
+  /** The same for what takes time: answers with a promise. */
+  const later = (run) => async (...args) => {
+    let found = null;
+    let problem = null;
+    try { found = await (answer(() => ({}))().ok ? run(...args) : {}); } catch (e) { problem = e; }
+    return answer(() => { if (problem) throw problem; return found; })();
+  };
+  const measure = () => measureLevels(activeProject()).catch((e) => { fail('cannotHear', 'the sound of a file could not be read', 'אי אפשר לקרוא את הצליל של אחד הקבצים'); });
   const perform = (steps, label) => {
     const { changed, change, results } = performEdit(steps, { source: 'agent', label });
     if (change) showToast(`${t('by_agent')}: ${change.summary[state.lang === 'he' ? 'he' : 'en']}`);
@@ -107,6 +121,20 @@ window.novacut = (() => {
     names: answer(() => ({ names: readNames() })),
     /** Where those names are written otherwise in the captions, ready for the operation correctCaptions. `sure` is from 0 to 1. */
     proofread: answer(() => ({ corrections: proofreadCaptions(captionsOf(activeProject()), readNames()) })),
+    /**
+     * The pauses in what is said, and hesitations and words said twice, ready for the operation cutRanges. Nothing is cut
+     * yet. Both answer with a promise, because the recordings are measured first. `sure` is false for what may be said on purpose.
+     */
+    findPauses: later(async (options = {}) => {
+      checkFields(FIND_PAUSES, options);
+      await measure();
+      return { pauses: findPauses(activeProject(), options) };
+    }),
+    findFillers: later(async (options = {}) => {
+      checkFields(FIND_FILLERS, options);
+      await measure();
+      return { fillers: findFillers(activeProject(), options).map(({ kind, text, sure, fromMs, toMs }) => ({ kind, text, sure, fromMs, toMs })) };
+    }),
     run: answer((operation, args = {}) => {
       const { changed, results, change } = perform([{ operation, args }]);
       return { changed, result: results[0], change };

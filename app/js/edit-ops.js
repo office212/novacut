@@ -22,6 +22,7 @@ const ARG = {
   color: (description) => ({
     type: 'string', pattern: '^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|transparent)$', title: 'a color such as #FF7A1A, or transparent', titleHe: 'צבע כמו ‎#FF7A1A או transparent', description
   }),
+  object: (properties, description) => ({ type: 'object', properties, ...(description ? { description } : {}) }),
   list: (items, maxItems, description, minItems = 1) => ({ type: 'array', items, minItems, maxItems, description })
 };
 const optional = (schema) => Object.assign({}, schema, { optional: true });
@@ -393,8 +394,8 @@ function cutInTwo(item, type, from, to) {
   return [item, after];
 }
 
-/** Takes the time between two moments out of one item. Returns what is left of it. */
-function cutItem(item, type, fromMs, toMs) {
+/** Takes the time between two moments out of one item. Returns what is left of it. With `goesOn` a sound plays on over the cut. */
+function cutItem(item, type, fromMs, toMs, goesOn) {
   if (item.under) return [item]; // a translation goes with its caption: see keepLayersTogether()
   const start = item.startMs;
   const length = item.durationMs || 4000;
@@ -411,7 +412,7 @@ function cutItem(item, type, fromMs, toMs) {
     if (!from) item.startMs = fromMs;
     return cutCaption(item, from, to) ? [item] : [];
   }
-  if (from > 0 && to < length && !playsFile(item, type)) {
+  if (from > 0 && to < length && (goesOn || !playsFile(item, type))) {
     // A title, a photo or music goes on over the cut: it is only shorter.
     if (item.keyframes) item.keyframes = item.keyframes.filter(k => k.t <= from || k.t >= to).map(k => (k.t >= to ? Object.assign({}, k, { t: k.t - gone }) : k));
     item.durationMs = length - gone;
@@ -425,15 +426,16 @@ function cutItem(item, type, fromMs, toMs) {
 /**
  * Takes the time between two moments out of everything: what is inside goes, what comes later moves up, and
  * what reaches over it gets shorter. Pieces too short to keep go with it. Returns what was really cut.
+ * playOn: the ids of sounds that are not cut in two but end earlier.
  */
-function cutTime(p, fromMs, toMs) {
+function cutTime(p, fromMs, toMs, playOn = new Set()) {
   mainClips(p).forEach((c) => {
     const end = c.startMs + c.durationMs;
     if (fromMs > c.startMs && fromMs - c.startMs < MIN_PART_MS) fromMs = c.startMs;
     if (toMs < end && end - toMs < MIN_PART_MS) toMs = end;
   });
   LANES.forEach(({ type, list }) => {
-    p[list] = (p[list] || []).flatMap(item => cutItem(item, type, fromMs, toMs)).filter(item => !(item.durationMs < MIN_PART_MS));
+    p[list] = (p[list] || []).flatMap(item => cutItem(item, type, fromMs, toMs, playOn.has(item.id))).filter(item => !(item.durationMs < MIN_PART_MS));
   });
   p.markers = (p.markers || []).filter(m => m <= fromMs || m >= toMs).map(m => (m >= toMs ? m - (toMs - fromMs) : m));
   relayoutMainClips(p);
@@ -452,6 +454,53 @@ defineOperation('cutRange', {
       say: [`Cut ${moment(cut.fromMs)} to ${moment(cut.toMs)} out of the video`, `חיתוך ${moment(cut.fromMs)} עד ${moment(cut.toMs)} מהסרטון`],
       result: { ...cut, removedMs: cut.toMs - cut.fromMs, durationMs: videoDurationMs(p) }, seekMs: cut.fromMs
     };
+  }
+});
+
+const RANGES_MAX = 20000; // a talk of some hours has thousands of pauses
+
+/** Cuts several stretches out, the last one first, so that each is where it was. Music is not cut in two: it ends earlier. */
+function cutAll(p, ranges) {
+  const total = projectDurationMs(p);
+  const inside = joinRanges(ranges.filter(r => r.fromMs < total).map(r => ({ fromMs: r.fromMs, toMs: Math.min(r.toMs, total) })));
+  if (!inside.length) fail('pastTheEnd', `the video is ${total} ms long`, `אורך הסרטון ${total} מילישניות`, 'ranges');
+  const before = videoDurationMs(p);
+  const music = new Set(p.audioTracks.filter(a => !carriesSpeech(p, a)).map(a => a.id));
+  for (let i = inside.length - 1; i >= 0; i--) cutTime(p, inside[i].fromMs, inside[i].toMs, music);
+  keepSomeClip(p);
+  return { cuts: inside.length, removedMs: before - videoDurationMs(p), durationMs: videoDurationMs(p) };
+}
+
+defineOperation('cutRanges', {
+  about: 'Cuts many stretches of time out of the video in one step, such as pauses, and closes the gaps. The times are those of the video before any of them is cut. Captions, titles and speech follow. Music under the speech is not cut in two: it goes on, and ends earlier.',
+  args: { ranges: ARG.list(ARG.object({ fromMs: ARG.ms('Where it starts'), toMs: ARG.ms('Where it ends') }), RANGES_MAX, 'What to cut') },
+  run(p, { ranges }) {
+    ranges.forEach((r, i) => { if (r.toMs <= r.fromMs) fail('emptyRange', '"toMs" must be after "fromMs"', '"toMs" צריך להיות אחרי "fromMs"', `ranges[${i}].toMs`); });
+    const result = cutAll(p, ranges);
+    const [en, he] = countOf(result.cuts, 'cut', 'cuts', 'חיתוך אחד', 'חיתוכים');
+    return { say: [`${en}: the video is ${moment(result.removedMs)} shorter`, `${he}: הסרטון התקצר ב־${moment(result.removedMs)}`], result, seekMs: Math.min(...ranges.map(r => r.fromMs)) };
+  }
+});
+
+defineOperation('cutWords', {
+  about: 'Cuts words out of the video, as they stand in its transcript: the picture, the voice and the captions of those words go, and the gap closes. Words that stand next to each other are one cut, made where it is quiet.',
+  args: { words: ARG.list(ARG.object({ itemId: ARG.id('The clip or sound in which it is said, from the transcript'), index: ARG.whole(0, WORDS_MAX, 'The index of the word, from the transcript') }), RANGES_MAX, 'Which words') },
+  run(p, { words }) {
+    const all = spokenWords(p);
+    const places = new Map(all.map((w, i) => [`${w.itemId} ${w.index}`, i]));
+    const chosen = [...new Set(words.map((w, i) => {
+      const at = places.get(`${w.itemId} ${w.index}`);
+      if (at === undefined) fail('notFound', 'there is no such word in what is heard: read the transcript again', 'אין מילה כזאת במה שנשמע: צריך לקרוא שוב את התמלול', `words[${i}]`);
+      return at;
+    }))].sort((a, b) => a - b);
+    const ranges = [];
+    for (let i = 0; i < chosen.length; i++) {
+      const from = chosen[i];
+      while (chosen[i + 1] === chosen[i] + 1) i++;
+      ranges.push(rangeOfWords(p, all, from, chosen[i]));
+    }
+    const text = chosen.slice(0, 12).map(i => all[i].text).join(' ') + (chosen.length > 12 ? '…' : '');
+    return { say: [`Cut the words ${quoted(text)}`, `חיתוך המילים ${quoted(text)}`], result: cutAll(p, ranges), seekMs: ranges[0].fromMs };
   }
 });
 
