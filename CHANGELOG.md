@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [96.6.0] - 2027-01-01
 
 ### Added
 - **Web: captions from speech, on your own device.** The editor listens to the recordings in a video, in Hebrew, English and 19 more languages, and writes each word at the moment it is said. The sound stays on the device. The speech model is downloaded once from huggingface.co, after you press a button that says how big it is (80 to 763 MB); it can also be loaded from files, works offline, and can be deleted. Hebrew uses a model by ivrit.ai. Listening goes on while you edit, and when it is stopped it goes on from there.
@@ -269,7 +269,9 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.4.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.6.0...HEAD
+[96.6.0]: https://github.com/office212/novacut/compare/v96.5.0...v96.6.0
+[96.5.0]: https://github.com/office212/novacut/compare/v96.4.0...v96.5.0
 [96.4.0]: https://github.com/office212/novacut/compare/v96.3.2...v96.4.0
 [96.3.2]: https://github.com/office212/novacut/compare/v96.3.1...v96.3.2
 [96.3.1]: https://github.com/office212/novacut/compare/v96.3.0...v96.3.1
