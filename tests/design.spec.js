@@ -87,7 +87,7 @@ test('a dialog keeps the keyboard inside and gives it back when it closes', asyn
     expect(await page.evaluate(() => !document.activeElement.closest('header, main'))).toBe(true);
   }
   // Settings leads on to the languages; closing that goes back to the button that started it.
-  await page.locator('#modalBody .pick-row').click();
+  await page.locator('#modalBody .pick-row', { hasText: 'English' }).click();
   await expect(page.locator('#modalTitle')).toHaveText('Interface Language');
   await page.keyboard.press('Escape');
   await expect(page.locator('#modalBackdrop')).toBeHidden();
