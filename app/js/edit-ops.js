@@ -1049,6 +1049,20 @@ defineOperation('removeCaptionLanguage', {
   }
 });
 
+defineOperation('creditFile', {
+  about: 'Keeps who made a file that came from elsewhere, and under which license. All of these credits together can be copied, to stand under the published video.',
+  args: {
+    mediaKey: ARG.id('The file, from the assets of the project'), title: ARG.text(200, 'What the file is called'), author: ARG.text(200, 'Who made it', 0), license: ARG.text(60, 'The license, such as "CC BY 4.0"', 0),
+    licenseUrl: optional(ARG.text(500, 'The address of the license', 0)), page: optional(ARG.text(1000, 'The address of the page it came from', 0))
+  },
+  run(p, { mediaKey, ...credit }) {
+    if (!assetsOf(p).some(a => a.mediaKey === mediaKey)) fail('unknownAsset', '"mediaKey" must be the key of a file that the project uses', '"mediaKey" צריך להיות המפתח של קובץ שהפרויקט משתמש בו', 'mediaKey');
+    ['licenseUrl', 'page'].forEach((key) => { if (credit[key] && !webPage(credit[key])) fail('badArgument', `"${key}" must be the address of a page`, `"${key}" צריך להיות כתובת של דף`, key); });
+    p.credits = { ...p.credits, ...cleanCredits({ [mediaKey]: credit }) };
+    return { say: [`Credit for ${quoted(credit.title)}`, `קרדיט ל${quoted(credit.title)}`] };
+  }
+});
+
 defineOperation('cleanVoice', {
   about: 'Cleans the voice of a recording: less noise and hum, quiet and loud sentences nearer to each other, and one loudness. It holds for every piece of that recording, and the file itself stays as it is. Take the arguments from novacut.measureVoice(), which listens to the recording.',
   args: {
@@ -1292,6 +1306,7 @@ defineOperation('removeAsset', {
     call('deleteItems', { itemIds: asset.usedBy });
     delete (p.transcripts || {})[mediaKey];
     delete (p.voices || {})[mediaKey];
+    delete (p.credits || {})[mediaKey];
     return { say: [`Removed the file ${quoted(asset.name)}`, `הסרת הקובץ ${quoted(asset.name)}`], result: { deleted: asset.usedBy.length } };
   }
 });

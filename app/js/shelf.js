@@ -54,7 +54,21 @@ function fillShelf(body, p) {
     pairBtn.id = 'btnBeforeAfter';
     const tools = document.createElement('div');
     tools.className = 'stack';
-    tools.append(magicBtn, pairBtn);
+    const stockBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('image')}</span>
+      <span class="list-text"><b>${t('stockTitle')}</b><small>${t('stockSub')}</small></span>
+    `, () => openStockModal());
+    stockBtn.id = 'btnStock';
+    tools.append(magicBtn, pairBtn, stockBtn);
+    const owed = creditsOf(p).length;
+    if (owed) {
+      const credits = makeButton('list-row', `
+        <span class="list-icon">${icon('badge-check')}</span>
+        <span class="list-text"><b>${t('creditsTitle')}</b><small><bdi>${owed}</bdi></small></span>
+      `, openCreditsModal);
+      credits.id = 'btnCredits';
+      tools.append(credits);
+    }
     body.appendChild(tools);
 
     addSectionLabel(body, t('builtInScenes'));

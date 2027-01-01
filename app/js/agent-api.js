@@ -51,6 +51,7 @@ function projectSummary(p) {
     captions: captions.length ? { count: captions.length, firstMs: captions[0].startMs, lastMs: captions.reduce((last, tl) => Math.max(last, tl.startMs + tl.durationMs), 0), languages: captionLanguages(p) } : { count: 0 },
     transcripts: Object.entries(p.transcripts || {}).map(([mediaKey, { language, words }]) => ({ mediaKey, language, words: words.length })),
     cleanedVoices: Object.entries(p.voices || {}).map(([mediaKey, { noise, level, target }]) => ({ mediaKey, noise, level, target })),
+    credits: creditsOf(p).map(({ mediaKey, title, author, license }) => ({ mediaKey, title: short(title), author: short(author), license })),
     shapes: list('shapes', inOrder(p.shapes || []), s => ({ id: s.id, shape: s.shape, ...span(s) })),
     sounds: list('sounds', inOrder(p.audioTracks || []), a => ({
       id: a.id, type: a.type, name: short(a.name), ...span(a), ...(mediaKeyOf(a) ? { mediaKey: mediaKeyOf(a) } : {}), ...unusual(a, { volume: 1, muted: false, duck: false })
@@ -71,6 +72,21 @@ const MEASURE_VOICE = {
   mediaKey: ARG.id('The recording, from the assets of the project'), noise: optional(ARG.number(0, 1, 'How much of the noise goes. 0.6 if not given')),
   level: optional(ARG.flag('Bring quiet and loud sentences nearer to each other. True if not given')), target: optional(ARG.number(-40, -8, 'How loud, in LUFS. -16 if not given'))
 };
+const FIND_STOCK = {
+  words: ARG.text(200, 'What to look for. English finds the most'), kind: optional(ARG.choice(['video', 'image'], 'Films, if not given')),
+  shareAlike: optional(ARG.flag('Also files that ask that the finished video is shared under the same license. False if not given')), from: optional(ARG.whole(0, 9000, '`next` of the answer before, for more'))
+};
+const GET_STOCK = {
+  id: { type: 'string', pattern: '^\\d{1,12}$', title: 'an id from findStock', titleHe: 'מזהה מ־findStock', description: 'The file' }, startMs: ARG.ms('Where it starts in the video'),
+  durationMs: optional(ARG.ms('How long it is shown. 4000 if not given', MIN_PART_MS)), over: optional(ARG.flag('Over what is there, without its sound. False puts it at the end of the row of clips. True if not given'))
+};
+function stockAllowed() {
+  if (localStorage.getItem(STOCK_ALLOWED_KEY) !== '1') fail('notAllowed', 'the words of a search leave the device: ask the person to search for free footage once in the editor, under Media', 'מילות החיפוש יוצאות מהמכשיר: יש לבקש מהאדם לחפש פעם אחת צילומים חופשיים בעורך, תחת "מדיה"');
+}
+function stockFailed(e) {
+  const busy = e.key === 'stockBusy';
+  fail(busy ? 'busy' : 'notFound', busy ? 'Wikimedia Commons asks to wait a little' : 'the file or the answer could not be brought', busy ? 'ויקישיתוף מבקש להמתין מעט' : 'לא ניתן היה להביא את הקובץ או את התשובה');
+}
 const FIND_FILLERS = { also: optional(ARG.list(ARG.text(100, 'A word or a few'), 200, 'More words to find, such as "you know"', 0)) };
 
 window.novacut = (() => {
@@ -145,6 +161,25 @@ window.novacut = (() => {
       checkFields({ style: optional(ARG.choice(Object.keys(ZOOM_STYLES), 'How often, and how near')) }, options);
       await measure();
       return { zooms: findZooms(activeProject(), options).map(({ text, startMs, clipId, fromMs, toMs, scale, easeMs }) => ({ text, startMs, args: { clipId, fromMs: Math.round(fromMs), toMs: Math.round(toMs), scale, easeMs } })) };
+    }),
+    /**
+     * Free pictures and films from Wikimedia Commons: findStock looks for them, and getStock brings one and answers with
+     * `steps` for batch(), which lay it over the video from startMs on, with its credit. The words of the search leave the
+     * device, so a person has to have searched there once, in the editor.
+     */
+    findStock: later(async (options = {}) => {
+      checkFields(FIND_STOCK, options);
+      stockAllowed();
+      const { words, ...wanted } = options;
+      const { files, next } = await searchStock(words, wanted).catch(stockFailed);
+      return { files: files.map(({ thumb, file, terms, ...x }) => x), ...(next ? { next } : {}) };
+    }),
+    getStock: later(async (options = {}) => {
+      checkFields(GET_STOCK, options);
+      stockAllowed();
+      const { id, ...where } = options;
+      const kept = await fetchStock(id).catch(stockFailed);
+      return { ...kept, steps: stockSteps(kept, { startMs: where.startMs, over: where.over, ...(where.durationMs ? { lengthMs: where.durationMs } : {}) }) };
     }),
     /** Listens to a recording and says how to clean its voice: `settings` are the arguments for the operation cleanVoice, and `before` and `after` what was measured. */
     measureVoice: later(async (options = {}) => {

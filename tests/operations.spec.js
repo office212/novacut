@@ -14,7 +14,7 @@ async function open(page) {
     const p = activeProject();
     const clip = (id, type, durationMs, extra) => Object.assign(newMediaClip(type, { name: id }, { durationMs, transitionIn: 'none' }, {}), { id }, extra);
     Object.assign(p, {
-      name: 'Test', outW: 1080, outH: 1920, markers: [1000, 5000], transcripts: {}, voices: {},
+      name: 'Test', outW: 1080, outH: 1920, markers: [1000, 5000], transcripts: {}, voices: {}, credits: {},
       clips: [
         clip('scene', 'scene', 4000, { scenePreset: 'neonCity' }),
         clip('video', 'video', 6000, { mediaKey: 'film', srcStartMs: 2000, sourceDurationMs: 10000 }),
@@ -80,6 +80,7 @@ const CASES = {
   }, [{ operation: 'setTranscript', args: { mediaKey: 'film', language: 'en', words: [{ text: 'one', startMs: 2100, endMs: 2900 }, { text: 'two', startMs: 3000, endMs: 3900 }, { text: 'three', startMs: 4000, endMs: 5000 }] } }]],
   cleanVoice: [{ mediaKey: 'film', noise: 0.5, hum: 50, level: true, target: -16, gainDb: 4, speechDb: -20, profile: new Array(40).fill(-90) }, (p) => expect(p.voices.film).toMatchObject({ noise: 0.5, hum: 50, gainDb: 4 })],
   stopCleaningVoice: [{ mediaKey: 'film' }, (p) => expect(p.voices).toEqual({}), [{ operation: 'cleanVoice', args: { mediaKey: 'film', noise: 0.5, hum: 0, level: true, target: -16, gainDb: 4, speechDb: -20, profile: new Array(40).fill(-90) } }]],
+  creditFile: [{ mediaKey: 'film', title: 'A film', author: 'Someone', license: 'CC BY 4.0', page: 'https://commons.wikimedia.org/wiki/File:A' }, (p) => expect(p.credits.film).toMatchObject({ title: 'A film', license: 'CC BY 4.0', licenseUrl: '' })],
   cutOnBeats: [{ soundId: 'music', every: 0 }, (p) => {
     const beat = 60000 / 80; // the built-in lo-fi has 80 a minute
     p.clips.filter((c) => !c.pip).slice(1).forEach((c) => expect(Math.abs(c.startMs / beat - Math.round(c.startMs / beat))).toBeLessThan(0.02));

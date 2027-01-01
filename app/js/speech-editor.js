@@ -111,6 +111,14 @@ function drawTextTab(panel) {
   play.id = 'btnPlayWords';
   const more = makeButton('btn', t('editExtend'), () => { panel.extend = !panel.extend; markUnits(); }); // for fingers, and for whoever can't drag
   more.id = 'btnExtendWords';
+  const cover = makeButton('btn icon-only', icon('image'), () => {
+    const [from, to] = markedUnits(panel);
+    const words = panel.units.slice(from, to + 1).filter(u => !u.pause);
+    openStockModal({ words: words.slice(0, 6).map(u => u.text.replace(/[.,!?:;"״“”]/g, '')).join(' '), range: { fromMs: Math.max(0, panel.units[from].startMs - 100), toMs: panel.units[to].endMs + 300 } });
+  });
+  cover.id = 'btnCoverWords';
+  cover.setAttribute('aria-label', t('stockCover'));
+  cover.title = t('stockCover');
   const find = document.createElement('input');
   Object.assign(find, { type: 'text', id: 'textFind', className: 'input', value: panel.find, maxLength: 200, placeholder: t('editFind'), autocomplete: 'off', dir: 'auto' });
   find.setAttribute('aria-label', t('editFind'));
@@ -120,7 +128,7 @@ function drawTextTab(panel) {
   next.id = 'btnFindNext';
   next.setAttribute('aria-label', t('editFindNext'));
   next.title = t('editFindNext');
-  tools.append(cut, play, more, find, next);
+  tools.append(cut, play, more, cover, find, next);
   const text = document.createElement('div');
   Object.assign(text, { id: 'spokenText', className: 'spoken-text', tabIndex: 0, lang: Object.values(activeProject().transcripts || {}).map(x => x.language)[0] || '' });
   text.setAttribute('role', 'listbox');
@@ -197,6 +205,7 @@ function markUnits() {
   cut.disabled = !range;
   cut.innerHTML = `${icon('scissors')}<span>${t('editCut')}${range ? ` · <bdi dir="ltr">${((range.toMs - range.fromMs) / 1000).toFixed(1)}</bdi> ${t('secondsShort')}` : ''}</span>`;
   document.getElementById('btnPlayWords').disabled = !range;
+  document.getElementById('btnCoverWords').disabled = !range;
   const more = setOn(document.getElementById('btnExtendWords'), panel.extend);
   more.disabled = !range;
 }
