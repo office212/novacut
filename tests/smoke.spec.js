@@ -226,8 +226,8 @@ test('works offline after the first visit', async ({ page, context, isMobile }) 
   await page.reload();
   await expect(page.locator('#viewEditor')).toBeVisible();
   const fontsOk = await page.evaluate(async () => {
-    await document.fonts.ready;
-    return document.fonts.check('800 16px Heebo');
+    await document.fonts.load('800 16px Heebo', 'אבג');
+    return document.fonts.check('800 16px Heebo', 'אבג');
   });
   expect(fontsOk).toBe(true);
   await context.setOffline(false);
