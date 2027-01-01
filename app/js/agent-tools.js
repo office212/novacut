@@ -193,7 +193,7 @@ const AGENT_TOOLS = {
     }
   },
   narrate: {
-    about: 'Reads a text aloud in Hebrew or English, on this device, and puts it on the timeline with the time of its words, ready for captionSpeech. A minute of speech takes some seconds. Write numbers as digits, and English words in Latin letters: it reads them right. It is one change that can be undone.',
+    about: 'Reads a text aloud in Hebrew or English, on this device, and puts it on the timeline with the time of its words, ready for captionSpeech. noa reads a minute of speech in about ten seconds. The other voices take about as long as they speak, and twice that on a slow device: give them a long text in parts. Write numbers as digits, and English words in Latin letters: it reads them right. It is one change that can be undone.',
     args: {
       text: ARG.text(NARRATION_MAX, 'What to say. A new line is a longer rest'), voice: optional(ARG.text(70, 'The id of a voice, from voices. noa if not given')), pace: optional(ARG.number(PACE.min, PACE.max, 'How fast. 1 is the usual pace')),
       startMs: optional(ARG.ms('Where it starts. 0 if not given')), soundId: optional(ARG.id('A narration that is on the timeline: this takes its place'))

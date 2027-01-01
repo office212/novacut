@@ -8,7 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Added
 - **Web: a script and a teleprompter.** Write what you say, and read it from a screen of large letters that scrolls at your pace while the microphone records and the video plays along. Pause, change the pace, or turn the letters over for the glass of a real teleprompter. Hebrew and English paragraphs each go in their own direction.
 - **Web: takes.** Every recording of the same place is kept. Hear them, choose the one that is used, or record another; the one you choose takes the place, loudness and fades of the last one.
-- Web, for agents: `setScript`, `addTake`, `useTake`, `deleteTake` and the tool `script`.
+- **Web: narration from text, in Hebrew and English.** Write a text and choose one of seven voices. It is read on your device, with a model that is downloaded once when you ask for it. Hebrew numbers get their gender, and dates, hours, prices and short forms are said the way people say them. Hebrew and English can stand in one sentence. Change the text and it is read again in the same place. Captions come from it without listening.
+- **Web: your own voice.** Choose a recording of yourself, say that it is yours, and narrations get the color of your voice. It is learned and kept only on your device, in no project and no backup, until you delete it.
+- Web: a cloud voice service can read instead, only if you choose it and give your own key. The dialog says that the text leaves the device and where it goes.
+- Web, for agents: `setScript`, `addTake`, `useTake`, `deleteTake` and the tool `script`, `addNarration` and the tools `voices` and `narrate`. An agent never uses the cloud voice, never adds a voice and never downloads one.
+
+### Fixed
+- Web: captions from speech no longer miss the first sentence of a part. The model sometimes began with the second one, and now that start is listened to again.
 
 ## [96.9.0] - 2027-01-01
 
