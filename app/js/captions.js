@@ -51,13 +51,8 @@ function openCaptionsModal() {
       input.value = '';
       input.focus();
       if (!text) return;
-      const layer = captionLayer(next, CAPTION_MS, text);
-      commitEdit(() => {
-        activeProject().textLayers.push(layer);
-        state.selectedType = 'text';
-        state.selectedId = layer.id;
-      });
-      next += layer.durationMs;
+      if (!edit('addCaptions', { captions: [{ text, startMs: next, durationMs: CAPTION_MS }] })) return;
+      next += CAPTION_MS;
       showTime();
     });
     body.appendChild(form);
@@ -74,14 +69,10 @@ function captionLayer(startMs, durationMs, text) {
 
 /** Adds the captions of a subtitle file as titles. Returns how many. */
 async function importCaptionFile(file) {
-  const p = activeProject();
   const captions = parseCaptions(await file.text());
-  if (!captions.length || !p) return 0;
-  pushUndo();
-  captions.forEach(c => p.textLayers.push(captionLayer(c.startMs, Math.max(MIN_ITEM_MS, c.endMs - c.startMs), c.text)));
-  saveProjects();
-  refreshEditorUI();
-  return captions.length;
+  if (!captions.length || !activeProject()) return 0;
+  const done = edit('addCaptions', { captions: captions.map(c => ({ text: c.text, startMs: c.startMs, durationMs: Math.max(MIN_ITEM_MS, c.endMs - c.startMs) })) });
+  return done ? captions.length : 0;
 }
 
 function srtTime(ms) {

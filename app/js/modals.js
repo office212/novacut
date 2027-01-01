@@ -76,8 +76,7 @@ function openRatioModal() {
     on: p.outW === w && p.outH === h,
     pick: () => {
       if (p.outW === w && p.outH === h) return;
-      commitEdit(() => { p.outW = w; p.outH = h; });
-      showToast(ratioString(w, h));
+      if (edit('setFormat', { format: ratioString(w, h) })) showToast(ratioString(w, h));
     }
   })));
 }
@@ -136,6 +135,7 @@ function openRenameProjectModal(p) {
     const input = addField(form, 'renInput', t('projectNameLabel'), p.name);
     input.dataset.first = '';
     input.required = true;
+    input.maxLength = 120;
     const save = makeButton('btn primary block large', t('saveBtn'), () => {});
     save.id = 'btnRenSave';
     form.appendChild(save);
@@ -143,8 +143,7 @@ function openRenameProjectModal(p) {
       e.preventDefault();
       const name = input.value.trim();
       if (!name) return;
-      p.name = name;
-      saveProjects();
+      if (!edit('renameProject', { name }, { projectId: p.id })) return;
       closeModal();
       renderHomeProjects();
       document.querySelector(`[data-open="${CSS.escape(p.id)}"]`).focus();

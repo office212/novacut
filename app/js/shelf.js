@@ -28,16 +28,9 @@ function renderShelf() {
   });
 }
 
-/** Puts a new text or shape on the timeline at the playhead and selects it. */
-function addLayer(type, layer, message) {
-  const p = activeProject();
-  pushUndo();
-  (type === 'text' ? p.textLayers : p.shapes).push(layer);
-  state.selectedType = type;
-  state.selectedId = layer.id;
-  saveProjects();
-  refreshEditorUI();
-  showToast(message);
+/** Puts a new text or shape on the timeline at the playhead. */
+function addLayer(operation, args, message) {
+  if (edit(operation, { ...args, startMs: Math.round(state.timeMs) })) showToast(message);
 }
 
 function fillShelf(body, p) {
@@ -63,21 +56,7 @@ function fillShelf(body, p) {
     grid.className = 'tile-grid wide';
     SCENES.forEach(([preset, name]) => {
       const tile = makeButton('tile', `<canvas width="192" height="108"></canvas><span dir="ltr">${name}</span>`, () => {
-        pushUndo();
-        const c = {
-          id: uid(), type: 'scene', scenePreset: preset, name,
-          startMs: 0, durationMs: 3500, srcStartMs: 0, speed: 1.0, volume: 1.0, muted: false,
-          scale: 1.0, rotation: 0, posX: 0, posY: 0, flipH: false, flipV: false,
-          brightness: 0, contrast: 1.05, saturation: 1.1, warmth: 0, opacity: 1.0,
-          filter: 'none', transitionIn: 'fade', transitionMs: 600,
-          reversed: false, freezeFrame: false, chromaKey: false, pip: false, splitMode: 'none', pipCorner: 0
-        };
-        p.clips.push(c);
-        relayoutMainClips(p);
-        state.selectedType = 'clip';
-        state.selectedId = c.id;
-        saveProjects();
-        refreshEditorUI();
+        if (!edit('addClip', { type: 'scene', scene: preset, name, contrast: 1.05, saturation: 1.1 })) return;
         showToast(`${name} +`);
       });
       drawProceduralScene(tile.firstChild.getContext('2d'), preset, 1200, 192, 108);
@@ -90,8 +69,7 @@ function fillShelf(body, p) {
         label: t('addHeadline'),
         sub: t('choice_pop'),
         create: () => ({
-          id: uid(), text: t('newHeadline'),
-          startMs: state.timeMs, durationMs: 3200,
+          text: t('newHeadline'), durationMs: 3200,
           posX: 0.5, posY: 0.28, sizeSp: 38, color: '#FFFFFF', bgColor: '#6366F1',
           font: 'sans', animIn: 'pop', animOut: 'fade'
         })
@@ -100,8 +78,7 @@ function fillShelf(body, p) {
         label: t('addNeonBadge'),
         sub: t('choice_zoom'),
         create: () => ({
-          id: uid(), text: t('newBadge'),
-          startMs: state.timeMs, durationMs: 3000,
+          text: t('newBadge'), durationMs: 3000,
           posX: 0.5, posY: 0.45, sizeSp: 36, color: '#FFFFFF', bgColor: '#FF6B35',
           font: 'sans', animIn: 'zoom', animOut: 'fade'
         })
@@ -110,8 +87,7 @@ function fillShelf(body, p) {
         label: t('addLowerThird'),
         sub: t('choice_slide-up'),
         create: () => ({
-          id: uid(), text: `${state.brand.name} • ${state.brand.phone}`,
-          startMs: state.timeMs, durationMs: 3800,
+          text: `${state.brand.name} • ${state.brand.phone}`, durationMs: 3800,
           posX: 0.5, posY: 0.82, sizeSp: 26, color: '#FFFFFF', bgColor: '#0F172A',
           font: 'sans', animIn: 'slide-up', animOut: 'fade'
         })
@@ -120,8 +96,7 @@ function fillShelf(body, p) {
         label: t('addCaption'),
         sub: t('choice_typewriter'),
         create: () => ({
-          id: uid(), text: t('newCaption'),
-          startMs: state.timeMs, durationMs: 2600,
+          text: t('newCaption'), durationMs: 2600,
           posX: 0.5, posY: 0.88, sizeSp: 25, color: '#FFD60A', bgColor: '#000000',
           font: 'sans', animIn: 'typewriter', animOut: 'fade'
         })
@@ -129,14 +104,14 @@ function fillShelf(body, p) {
       {
         label: t('addSubtitle'),
         sub: t('outline'),
-        create: () => captionLayer(state.timeMs, 2600, t('newCaption'))
+        caption: true,
+        create: () => captionLayer(0, 2600, t('newCaption'))
       },
       {
         label: t('addKaraoke'),
         sub: t('choice_karaoke'),
         create: () => ({
-          id: uid(), text: t('newKaraoke'),
-          startMs: state.timeMs, durationMs: 3200,
+          text: t('newKaraoke'), durationMs: 3200,
           posX: 0.5, posY: 0.8, sizeSp: 30, color: '#FFD60A', bgColor: 'transparent',
           font: 'display', stroke: 2.5, fx: 'shadow', animIn: 'karaoke', animOut: 'fade'
         })
@@ -145,8 +120,7 @@ function fillShelf(body, p) {
         label: t('addGlow'),
         sub: t('fx_glow'),
         create: () => ({
-          id: uid(), text: t('newBadge'),
-          startMs: state.timeMs, durationMs: 3000,
+          text: t('newBadge'), durationMs: 3000,
           posX: 0.5, posY: 0.5, sizeSp: 44, color: '#22D3EE', bgColor: 'transparent',
           font: 'sans', fx: 'glow', animIn: 'bounce', animOut: 'zoom'
         })
@@ -163,7 +137,10 @@ function fillShelf(body, p) {
         <span class="text-sample" aria-hidden="true" style="color: ${look.color}; background: ${look.bgColor === 'transparent' ? '#3F3F46' : look.bgColor}; font-family: ${TEXT_FONTS[look.font] || TEXT_FONTS.sans}; ${outline} ${glow}">Aa</span>
         <span class="list-text"><b>${pr.label}</b><small>${pr.sub}</small></span>
         ${icon('plus')}
-      `, () => addLayer('text', pr.create(), pr.label + ' ✓')));
+      `, () => {
+        if (!pr.caption) addLayer('addText', look, pr.label + ' ✓');
+        else if (edit('addCaptions', { captions: [{ text: look.text, startMs: Math.round(state.timeMs), durationMs: look.durationMs }] })) showToast(pr.label + ' ✓');
+      }));
     });
     body.appendChild(list);
 
@@ -186,21 +163,14 @@ function fillShelf(body, p) {
     addSectionLabel(body, t('laneShapes'));
     const sGrid = document.createElement('div');
     sGrid.className = 'btn-row fill stacked';
-    shapes.forEach(sh => sGrid.appendChild(makeButton('btn', icon(SHAPE_ICONS[sh.shape]) + sh.label, () => addLayer('shape', {
-      id: uid(), shape: sh.shape, startMs: state.timeMs, durationMs: 3200,
-      posX: 0.5, posY: 0.5, size: 0.26, rotation: 0, color: sh.col, strokeWidth: 5, filled: false
-    }, sh.label + ' +'))));
+    shapes.forEach(sh => sGrid.appendChild(makeButton('btn', icon(SHAPE_ICONS[sh.shape]) + sh.label, () => addLayer('addShape', { shape: sh.shape, durationMs: 3200, color: sh.col }, sh.label + ' +'))));
     body.appendChild(sGrid);
 
     addSectionLabel(body, t('shelfStickers'));
     const emojis = ['🔥', '✨', '🚀', '💯', '🎯', '⭐', '💎', '🎉', '👑', '⚡', '❤️', '🎬', '😂', '😍', '👏', '👍', '🙏', '💪', '🎵', '📍', '✅', '❌', '➡️', '💬'];
     const eGrid = document.createElement('div');
     eGrid.className = 'emoji-grid';
-    emojis.forEach(em => eGrid.appendChild(makeButton('btn', em, () => addLayer('text', {
-      id: uid(), text: em, startMs: state.timeMs, durationMs: 3000,
-      posX: 0.5, posY: 0.5, sizeSp: 56, color: '#FFFFFF', bgColor: 'transparent',
-      font: 'sans', animIn: 'pop', animOut: 'fade'
-    }, em + ' +'))));
+    emojis.forEach(em => eGrid.appendChild(makeButton('btn', em, () => addLayer('addText', { text: em, sizeSp: 56, animIn: 'pop', animOut: 'fade' }, em + ' +'))));
     body.appendChild(eGrid);
   } else if (state.activeShelf === 'audio') {
     body.appendChild(makeButton('btn block', `${icon('folder-open')}${t('uploadAudioBtn')}`, () => document.getElementById('fileInputMedia').click()));
@@ -213,18 +183,7 @@ function fillShelf(body, p) {
     }
     body.appendChild(makeButton('btn block', `${icon('move-horizontal')}${t('fitVideoToAudio')}`, () => {
       if (!p.clips.length || !p.audioTracks.length) return;
-      pushUndo();
-      let maxA = 0;
-      p.audioTracks.forEach(a => { maxA = Math.max(maxA, a.startMs + (a.durationMs || 4000)); });
-      const curV = videoDurationMs(p);
-      if (maxA > 1000 && curV > 0) {
-        const factor = maxA / curV;
-        p.clips.forEach(c => { c.durationMs = Math.max(500, Math.round(c.durationMs * factor)); });
-        relayoutMainClips(p);
-        saveProjects();
-        refreshEditorUI();
-        showToast(t('fitVideoToAudio') + ' ✓');
-      }
+      if (edit('fitClipsToSound')) showToast(t('fitVideoToAudio') + ' ✓');
     }));
 
     // The library: tracks and effects that NovaCut makes itself, so they are free to use anywhere.
@@ -255,17 +214,13 @@ function fillShelf(body, p) {
       row.querySelector('[data-sound-add]').addEventListener('click', onAdd);
       return row;
     };
-    const addSound = (a) => {
-      pushUndo();
+    const addSound = (args, name) => {
       stopSoundPreview();
-      p.audioTracks.push(a);
-      state.selectedType = 'audio';
-      state.selectedId = a.id;
-      soundBuffer(a); // starts making it, so it is ready when Play is pressed
-      saveProjects();
-      refreshEditorUI();
+      const done = edit('addSound', args);
+      if (!done) return;
+      soundBuffer(getSelectedObject()); // starts making it, so it is ready when Play is pressed
       renderShelf();
-      showToast(a.name + ' ✓');
+      showToast(name + ' ✓');
     };
 
     if (soundTab === 'music') {
@@ -278,12 +233,7 @@ function fillShelf(body, p) {
       list.className = 'track-list';
       MUSIC_TRACKS.filter(tr => musicCat === 'all' || tr.cat === musicCat).forEach((tr) => {
         list.appendChild(soundRow(`${BUILT_IN}music:${tr.id}`, tr.name, `${t('musicCat_' + tr.cat)} · \u2066${tr.bpm} BPM\u2069`, tr.colors, () => {
-          const hasVideo = (p.clips || []).length > 0;
-          addSound({
-            id: uid(), type: 'music', genre: tr.id, name: tr.name, startMs: 0,
-            durationMs: hasVideo ? videoDurationMs(p) : Math.round(MUSIC_BARS * 4 * 60000 / tr.bpm),
-            volume: 0.85, muted: false, fadeInMs: 0, fadeOutMs: 800
-          });
+          addSound({ type: 'music', track: tr.id }, tr.name);
         }));
       });
       body.appendChild(list);
@@ -292,7 +242,7 @@ function fillShelf(body, p) {
       list.className = 'track-list';
       SFX_LIST.forEach((fx) => {
         list.appendChild(soundRow(`${BUILT_IN}sfx:${fx.id}`, t('sfx_' + fx.id), (fx.ms / 1000).toFixed(1) + ' ' + t('secondsShort'), ['#3F3F46', '#18181B'], () => {
-          addSound({ id: uid(), type: 'sfx', sfx: fx.id, name: t('sfx_' + fx.id), startMs: Math.round(state.timeMs), durationMs: fx.ms, volume: 0.9, muted: false });
+          addSound({ type: 'sfx', effect: fx.id, startMs: Math.round(state.timeMs) }, t('sfx_' + fx.id));
         }));
       });
       body.appendChild(list);
@@ -305,12 +255,9 @@ function fillShelf(body, p) {
     const target = (state.selectedType === 'clip' && getSelectedObject()) || (p.clips || [])[0];
     if (target) {
       addLookTiles(body, target, (id) => {
-        pushUndo();
-        target.filter = id;
         state.selectedType = 'clip';
         state.selectedId = target.id;
-        saveProjects();
-        refreshEditorUI();
+        edit('updateClip', { clipId: target.id, filter: id });
         renderShelf();
         showToast(t('filter_' + id));
       });
@@ -327,10 +274,8 @@ function fillShelf(body, p) {
     };
     const applyBtn = makeButton('btn tonal block', t('saveApplyBrand'), () => {
       save();
-      addLayer('text', {
-        id: uid(), text: `${state.brand.name} • ${state.brand.phone}`,
-        startMs: state.timeMs, durationMs: 3500, posX: 0.5, posY: 0.85, sizeSp: 28,
-        color: '#FFFFFF', bgColor: '#6366F1', font: 'sans', animIn: 'pop', animOut: 'fade'
+      addLayer('addText', {
+        text: `${state.brand.name} • ${state.brand.phone}`, durationMs: 3500, posY: 0.85, sizeSp: 28, bgColor: '#6366F1', animIn: 'pop', animOut: 'fade'
       }, t('brandingTitle') + ' ✓');
     });
     applyBtn.id = 'btnApplyBrandKit';

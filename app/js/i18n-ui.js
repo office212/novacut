@@ -219,6 +219,7 @@ const I18N_UI = {
   saveBtn: ['שמירה', 'Save', 'Guardar', 'Enregistrer', 'Speichern'],
   qualityLabel: ['איכות', 'Quality', 'Calidad', 'Qualité', 'Qualität'],
   fpsLabel: ['קצב פריימים', 'Frame rate', 'Velocidad de fotogramas', 'Fréquence d\'images', 'Bildrate'],
+  loadingFiles: ['טוען קבצים', 'Loading files', 'Cargando archivos', 'Chargement des fichiers', 'Dateien werden geladen'],
   filesAdded: ['נוספו {n} ✓', '{n} added ✓', '{n} añadidos ✓', '{n} ajoutés ✓', '{n} hinzugefügt ✓'],
   chooseMedia: ['בחירת תמונות וסרטונים', 'Choose photos and videos', 'Elegir fotos y videos', 'Choisir photos et vidéos', 'Fotos und Videos wählen'],
   beforeAfter: ['לפני ואחרי', 'Before and after', 'Antes y después', 'Avant et après', 'Vorher und nachher'],

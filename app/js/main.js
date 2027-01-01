@@ -114,14 +114,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnQuickDuplicate').addEventListener('click', duplicateSelectedItem);
   document.getElementById('btnQuickDelete').addEventListener('click', deleteSelectedItem);
   document.getElementById('btnAddMarker').addEventListener('click', () => {
-    const p = activeProject();
-    if (!p) return;
-    pushUndo();
-    p.markers = p.markers || [];
-    p.markers.push(Math.round(state.timeMs));
-    saveProjects();
-    renderTimeline();
-    showToast(t('marker') + ' ✓');
+    if (edit('addMarker', { atMs: Math.round(state.timeMs) })) showToast(t('marker') + ' ✓');
   });
   const snapBtn = setOn(document.getElementById('btnSnapToggle'), state.snapEnabled);
   snapBtn.addEventListener('click', () => {
