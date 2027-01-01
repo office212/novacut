@@ -548,6 +548,17 @@ function renderTextInspector(body, tl) {
   addSectionLabel(body, t('animOutLabel'));
   addSegmented(body, ['none', 'fade', 'slide-down', 'zoom'].map(an => [an, t('choice_' + an)]), tl.animOut || 'none', (an) => update({ animOut: an }));
 
+  if (tl.caption) {
+    const look = makeButton('btn block', icon('captions') + t('captionsSameLook'), () => {
+      const fields = Object.fromEntries(Object.keys(TEXT_LOOK_FIELDS).filter(key => tl[key] !== undefined).map(key => [key, key === 'posY' ? tl.homeY ?? tl.posY : tl[key]]));
+      const { posX, posY, ...own } = fields;
+      const done = edit('setCaptionStyle', tl.under ? { ...own, captionIds: captionsOf(activeProject()).filter(x => x.under && x.lang === tl.lang).map(x => x.id) } : fields);
+      if (done) showToast(t('captionsFound').replace('{n}', done.changed ? done.results[0].changed : 0));
+    });
+    look.id = 'btnCaptionsLook';
+    body.appendChild(look);
+  }
+  if (tl.under) return; // it is always right below its caption
   body.appendChild(makeButton('btn block', icon('crosshair') + t('centerLayer'), () => update({ posX: 0.5, posY: 0.5 })));
 }
 

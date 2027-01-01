@@ -97,6 +97,13 @@ const CASES = {
   correctCaptions: [{ corrections: [{ captionId: 'cap1', fromWord: 1, toWord: 1, text: 'world!' }, { captionId: 'cap2', fromWord: 0, toWord: 1, text: 'שלום לכולם' }] }, (p) => {
     expect([byId(p, 'cap1').text, byId(p, 'cap2').text]).toEqual(['Hello world!', 'שלום לכולם']);
   }],
+  addTranslation: [{ language: 'he', from: 'en', lines: [{ captionId: 'cap1', text: 'שלום עולם' }] }, (p) => {
+    const under = p.textLayers.find((l) => l.under === 'cap1');
+    expect(under).toMatchObject({ text: 'שלום עולם', lang: 'he', caption: true, startMs: byId(p, 'cap1').startMs, durationMs: byId(p, 'cap1').durationMs });
+    expect(under.sizeSp).toBeLessThan(byId(p, 'cap1').sizeSp);
+    expect(byId(p, 'cap1').lang).toBe('en');
+  }],
+  removeCaptionLanguage: [{ language: 'en' }, (p) => expect(p.textLayers.filter((l) => l.caption && l.startMs === 0 && !l.under).map((l) => l.text)).not.toContain('Hello word')],
   splitCaption: [{ captionId: 'cap2', atWord: 1 }, (p) => {
     const made = p.textLayers.filter((l) => l.caption).slice(1, 3);
     expect(made.map((l) => [l.text, l.startMs, l.durationMs])).toEqual([['שלום', 1000, 500], ['עולם', 1500, 500]]);

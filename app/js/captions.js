@@ -102,9 +102,9 @@ function srtTime(ms) {
   return `${part(ms / 3600000)}:${part(ms / 60000 % 60)}:${part(ms / 1000 % 60)},${part(ms % 1000, 3)}`;
 }
 
-/** Every title of the project as an SRT file, in the order they appear. Null when there are none. */
-function buildSrt(p) {
-  const layers = (p.textLayers || []).filter(tl => (tl.text || '').trim()).sort((a, b) => a.startMs - b.startMs);
+/** Every title of the project as an SRT file, in the order they appear, without translations; or only those into `language`. Null when there are none. */
+function buildSrt(p, language) {
+  const layers = (p.textLayers || []).filter(tl => (tl.text || '').trim() && (language ? tl.under && tl.lang === language : !tl.under)).sort((a, b) => a.startMs - b.startMs);
   if (!layers.length) return null;
   // A player lets the first letter decide where a line begins. This sign says it for a Hebrew line that begins with an English name.
   const lines = (tl) => tl.text.trim().replace(/\n{2,}/g, '\n').split('\n').map(line => (lineDirection(line, tl.lang) === 'rtl' && lineDirection(line) === 'ltr' ? '\u200F' : '') + line).join('\n');

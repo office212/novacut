@@ -9,7 +9,7 @@ const CAPTION_ROWS = 80; // how many are added at a time: a long talk has thousa
 let captionList = null; // { find, replace, limit, root, rows: Map(id -> row) } while it is open
 
 function openCaptionList() {
-  const at = captionsOf(activeProject()).findIndex(tl => tl.startMs + tl.durationMs > state.timeMs);
+  const at = mainCaptions(activeProject()).findIndex(tl => tl.startMs + tl.durationMs > state.timeMs);
   captionList = { find: '', replace: '', limit: Math.max(0, at) + CAPTION_ROWS, rows: new Map() };
   state.activeShelf = 'text';
   renderShelf();
@@ -50,7 +50,9 @@ function renderCaptionList(body) {
   count.setAttribute('role', 'status');
   const names = makeButton('btn', `${icon('badge-check')}${t('namesTitle')}`, () => openNamesModal());
   names.id = 'btnNames';
-  tools.append(back, find, replace, swap, names, count);
+  const other = makeButton('btn', `${icon('languages')}${t('translateTitle')}`, () => openTranslateModal());
+  other.id = 'btnListTranslate';
+  tools.append(back, find, replace, swap, names, other, count);
   list.root = document.createElement('ol');
   list.root.className = 'caption-list';
   list.root.setAttribute('aria-label', t('captionsEdit'));
@@ -73,8 +75,10 @@ function updateCaptionList() {
   const list = captionList;
   if (!list || !list.root || !list.root.isConnected || !activeProject()) return;
   const wanted = list.find.trim().toLowerCase().replace(/\s+/g, ' ');
-  const all = captionsOf(activeProject());
-  const found = wanted ? all.filter(tl => tl.text.toLowerCase().replace(/\s+/g, ' ').includes(wanted)) : all;
+  const all = mainCaptions(activeProject());
+  const layers = layersByMain(activeProject());
+  const has = (tl) => tl.text.toLowerCase().replace(/\s+/g, ' ').includes(wanted);
+  const found = wanted ? all.filter(tl => has(tl) || (layers.get(tl.id) || []).some(has)) : all;
   list.found = found.length;
   document.getElementById('captionCount').textContent = all.length ? t('captionsFound').replace('{n}', found.length) : t('captionsNone');
   document.getElementById('btnReplaceAll').disabled = !wanted || !found.length;
@@ -86,6 +90,7 @@ function updateCaptionList() {
     let row = list.rows.get(tl.id);
     if (!row) { row = captionRow(tl.id); list.rows.set(tl.id, row); }
     fillCaptionRow(row, tl, all);
+    fillTranslations(row, tl, layers.get(tl.id) || []);
     const place = after ? after.nextSibling : list.root.firstChild;
     if (place !== row) list.root.insertBefore(row, place);
     after = row;
@@ -98,6 +103,47 @@ function wordsBefore(text, at) {
   let words = 0;
   for (const m of text.matchAll(/\S+/g)) if (m.index + m[0].length / 2 <= at) words++;
   return words;
+}
+
+/** A field for the words of a caption or of a translation. */
+function captionInput(id, label, show) {
+  const input = document.createElement('textarea');
+  input.className = 'input';
+  input.maxLength = TEXT_MAX;
+  input.setAttribute('aria-label', label);
+  let typing = {}; // one undo step for all that is typed at once
+  input.addEventListener('focus', show);
+  input.addEventListener('input', () => { edit('updateText', { textId: id, text: input.value }, { gesture: typing }); sizeCaptionInput(input); });
+  input.addEventListener('change', () => { typing = {}; endGesture(); });
+  return input;
+}
+
+/** The translations of a caption, below it. One of words that were changed since says so. */
+function fillTranslations(row, main, layers) {
+  const ids = layers.map(tl => tl.id).join();
+  if ((row.dataset.layers || '') !== ids) {
+    row.dataset.layers = ids;
+    row.querySelectorAll('.caption-under').forEach(x => x.remove());
+    layers.forEach((tl) => {
+      const under = document.createElement('div');
+      under.className = 'caption-under';
+      const label = document.createElement('span');
+      label.className = 'hint';
+      const input = captionInput(tl.id, `${t('textContent')}, ${SPOKEN[tl.lang] || tl.lang}`, row.showCaption);
+      input.lang = tl.lang;
+      under.append(label, input);
+      row.appendChild(under);
+    });
+  }
+  row.querySelectorAll('.caption-under').forEach((under, i) => {
+    const tl = layers[i];
+    const old = tl.source !== printOf(main.text);
+    const words = `${SPOKEN[tl.lang] || tl.lang}${old ? ` · ${t('translateOld')}` : ''}`;
+    const label = under.querySelector('.hint');
+    if (label.textContent !== words) label.textContent = words;
+    under.classList.toggle('old', old);
+    fillCaptionInput(under.querySelector('textarea'), tl);
+  });
 }
 
 function captionRow(id) {
@@ -119,11 +165,6 @@ function captionRow(id) {
     }
     refreshEditorUI();
   });
-  const input = document.createElement('textarea');
-  input.className = 'input';
-  input.maxLength = TEXT_MAX;
-  input.setAttribute('aria-label', t('textContent'));
-  let typing = {}; // one undo step for all that is typed at once
   const show = () => { // the picture shows the caption that is being fixed
     const tl = caption();
     if (!tl || state.playing || (state.timeMs >= tl.startMs && state.timeMs < tl.startMs + tl.durationMs)) return;
@@ -131,9 +172,8 @@ function captionRow(id) {
     [state.selectedType, state.selectedId] = ['text', id];
     refreshEditorUI();
   };
-  input.addEventListener('focus', show);
-  input.addEventListener('input', () => { edit('updateText', { textId: id, text: input.value }, { gesture: typing }); sizeCaptionInput(input); });
-  input.addEventListener('change', () => { typing = {}; endGesture(); });
+  row.showCaption = show;
+  const input = captionInput(id, t('textContent'), show);
   const split = () => {
     const at = document.activeElement === input || row.dataset.at !== undefined ? wordsBefore(input.value, +(row.dataset.at ?? input.selectionStart)) : 0;
     const count = wordsIn(input.value).length;
@@ -147,7 +187,7 @@ function captionRow(id) {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); split(); }
   });
   const merge = () => {
-    const all = captionsOf(activeProject());
+    const all = mainCaptions(activeProject());
     const next = all[all.findIndex(tl => tl.id === id) + 1];
     if (next) edit('mergeCaptions', { captionIds: [id, next.id] });
   };
@@ -173,6 +213,16 @@ function sizeCaptionInput(input) {
   input.rows = Math.max(1, Math.min(8, input.value.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 34)), 0)));
 }
 
+/** Shows the words as they are now, unless somebody is typing them. Returns whether they changed. */
+function fillCaptionInput(input, tl) {
+  const direction = lineDirection(tl.text, tl.lang);
+  if (input.dir !== direction) input.dir = direction;
+  if (document.activeElement === input || input.value === tl.text) return false;
+  input.value = tl.text;
+  sizeCaptionInput(input);
+  return true;
+}
+
 function fillCaptionRow(row, tl, all) {
   const time = `${tl.startMs}-${tl.durationMs}`;
   if (row.dataset.time !== time) {
@@ -181,14 +231,7 @@ function fillCaptionRow(row, tl, all) {
     play.innerHTML = `${icon('play')}<span class="mono" dir="ltr">${fmtTimeShort(tl.startMs)}</span>`;
     play.setAttribute('aria-label', `${t('captionPlay')} ${fmtTimeShort(tl.startMs)}`);
   }
-  const input = row.querySelector('textarea');
-  if (document.activeElement !== input && input.value !== tl.text) {
-    input.value = tl.text;
-    delete row.dataset.at;
-    sizeCaptionInput(input);
-  }
-  const direction = lineDirection(tl.text, tl.lang);
-  if (input.dir !== direction) input.dir = direction;
+  if (fillCaptionInput(row.querySelector('textarea'), tl)) delete row.dataset.at;
   row.querySelector('.caption-merge').disabled = all[all.length - 1] === tl;
 }
 
@@ -197,7 +240,7 @@ function markCurrentCaption() {
   if (!captionList || !captionList.root) return;
   const p = activeProject();
   const was = captionList.current && p.textLayers.find(tl => tl.id === captionList.current);
-  const shows = (tl) => tl.caption && state.timeMs >= tl.startMs && state.timeMs < tl.startMs + tl.durationMs;
+  const shows = (tl) => tl.caption && !tl.under && state.timeMs >= tl.startMs && state.timeMs < tl.startMs + tl.durationMs;
   if (was && shows(was) && captionList.rows.has(was.id) && captionList.rows.get(was.id).classList.contains('current')) return;
   captionList.root.querySelectorAll('.current').forEach((row) => { row.classList.remove('current'); row.removeAttribute('aria-current'); });
   const now = p.textLayers.find(shows);

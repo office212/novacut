@@ -149,7 +149,13 @@ function cutCaption(tl, from, to) {
 /** What has to be remembered of a project before an operation, so that its captions can follow. Null if there are none. */
 function beforeStep(p) {
   const captions = (p.textLayers || []).filter(tl => tl.caption);
-  return captions.length ? { heard: heardPlaces(p), captions: new Map(captions.map(({ id, text, startMs, durationMs, words }) => [id, { text, startMs, durationMs, words }])) } : null;
+  if (!captions.length) return null;
+  const layers = layersByMain(p);
+  return {
+    heard: heardPlaces(p),
+    captions: new Map(captions.map(({ id, text, startMs, durationMs, words }) => [id, { text, startMs, durationMs, words }])),
+    stacks: new Map(captions.filter(tl => layers.has(tl.id)).map(tl => [tl.id, { stack: stackOf(tl, layers.get(tl.id)), posY: tl.posY }]))
+  };
 }
 
 /** Where each recording that has a transcript is heard: [{ id, key, startMs, endMs, from, speed }]. */
@@ -162,12 +168,17 @@ function heardPlaces(p) {
 /** Called after every operation: captions whose words moved go with them, and a text that was corrected gets its times and fits in the picture. */
 function afterStep(p, before) {
   if (!before) return;
+  followCaptions(p, before);
+  keepLayersTogether(p, before);
+}
+
+function followCaptions(p, before) {
   const untouched = (tl, was) => tl.startMs === was.startMs && tl.durationMs === was.durationMs && tl.words === was.words && tl.text === was.text;
   p.textLayers.forEach((tl) => {
     const was = before.captions.get(tl.id);
     if (!was || tl.text === was.text || tl.words !== was.words) return;
     if (!linesFit(p, tl, tl.text) && linesFit(p, tl, was.text)) tl.text = breakLines(p, tl, tl.text);
-    if (!was.words) return;
+    if (!was.words || wordsIn(tl.text).join(' ') === wordsIn(was.text).join(' ')) return; // only its lines changed
     if (!wordsIn(tl.text).length || was.words.length !== wordsIn(was.text).length) return;
     tl.words = retimeWords(was.text, tl.text, was.words, tl.durationMs);
     correctTranscript(p, tl, was, before.heard);

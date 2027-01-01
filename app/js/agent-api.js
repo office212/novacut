@@ -48,7 +48,7 @@ function projectSummary(p) {
       ...(c.keyframes && c.keyframes.length ? { keyframes: c.keyframes.length } : {})
     })),
     texts: list('texts', inOrder((p.textLayers || []).filter(tl => !tl.caption)), tl => ({ id: tl.id, text: short(tl.text), ...span(tl) })),
-    captions: captions.length ? { count: captions.length, firstMs: captions[0].startMs, lastMs: Math.max(...captions.map(tl => tl.startMs + tl.durationMs)) } : { count: 0 },
+    captions: captions.length ? { count: captions.length, firstMs: captions[0].startMs, lastMs: captions.reduce((last, tl) => Math.max(last, tl.startMs + tl.durationMs), 0), languages: captionLanguages(p) } : { count: 0 },
     transcripts: Object.entries(p.transcripts || {}).map(([mediaKey, { language, words }]) => ({ mediaKey, language, words: words.length })),
     shapes: list('shapes', inOrder(p.shapes || []), s => ({ id: s.id, shape: s.shape, ...span(s) })),
     sounds: list('sounds', inOrder(p.audioTracks || []), a => ({
@@ -88,9 +88,13 @@ window.novacut = (() => {
     /** The operations there are: { name, description, inputSchema }, as tools are described to an agent. */
     operations: () => copy([...OPERATIONS.values()].map(op => ({ name: op.name, description: op.about, inputSchema: inputSchema(op) }))),
     summary: answer(() => ({ summary: projectSummary(activeProject()) })),
-    /** The captions shown between two moments, or all of them, in full. */
+    /** The captions shown between two moments, or all of them, in full. `under` is the caption that one translates, `outdated` that it changed since. */
     captions: answer(({ fromMs = 0, toMs = Infinity } = {}) => ({
-      captions: captionsOf(activeProject()).filter(tl => tl.startMs < toMs && tl.startMs + tl.durationMs > fromMs).map(({ id, text, startMs, durationMs }) => ({ id, text, startMs, durationMs }))
+      captions: captionsOf(activeProject()).filter(tl => tl.startMs < toMs && tl.startMs + tl.durationMs > fromMs).map((tl) => {
+        const { id, text, startMs, durationMs, under } = tl;
+        const main = under && activeProject().textLayers.find(x => x.id === under);
+        return { id, text, startMs, durationMs, language: captionLanguage(tl), ...(main ? { under, ...(tl.source !== printOf(main.text) ? { outdated: true } : {}) } : {}) };
+      })
     })),
     /**
      * What is said between two moments, or in all of the video, word by word, where it is now. `index` is the place of

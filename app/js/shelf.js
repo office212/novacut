@@ -160,7 +160,12 @@ function fillShelf(body, p) {
     listBtn.id = 'btnEditCaptions';
     const captionTools = document.createElement('div');
     captionTools.className = 'stack';
-    captionTools.append(speechBtn, listBtn);
+    const translateBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('languages')}</span>
+      <span class="list-text"><b>${t('translateTitle')}</b><small>${t('translateTitleSub')}</small></span>
+    `, () => openTranslateModal());
+    translateBtn.id = 'btnTranslate';
+    captionTools.append(speechBtn, listBtn, translateBtn);
     body.prepend(captionTools);
     const srtBtn = makeButton('btn block', `${icon('captions')}${t('importCaptions')}`, () => document.getElementById('fileInputCaptions').click());
     srtBtn.id = 'btnImportCaptions';

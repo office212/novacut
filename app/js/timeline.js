@@ -227,7 +227,7 @@ function renderTimeline() {
     ctx.closePath();
     ctx.fill();
   });
-  (p.textLayers || []).forEach(tl => drawItem(tl, 'text', 93, 32, BLOCK_COLORS.text, tl.text || t('shelfText')));
+  (p.textLayers || []).forEach(tl => tl.under || drawItem(tl, 'text', 93, 32, BLOCK_COLORS.text, tl.text || t('shelfText')));
   (p.shapes || []).forEach(s => drawItem(s, 'shape', 131, 30, BLOCK_COLORS.shape, t('shape_' + s.shape)));
   (p.audioTracks || []).forEach(a => drawItem(a, 'audio', 167, 32, BLOCK_COLORS[a.muted ? 'off' : a.type === 'sfx' ? 'sfx' : 'audio'], a.name || a.type || ''));
 
@@ -470,6 +470,7 @@ function hitTestTimeline(x, y, viewX) {
   if (viewX < HEADER_W) return { mode: 'toggle-track', track: lane.key };
 
   const hits = (p[lane.list] || []).map((item) => {
+    if (item.under) return null; // a translation goes with its caption
     const x1 = timeToX(item.startMs);
     const x2 = timeToX(item.startMs + (item.durationMs || 4000));
     if (x < x1 - 8 || x > x2 + 8) return null;

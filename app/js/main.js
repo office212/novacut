@@ -38,7 +38,7 @@ window.addEventListener('DOMContentLoaded', () => {
     applyThemeAndLocale();
   });
   document.getElementById('btnLangOpen').addEventListener('click', openLanguageModal);
-  document.getElementById('btnListening').addEventListener('click', () => openSpeechModal());
+  document.getElementById('btnListening').addEventListener('click', showLongWork);
   document.getElementById('btnSettingsOpen').addEventListener('click', openSettingsModal);
   document.getElementById('btnExportOpen').addEventListener('click', openExportModal);
   document.getElementById('btnModalClose').addEventListener('click', closeModal);
@@ -186,7 +186,8 @@ window.addEventListener('DOMContentLoaded', () => {
         if (Math.abs(vx - tl.posX) < Math.max(0.1, (box.w / 2 + 18) / size.w) && Math.abs(vy - tl.posY) < Math.max(0.06, (box.h / 2 + 10) / size.h)) {
           state.selectedType = 'text';
           state.selectedId = tl.id;
-          previewDrag = { mode: 'layer', operation: 'updateText', target: { textId: tl.id } };
+          const main = tl.under && p.textLayers.find(x => x.id === tl.under); // a translation moves with its caption
+          previewDrag = { mode: 'layer', operation: 'updateText', target: { textId: main ? main.id : tl.id }, above: main ? tl.posY - main.posY : 0 };
           refreshEditorUI();
           return;
         }
@@ -225,7 +226,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (state.snapGuideX) vx = 0.5;
     if (state.snapGuideY) vy = 0.5;
 
-    edit(previewDrag.operation, { ...previewDrag.target, posX: vx, posY: vy }, { gesture: previewDrag, save: false });
+    edit(previewDrag.operation, { ...previewDrag.target, posX: vx, posY: Math.max(0.05, vy - (previewDrag.above || 0)) }, { gesture: previewDrag, save: false });
   });
 
   window.addEventListener('pointerup', () => {

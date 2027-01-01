@@ -187,9 +187,9 @@ function readBrand() {
 
 const NUMBER_FIELDS = ['srcStartMs', 'sourceDurationMs', 'speed', 'volume', 'scale', 'rotation', 'posX', 'posY', 'brightness', 'contrast',
   'saturation', 'warmth', 'opacity', 'transitionMs', 'pipCorner', 'sizeSp', 'size', 'strokeWidth', 'hue', 'blur', 'vignette', 'grain', 'stroke',
-  'fadeInMs', 'fadeOutMs'];
+  'fadeInMs', 'fadeOutMs', 'homeY', 'source'];
 const TEXT_FIELDS = ['name', 'type', 'text', 'filter', 'shape', 'mood', 'src', 'scenePreset', 'transitionIn', 'animIn', 'animOut', 'splitMode', 'color',
-  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang'];
+  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang', 'under'];
 const COLOR_FIELDS = ['color', 'bgColor', 'strokeColor'];
 
 /**
@@ -222,10 +222,13 @@ function normalizeProject(raw) {
     return item;
   });
   const p = raw || {};
+  const texts = items(p.textLayers);
+  const mains = new Set(texts.filter(tl => tl.caption && !tl.under).map(tl => tl.id));
+  texts.forEach((tl) => { if ('under' in tl && !mains.has(tl.under)) delete tl.under; }); // a translation of nothing is a caption
   return Object.assign({}, p, {
     id: id(p.id),
     name: String(p.name || 'Project').slice(0, 120),
-    clips: items(p.clips), textLayers: items(p.textLayers), audioTracks: items(p.audioTracks),
+    clips: items(p.clips), textLayers: texts, audioTracks: items(p.audioTracks),
     shapes: items(p.shapes).map(s => Object.assign({ shape: 'arrow' }, s)),
     transcripts: cleanTranscripts(p.transcripts),
     markers: (Array.isArray(p.markers) ? p.markers : []).filter(m => typeof m === 'number' && isFinite(m)).map(Math.round),

@@ -14,7 +14,7 @@ const CAPTION_LOOKS = {
 const megabytes = (bytes) => `<span dir="ltr">${Math.round(bytes / 1e6)} MB</span>`;
 
 const speechChoice = { language: null, model: {}, look: 'outline', gpu: false, skip: new Set() };
-let listening = null; // { projectId, stage: 'download' | 'load' | 'listen', done, since, stop, error }
+let longWorkNow = null; // { title, again, stage: 'download' | 'load' | 'listen' | 'translate', done, since, stop }: listening or translating, one at a time
 
 /** The models that understand a language, the best first. */
 function modelsFor(language) {
@@ -28,59 +28,83 @@ function aboutTime(ms) {
 }
 
 /** Shows how far it is: in the dialog, if it is open, and on the button at the top. */
-function showListening() {
+function updateLongWork() {
+  const now = longWorkNow;
   const button = document.getElementById('btnListening');
-  button.classList.toggle('hidden', !listening);
-  if (!listening) return;
-  const percent = Math.floor(listening.done * 100);
-  const words = t({ download: 'speechDownloading', load: 'speechLoading', listen: 'speechListening' }[listening.stage]);
-  const spent = Date.now() - listening.since;
-  const left = spent > 8000 && listening.done - listening.from > 0.01 ? (spent / (listening.done - listening.from)) * (1 - listening.done) : 0;
-  button.innerHTML = `<span class="spin">${icon('loader-circle')}</span><span class="mono" dir="ltr">${listening.stage === 'load' ? '…' : percent + '%'}</span>`;
+  button.classList.toggle('hidden', !now);
+  if (!now) return;
+  const percent = Math.floor(now.done * 100);
+  const words = t({ download: 'speechDownloading', load: 'speechLoading', listen: 'speechListening', translate: 'translating' }[now.stage]);
+  const spent = Date.now() - now.since;
+  const left = spent > 8000 && now.done - now.from > 0.01 ? (spent / (now.done - now.from)) * (1 - now.done) : 0;
+  button.innerHTML = `<span class="spin">${icon('loader-circle')}</span><span class="mono" dir="ltr">${now.stage === 'load' ? '…' : percent + '%'}</span>`;
   button.setAttribute('aria-label', `${words} ${percent}%`);
   button.title = words;
   const view = document.getElementById('speechProgress');
   if (!view) return;
   view.querySelector('b').textContent = words;
-  view.querySelector('.hint').innerHTML = listening.stage === 'load' ? '' : `<span class="mono" dir="ltr">${percent}%</span>${left ? ` · ${t('timeLeft').replace('{time}', aboutTime(left))}` : ''}`;
-  view.querySelector('.progress > *').style.width = `${listening.done * 100}%`;
+  view.querySelector('.hint').innerHTML = now.stage === 'load' ? '' : `<span class="mono" dir="ltr">${percent}%</span>${left ? ` · ${t('timeLeft').replace('{time}', aboutTime(left))}` : ''}`;
+  view.querySelector('.progress > *').style.width = `${now.done * 100}%`;
+}
+
+/** The dialog of work that goes on in the background. */
+function showLongWork() {
+  openModal(longWorkNow.title, (body) => {
+    body.innerHTML = `<div id="speechProgress" class="magic-progress" role="status"><span class="magic-orb">${icon('captions')}</span><b></b><span class="hint"></span><div class="progress"><div></div></div><p class="hint">${t('speechGoesOn')}</p></div>`;
+    const stop = makeButton('btn block', t('speechStop'), () => longWorkNow && longWorkNow.stop.abort());
+    stop.id = 'btnSpeechStop';
+    stop.dataset.first = '';
+    body.appendChild(stop);
+  });
+  updateLongWork();
+}
+
+/** An export reads the project for a while. Nothing is changed in it meanwhile. */
+async function exportEnds() {
+  while (exportInProgress) await new Promise(resolve => setTimeout(resolve, 500));
+}
+
+/** Does something that takes minutes, while the editor can be used. `work` returns what to tell at the end; `again` opens its dialog. */
+async function longWork(p, title, again, work) {
+  const stop = new AbortController();
+  const now = { projectId: p.id, title, stage: 'download', done: 0, from: 0, since: Date.now(), stop };
+  longWorkNow = now;
+  const step = (stage, done = 0) => {
+    if (now.stage !== stage) Object.assign(now, { stage, since: Date.now(), from: done });
+    now.done = done;
+    updateLongWork();
+  };
+  let message = null;
+  let problem = null;
+  try {
+    message = await work({ signal: stop.signal, step });
+  } catch (e) {
+    if (e.name !== 'AbortError') {
+      console.warn('NovaCut: it could not be done', e);
+      problem = message = t(e instanceof SpeechError ? e.key : 'speechEngineFailed');
+    }
+  }
+  SpeechEngine.stop(); // it takes a lot of memory
+  const view = document.getElementById('speechProgress');
+  longWorkNow = null;
+  updateLongWork();
+  if (view && problem) again(problem);
+  else if (view) closeModal();
+  if (message) showToast(message);
 }
 
 /** Downloads the model if it isn't here, listens, and makes the captions: one edit. */
-async function captionFromSpeech(p, { language, model, gpu, look, recordings }) {
-  const stop = new AbortController();
-  const step = (stage, done = 0) => {
-    if (listening.stage !== stage) Object.assign(listening, { stage, since: Date.now(), from: done });
-    listening.done = done;
-    showListening();
-  };
-  listening = { projectId: p.id, stage: null, done: 0, stop };
-  const { signal } = stop;
-  let message = null;
-  try {
+function captionFromSpeech(p, { language, model, gpu, look, recordings }) {
+  return longWork(p, t('speechTitle'), openSpeechModal, async ({ signal, step }) => {
     step('download');
     await ModelStore.download(model, { signal, onProgress: done => step('download', done) });
     step('load');
     const hear = await localHearing(model, { language, gpu, signal });
     const found = await listenToRecordings(recordings, { language, engine: SPEECH_MODELS[model].from, hear, terms: namesForListening(), signal, onProgress: done => step('listen', done) });
-    while (exportInProgress) await new Promise(resolve => setTimeout(resolve, 500)); // an export reads the project: wait for it
+    await exportEnds();
     await document.fonts.load(textFont({}, 30), 'אa').catch(() => {}); // the lines are measured
-    message = useTranscripts(p.id, found, look);
-  } catch (e) {
-    if (e.name !== 'AbortError') {
-      console.warn('NovaCut: listening failed', e);
-      message = t(e instanceof SpeechError ? e.key : 'speechEngineFailed');
-      listening.error = message;
-    }
-  }
-  SpeechEngine.stop(); // it takes a lot of memory
-  const view = document.getElementById('speechProgress');
-  const { error } = listening;
-  listening = null;
-  showListening();
-  if (view && error) openSpeechModal(error);
-  else if (view) closeModal();
-  if (message) showToast(message);
+    return useTranscripts(p.id, found, look);
+  });
 }
 
 /** Puts what was heard into the project, and captions made of it. Returns what to tell. */
@@ -96,28 +120,35 @@ function useTranscripts(projectId, found, look) {
   return t('captionsImported').replace('{n}', done.results.at(-1).captionIds.length);
 }
 
+/** To delete a model that is on the device, or to bring one that isn't from files. then(here, problem) */
+function modelTools(model, here, then) {
+  const tools = document.createElement('div');
+  tools.className = 'btn-row';
+  if (here) {
+    tools.appendChild(makeButton('btn', `${icon('trash-2')}${t('speechForget')}`, async () => { await ModelStore.remove(model); then(false, null); }));
+    return tools;
+  }
+  const files = makeButton('btn', `${icon('folder-open')}${t('speechFromFiles')}`, () => pickFiles('', true, async (list) => {
+    const missing = await ModelStore.addFiles(model, list).catch(() => null);
+    if (!missing) then(false, t('speechNoStore'));
+    else then(!missing.length, missing.length ? `${t('speechFilesMissing')} <span class="mono" dir="ltr">${missing.map(esc).join(', ')}</span>` : null);
+  }));
+  files.id = 'btnSpeechFiles';
+  tools.appendChild(files);
+  return tools;
+}
+
 function openSpeechModal(problem) {
   pausePlayback();
   const p = activeProject();
-  const title = t('speechTitle');
-  if (listening) {
-    openModal(title, (body) => {
-      body.innerHTML = `<div id="speechProgress" class="magic-progress" role="status"><span class="magic-orb">${icon('captions')}</span><b></b><span class="hint"></span><div class="progress"><div></div></div><p class="hint">${t('speechGoesOn')}</p></div>`;
-      const stop = makeButton('btn block', t('speechStop'), () => listening && listening.stop.abort());
-      stop.id = 'btnSpeechStop';
-      stop.dataset.first = '';
-      body.appendChild(stop);
-    });
-    showListening();
-    return;
-  }
+  if (longWorkNow) { showLongWork(); return; }
   const choice = speechChoice;
   choice.language = choice.language || (Object.hasOwn(SPOKEN, state.lang) ? state.lang : 'en');
   const all = heardRecordings(p);
   // Music that was added is not listened to, unless it is all there is.
   const talks = all.some(r => r.voice) ? all.filter(r => r.voice) : all;
   const here = {};
-  openModal(title, (body) => {
+  openModal(t('speechTitle'), (body) => {
     const draw = () => keepFocus(body, () => {
       body.innerHTML = '';
       const say = (text, className = 'hint') => {
@@ -127,7 +158,7 @@ function openSpeechModal(problem) {
         body.appendChild(line);
       };
       say(t('speechIntro'));
-      if (problem) { say(problem, 'notice'); body.lastChild.setAttribute('role', 'alert'); }
+      if (typeof problem === 'string') { say(problem, 'notice'); body.lastChild.setAttribute('role', 'alert'); }
       if (!all.length) { say(t('speechNoSound'), 'notice'); return; }
 
       const pick = document.createElement('div');
@@ -155,20 +186,7 @@ function openSpeechModal(problem) {
         b.dataset.model = id;
         engines.appendChild(b);
       });
-      const tools = document.createElement('div');
-      tools.className = 'btn-row';
-      if (here[model]) {
-        tools.appendChild(makeButton('btn', `${icon('trash-2')}${t('speechForget')}`, async () => { await ModelStore.remove(model); here[model] = false; draw(); }));
-      } else {
-        tools.appendChild(makeButton('btn', `${icon('folder-open')}${t('speechFromFiles')}`, () => pickFiles('', true, async (files) => {
-          const missing = await ModelStore.addFiles(model, files).catch(() => [t('speechNoStore')]);
-          here[model] = !missing.length;
-          problem = missing.length ? `${t('speechFilesMissing')} <span class="mono" dir="ltr">${missing.map(esc).join(', ')}</span>` : null;
-          draw();
-        })));
-        tools.lastChild.id = 'btnSpeechFiles';
-      }
-      engines.appendChild(tools);
+      engines.appendChild(modelTools(model, here[model], (now, wrong) => { here[model] = now; problem = wrong; draw(); }));
       if (navigator.gpu && model === 'hebrew') { // the others are as fast without it
         const gpu = makeSwitch('zap', t('speechGpu'), choice.gpu, () => { choice.gpu = !choice.gpu; draw(); });
         gpu.id = 'btnSpeechGpu';
@@ -189,7 +207,7 @@ function openSpeechModal(problem) {
       if ((p.textLayers || []).some(tl => tl.caption && !tl.words)) say(t('speechKeeps'), 'notice');
       const go = makeButton('btn primary block large', here[model] ? t('speechStart') : `${icon('download')}<span>${t('speechDownload').replace('{size}', megabytes(ModelStore.sizeOf(model)))}</span>`, () => {
         captionFromSpeech(p, { language: choice.language, model, gpu: choice.gpu && model === 'hebrew', look: choice.look, recordings: chosen });
-        openSpeechModal();
+        showLongWork();
       });
       go.id = 'btnSpeechStart';
       go.disabled = !chosen.length;

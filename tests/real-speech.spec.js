@@ -30,29 +30,34 @@ function distance(a, b) {
   return b.length ? row[b.length - 1] : a.length;
 }
 
+/** Gives the page the models from the folder, and downloads into it what is missing. */
+async function serveModels(page) {
+  await page.route('https://huggingface.co/**', async (route) => {
+    const [, repo, name] = /huggingface\.co\/(.+?)\/resolve\/[^/]+\/(.+)$/.exec(route.request().url()) || [];
+    const file = path.join(folder, repo, name);
+    if (!fs.existsSync(file)) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const response = await fetch(route.request().url());
+      if (!response.ok || !response.body) throw new Error(`${response.status} for ${name}`);
+      await require('stream/promises').pipeline(require('stream').Readable.fromWeb(/** @type {any} */ (response.body)), fs.createWriteStream(file + '.part'));
+      fs.renameSync(file + '.part', file);
+    }
+    const range = /bytes=(\d+)-(\d+)/.exec(route.request().headers().range || '');
+    const from = range ? +range[1] : 0;
+    const size = range ? +range[2] - from + 1 : fs.statSync(file).size;
+    const body = Buffer.alloc(size);
+    const fd = fs.openSync(file, 'r');
+    fs.readSync(fd, body, 0, size, from);
+    fs.closeSync(fd);
+    await route.fulfill({ status: range ? 206 : 200, headers: { 'access-control-allow-origin': '*' }, body });
+  });
+}
+
 for (const { model, language, mostWrong } of [
   { model: 'quick', language: 'en', mostWrong: 0.15 }, { model: 'general', language: 'en', mostWrong: 0.1 }, { model: 'hebrew', language: 'he', mostWrong: 0.2 }
 ]) {
   test(`${model}, in ${language}`, async ({ page }) => {
-    await page.route('https://huggingface.co/**', async (route) => {
-      const [, repo, name] = /huggingface\.co\/(.+?)\/resolve\/[^/]+\/(.+)$/.exec(route.request().url()) || [];
-      const file = path.join(folder, repo, name);
-      if (!fs.existsSync(file)) {
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        const response = await fetch(route.request().url());
-        if (!response.ok || !response.body) throw new Error(`${response.status} for ${name}`);
-        await require('stream/promises').pipeline(require('stream').Readable.fromWeb(/** @type {any} */ (response.body)), fs.createWriteStream(file + '.part'));
-        fs.renameSync(file + '.part', file);
-      }
-      const range = /bytes=(\d+)-(\d+)/.exec(route.request().headers().range || '');
-      const from = range ? +range[1] : 0;
-      const size = range ? +range[2] - from + 1 : fs.statSync(file).size;
-      const body = Buffer.alloc(size);
-      const fd = fs.openSync(file, 'r');
-      fs.readSync(fd, body, 0, size, from);
-      fs.closeSync(fd);
-      await route.fulfill({ status: range ? 206 : 200, headers: { 'access-control-allow-origin': '*' }, body });
-    });
+    await serveModels(page);
     await page.goto('/app/');
     const sound = fs.readFileSync(path.join(__dirname, 'speech', `${language}.webm`)).toString('base64');
     const { heard, raw, ms } = await page.evaluate(async ([base64, lang, id, durationMs]) => {
@@ -84,3 +89,22 @@ for (const { model, language, mostWrong } of [
     off.flat().forEach((ms) => expect(Math.abs(ms)).toBeLessThan(300));
   });
 }
+
+test('translation, with the names of the person in it', async ({ page }) => {
+  await serveModels(page);
+  await page.goto('/app/');
+  const { lines, ms } = await page.evaluate(async () => {
+    const texts = ['היום נלמד מה שרבי נחמן', 'מברסלב כתב.', 'לא היו יערות גדולים בארץ כנען, ולכן עץ היה יקר ביותר.', 'העולם כולו גשר צר מאוד.'];
+    activeProject().textLayers = texts.map((text, i) => Object.assign(captionLayer(i * 2000, 1900, text), { id: `m${i}` }));
+    saveNames([{ name: 'Rabbi Nachman', heard: ['רבי נחמן'] }, { name: 'Breslov', heard: ['ברסלב'] }]);
+    const start = performance.now();
+    await translateInBackground(activeProject(), { from: 'he', to: 'en', engine: 'model' });
+    return { lines: mainCaptions(activeProject()).map((tl) => (layersByMain(activeProject()).get(tl.id) || []).map((x) => x.text.replace(/\s+/g, ' ')).join()), ms: performance.now() - start };
+  });
+  console.log(`translation: ${(ms / 1000).toFixed(1)} s with loading\n  ${lines.join('\n  ')}`);
+  expect(lines[0]).toContain('Rabbi Nachman');
+  expect(lines[1]).toContain('Breslov');
+  expect(lines[2]).toMatch(/forest|trees|wood/i);
+  expect(lines[3]).toMatch(/world/i);
+  expect(lines[3]).toMatch(/bridge/i);
+});

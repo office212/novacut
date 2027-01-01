@@ -90,7 +90,8 @@ const ICONS = {
   "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>",
   "share-2": "<circle cx=\"18\" cy=\"5\" r=\"3\"/><circle cx=\"6\" cy=\"12\" r=\"3\"/><circle cx=\"18\" cy=\"19\" r=\"3\"/><line x1=\"8.59\" x2=\"15.42\" y1=\"13.51\" y2=\"17.49\"/><line x1=\"15.41\" x2=\"8.59\" y1=\"6.51\" y2=\"10.49\"/>",
   "fold-horizontal": "<path d=\"M12 10V8\"/><path d=\"M12 16v-2\"/><path d=\"M12 22v-2\"/><path d=\"M12 4V2\"/><path d=\"M16 12h6\"/><path d=\"m19 15-3-3 3-3\"/><path d=\"M2 12h6\"/><path d=\"m5 15 3-3-3-3\"/>",
-  "chevrons-left-right": "<path d=\"m9 7-5 5 5 5\"/><path d=\"m15 7 5 5-5 5\"/>"
+  "chevrons-left-right": "<path d=\"m9 7-5 5 5 5\"/><path d=\"m15 7 5 5-5 5\"/>",
+  "languages": "<path d=\"m5 8 6 6\"/><path d=\"m4 14 6-6 2-3\"/><path d=\"M2 5h12\"/><path d=\"M7 2h1\"/><path d=\"m22 22-5-10-5 10\"/><path d=\"M14 18h6\"/>"
 };
 
 function icon(name) {

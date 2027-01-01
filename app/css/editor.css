@@ -523,6 +523,11 @@ button.list-row:hover { background: var(--chip-hover); }
 .caption-time { margin-inline-end: auto; padding-inline: 0.5rem; font-size: 0.75rem; }
 .caption-time svg { width: 0.875rem; height: 0.875rem; }
 .caption-row textarea { display: block; line-height: 1.45; }
+.caption-tools #btnReplaceAll { grid-column: 1 / -1; }
+.caption-under { padding-top: 0.5rem; }
+.caption-under .hint { display: block; margin-bottom: 0.25rem; font-size: 0.75rem; }
+.caption-under textarea { font-size: 0.875rem; }
+.caption-under.old .hint { color: var(--accent-text); font-weight: 600; }
 .caption-more { height: 1px; }
 .name-list, .finding-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.375rem; }
 .name-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.25rem 0.25rem 0.75rem; border-radius: var(--r-md); background: var(--chip); }
