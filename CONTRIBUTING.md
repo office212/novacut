@@ -91,4 +91,4 @@ object in `index.html`. When you add a string, add it to every language.
 3. Merge to `main`. The **Release** workflow sees the new version, runs the tests, builds both APKs and the web ZIP, tags `vx.y.z`,
    and publishes the GitHub release with the CHANGELOG notes and SHA-256 checksums.
 
-By contributing you agree that your contributions are licensed under the [MIT License](LICENSE).
+By contributing you agree that your contributions are licensed under the [GNU General Public License v3.0 (GPL-3.0)](LICENSE), together with the additional branding terms in [NOTICE](NOTICE) under Section 7 of the GPL. Versions of NovaCut released before this license change remain under the MIT License.

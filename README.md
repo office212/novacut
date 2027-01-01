@@ -8,7 +8,7 @@
 
 <p align="center">Editing on an Android phone? <a href="https://github.com/office212/novacut/releases/latest">Get NovaCut Pro</a>, a 0.8 MB app.</p>
 
-<p align="center"><a href="https://github.com/office212/novacut/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/office212/novacut/ci.yml?branch=main&label=Tests&labelColor=0B0B0D" alt="Status of the automated tests"></a> <a href="https://github.com/office212/novacut/releases/latest"><img src="https://img.shields.io/github/v/release/office212/novacut?label=Release&labelColor=0B0B0D&color=C2410C" alt="Latest release"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-C2410C?labelColor=0B0B0D" alt="License: MIT"></a></p>
+<p align="center"><a href="https://github.com/office212/novacut/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/office212/novacut/ci.yml?branch=main&label=Tests&labelColor=0B0B0D" alt="Status of the automated tests"></a> <a href="https://github.com/office212/novacut/releases/latest"><img src="https://img.shields.io/github/v/release/office212/novacut?label=Release&labelColor=0B0B0D&color=C2410C" alt="Latest release"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-C2410C?labelColor=0B0B0D" alt="License: GPL-3.0"></a></p>
 
 <p align="center">
   <a href="https://office212.github.io/novacut/app/">
@@ -215,7 +215,7 @@ One thing is up to your phone: if Android's own backup is switched on, it may in
 
 <br>
 
-Nothing. There is no paid version, no ads and no watermark. The code is under the [MIT license](LICENSE).
+Nothing. There is no paid version, no ads and no watermark. The code is under the [GNU General Public License v3.0 (GPL-3.0)](LICENSE), with additional branding terms in [NOTICE](NOTICE) under Section 7 of the GPL: modified versions and forks must use a different name and logo and must not be presented as NovaCut. Versions released before this license change remain under the MIT License.
 
 </details>
 
@@ -416,7 +416,7 @@ Bug reports, translations, fixes and ideas are welcome: start with [CONTRIBUTING
 
 </details>
 
-**License:** [MIT](LICENSE) © 2026 CC DESIGN. The bundled fonts are under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro uses the [Heebo](android-native/FONT-LICENSE-Heebo.txt), [JetBrains Mono](android-native/FONT-LICENSE-JetBrainsMono.txt), [Frank Ruhl Libre](android-native/FONT-LICENSE-FrankRuhlLibre.txt) and [Anton](android-native/FONT-LICENSE-Anton.txt) typefaces (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC). The web editor uses [Lucide](app/icons/LUCIDE-LICENSE.txt) too, and [Mediabunny](app/vendor/MEDIABUNNY-LICENSE.txt) (MPL 2.0) to export video.
+**License:** [GPL-3.0](LICENSE), with additional branding terms in [NOTICE](NOTICE) under Section 7 of the GPL (modified versions and forks must use a different name and logo and must not be presented as NovaCut; versions released before this change remain under the MIT License) © 2026 CC DESIGN. The bundled fonts are under the [SIL Open Font License 1.1](app/fonts/). NovaCut Pro uses the [Heebo](android-native/FONT-LICENSE-Heebo.txt), [JetBrains Mono](android-native/FONT-LICENSE-JetBrainsMono.txt), [Frank Ruhl Libre](android-native/FONT-LICENSE-FrankRuhlLibre.txt) and [Anton](android-native/FONT-LICENSE-Anton.txt) typefaces (OFL 1.1) and [Lucide](android-native/ICON-LICENSE-Lucide.txt) icons (ISC). The web editor uses [Lucide](app/icons/LUCIDE-LICENSE.txt) too, and [Mediabunny](app/vendor/MEDIABUNNY-LICENSE.txt) (MPL 2.0) to export video.
 
 ---
 

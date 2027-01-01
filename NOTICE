@@ -1,0 +1,54 @@
+NovaCut
+Copyright (C) 2026 CC DESIGN
+
+NovaCut is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 3 (GPL-3.0) as
+published by the Free Software Foundation. The full text of the license
+is in the LICENSE file in this repository.
+
+Additional terms under Section 7 of the GNU GPL version 3
+---------------------------------------------------------
+
+The following additional terms apply to this program under Section 7
+of the GNU General Public License version 3:
+
+1. Branding of modified versions (Section 7(c) and 7(d))
+
+   Modified versions of this program, including derivative works and
+   forks that are distributed to others, must be marked as modified and
+   must not be presented as NovaCut, NovaCut Pro, or as an official
+   NovaCut release. A modified version must use a different name and
+   different branding from NovaCut.
+
+2. No trademark or branding rights (Section 7(e))
+
+   No rights are granted under the GPL-3.0, or under these additional
+   terms, to use the name "NovaCut", the name "NovaCut Pro", the NovaCut
+   logo, icon, or other NovaCut branding, for publicity or otherwise.
+   Anyone distributing a modified version or derivative work must remove
+   or replace the NovaCut name and logo with their own distinct name,
+   logo, and branding, in a way that does not imply endorsement by, or
+   affiliation with, CC DESIGN or the NovaCut project.
+
+   A truthful, non-misleading statement of origin, such as "based on
+   NovaCut", in documentation or attribution notices is permitted, as
+   long as it is not used as the name or branding of the modified
+   version.
+
+3. Scope
+
+   These branding terms do not restrict the use, copying, modification,
+   or redistribution of the code itself under GPL-3.0, and they do not
+   apply to unmodified verbatim copies of NovaCut distributed under
+   GPL-3.0.
+
+Previous versions
+-----------------
+
+Versions of NovaCut released before this license change were released
+under the MIT License and remain available under the MIT License. This
+change to GPL-3.0 applies from the version in which it was introduced
+onward and does not revoke the MIT rights granted in earlier versions.
+
+Third-party components remain under their own licenses, as noted in
+the README.
