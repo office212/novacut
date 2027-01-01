@@ -467,10 +467,15 @@ function foldLoop(rendered, loopLen) {
 /********************************************************************
  * SOUND EFFECTS
  ********************************************************************/
+const SFX_CATEGORIES = ['all', 'move', 'hit', 'sign', 'place'];
 const SFX_LIST = [
-  { id: 'whoosh', ms: 700 }, { id: 'swipe', ms: 350 }, { id: 'riser', ms: 2000 }, { id: 'impact', ms: 1600 }, { id: 'pop', ms: 220 },
-  { id: 'ding', ms: 1400 }, { id: 'sparkle', ms: 1300 }, { id: 'click', ms: 120 }, { id: 'shutter', ms: 300 }, { id: 'glitch', ms: 450 },
-  { id: 'notify', ms: 800 }, { id: 'heartbeat', ms: 1000 }
+  { id: 'whoosh', ms: 700, cat: 'move' }, { id: 'swipe', ms: 350, cat: 'move' }, { id: 'riser', ms: 2000, cat: 'move' }, { id: 'impact', ms: 1600, cat: 'hit' }, { id: 'pop', ms: 220, cat: 'hit' },
+  { id: 'ding', ms: 1400, cat: 'sign' }, { id: 'sparkle', ms: 1300, cat: 'sign' }, { id: 'click', ms: 120, cat: 'hit' }, { id: 'shutter', ms: 300, cat: 'hit' }, { id: 'glitch', ms: 450, cat: 'move' },
+  { id: 'notify', ms: 800, cat: 'sign' }, { id: 'heartbeat', ms: 1000, cat: 'hit' },
+  { id: 'rewind', ms: 900, cat: 'move' }, { id: 'swell', ms: 1800, cat: 'move' }, { id: 'drop', ms: 1800, cat: 'move' }, { id: 'laser', ms: 400, cat: 'move' },
+  { id: 'clap', ms: 350, cat: 'hit' }, { id: 'drumroll', ms: 2200, cat: 'hit' }, { id: 'typing', ms: 1500, cat: 'hit' }, { id: 'tick', ms: 2000, cat: 'hit' }, { id: 'bubble', ms: 600, cat: 'hit' },
+  { id: 'success', ms: 1400, cat: 'sign' }, { id: 'error', ms: 600, cat: 'sign' }, { id: 'coin', ms: 700, cat: 'sign' }, { id: 'beep', ms: 900, cat: 'sign' },
+  { id: 'rain', ms: 6000, cat: 'place' }, { id: 'wind', ms: 6000, cat: 'place' }, { id: 'sea', ms: 8000, cat: 'place' }, { id: 'applause', ms: 4000, cat: 'place' }
 ];
 
 async function renderSfx(kind) {
@@ -485,6 +490,41 @@ async function renderSfx(kind) {
     hit.filter.frequency.setValueAtTime(from, when);
     hit.filter.frequency.exponentialRampToValueAtTime(to, when + len);
   };
+  /** A tone that slides from one pitch to another. */
+  const slide = (when, len, from, to, type, level) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, when);
+    osc.frequency.exponentialRampToValueAtTime(to, when + len);
+    gain.gain.setValueAtTime(0, when);
+    gain.gain.linearRampToValueAtTime(level, when + 0.006);
+    gain.gain.setValueAtTime(level, when + len * 0.6);
+    gain.gain.linearRampToValueAtTime(0, when + len);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(when);
+    osc.stop(when + len + 0.02);
+  };
+  /** Noise that goes on and rises and falls: levels is a list of [second, level, Hz]. */
+  const air = (type, q, levels) => {
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.Q.value = q;
+    const gain = ctx.createGain();
+    levels.forEach(([when, level, hz], i) => {
+      gain.gain[i ? 'linearRampToValueAtTime' : 'setValueAtTime'](level, when);
+      filter.frequency[i ? 'linearRampToValueAtTime' : 'setValueAtTime'](hz, when);
+    });
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(out);
+    src.start(0);
+  };
+  const rnd = seededRandom(11);
   const bell = (t, hz, level = 1) => playNote(ctx, out, t, hz, 0.1, 'bell', level * 2.2);
   if (kind === 'whoosh') sweep(sec, 300, 3600, 0.9);
   else if (kind === 'swipe') sweep(sec, 2400, 500, 0.8);
@@ -514,14 +554,39 @@ async function renderSfx(kind) {
     noiseHit(ctx, out, noise, 0, 0.03, 'highpass', 2500, 0.8);
     noiseHit(ctx, out, noise, 0.11, 0.06, 'bandpass', 1800, 0.9);
   } else if (kind === 'glitch') {
-    const rnd = seededRandom(5);
+    const chance = seededRandom(5);
     for (let i = 0; i < 9; i++) {
       const t = i * 0.045;
-      if (rnd() < 0.5) noiseHit(ctx, out, noise, t, 0.03, 'bandpass', 500 + rnd() * 5000, 0.7);
-      else playNote(ctx, out, t, 200 + rnd() * 1800, 0.03, 'lead', 3);
+      if (chance() < 0.5) noiseHit(ctx, out, noise, t, 0.03, 'bandpass', 500 + chance() * 5000, 0.7);
+      else playNote(ctx, out, t, 200 + chance() * 1800, 0.03, 'lead', 3);
     }
   } else if (kind === 'notify') { bell(0, 1046.5, 0.8); bell(0.16, 1568, 0.8); }
   else if (kind === 'heartbeat') { thump(ctx, out, 0, 90, 40, 0.22, 1); thump(ctx, out, 0.28, 80, 38, 0.25, 0.8); }
+  else if (kind === 'rewind') { for (let i = 0; i < 9; i++) slide(i * 0.1, 0.09, 500 + i * 130, 1100 + i * 190, 'sawtooth', 0.3); air('bandpass', 1, [[0, 0.1, 900], [sec, 0.5, 4200]]); }
+  else if (kind === 'swell') air('highpass', 0.7, [[0, 0, 6000], [sec * 0.6, 0.15, 4500], [sec * 0.97, 1, 2500], [sec, 0, 2500]]);
+  else if (kind === 'drop') { slide(0, sec, 190, 28, 'sine', 1); noiseHit(ctx, out, noise, 0, 0.3, 'lowpass', 1400, 0.35); }
+  else if (kind === 'laser') slide(0, sec, 2600, 160, 'square', 0.5);
+  else if (kind === 'clap') [0, 0.011, 0.024, 0.036].forEach((when, i) => noiseHit(ctx, out, noise, when, i === 3 ? 0.22 : 0.02, 'bandpass', 1500, 0.9));
+  else if (kind === 'drumroll') {
+    for (let when = 0; when < sec - 0.45; when += 0.045) noiseHit(ctx, out, noise, when, 0.06, 'bandpass', 1700 + rnd() * 500, 0.2 + 0.5 * (when / sec));
+    thump(ctx, out, sec - 0.42, 190, 60, 0.4, 1);
+    noiseHit(ctx, out, noise, sec - 0.42, 0.35, 'highpass', 5000, 0.6);
+  } else if (kind === 'typing') {
+    for (let when = 0.02; when < sec - 0.08; when += 0.07 + rnd() * 0.11) { noiseHit(ctx, out, noise, when, 0.02, 'bandpass', 2200 + rnd() * 1800, 0.5 + rnd() * 0.4); thump(ctx, out, when, 420, 180, 0.03, 0.25); }
+  } else if (kind === 'tick') [0, 0.5, 1, 1.5].forEach((when, i) => { noiseHit(ctx, out, noise, when, 0.018, 'bandpass', i % 2 ? 2400 : 3400, 1); thump(ctx, out, when, i % 2 ? 1300 : 1700, 900, 0.04, 0.4); });
+  else if (kind === 'bubble') [0, 0.16, 0.27, 0.42].forEach((when, i) => slide(when, 0.09, 300 + i * 90, 900 + i * 210, 'sine', 0.8));
+  else if (kind === 'success') [523.3, 659.3, 784, 1046.5].forEach((hz, i) => bell(i * 0.11, hz, 0.8));
+  else if (kind === 'error') { slide(0, 0.2, 220, 208, 'square', 0.4); slide(0.26, 0.3, 165, 156, 'square', 0.4); }
+  else if (kind === 'coin') { bell(0, 1975.5, 0.7); bell(0.08, 2637, 1); }
+  else if (kind === 'beep') slide(0, sec, 1000, 1000, 'sine', 0.8);
+  else if (kind === 'rain') {
+    air('highpass', 0.5, [[0, 0.16, 2600], [sec, 0.16, 2600]]);
+    for (let when = 0; when < sec - 0.05; when += 0.012 + rnd() * 0.03) noiseHit(ctx, out, noise, when, 0.012, 'bandpass', 2500 + rnd() * 4500, 0.1 + rnd() * 0.5);
+  } else if (kind === 'wind') air('bandpass', 2.2, [[0, 0.25, 380], [1.3, 0.9, 720], [2.4, 0.4, 430], [3.7, 1, 860], [4.9, 0.45, 480], [sec, 0.25, 380]]);
+  else if (kind === 'sea') air('lowpass', 0.6, [[0, 0.1, 500], [1.9, 1, 2100], [3.8, 0.12, 520], [5.9, 0.9, 1900], [sec, 0.1, 500]]);
+  else if (kind === 'applause') {
+    for (let when = 0; when < sec - 0.06; when += 0.003 + rnd() * 0.011) noiseHit(ctx, out, noise, when, 0.03, 'bandpass', 900 + rnd() * 1700, (0.25 + rnd() * 0.6) * Math.min(1, when * 2.5, (sec - when) * 1.2));
+  }
   const rendered = await ctx.startRendering();
   // All effects are equally loud, and the end fades out so none stops with a click.
   let peak = 0;

@@ -115,7 +115,8 @@
         </div>
       </div>
       <div class="stage">
-        <canvas id="previewCanvas" width="360" height="640" role="img"></canvas>
+        <canvas id="previewCanvas" width="360" height="640" role="application" tabindex="0" aria-describedby="stageKeys"></canvas>
+        <p id="stageKeys" class="sr-only"></p>
         <button id="btnPreviewPlayOverlay" class="play-overlay"><i data-icon="play"></i></button>
         <div id="onCanvasTip" class="canvas-tip truncate-1"></div>
         <div id="vuMeter" class="vu" role="img"><span><span id="vuBarL"></span></span><span><span id="vuBarR"></span></span></div>
@@ -208,6 +209,7 @@
   <script src="js/home.js"></script>
   <script src="js/shelf.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/stage.js"></script>
   <script src="js/timeline.js"></script>
   <script src="js/inspector.js"></script>
   <script src="js/actions.js"></script>

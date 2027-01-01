@@ -474,7 +474,9 @@ test('the sound library lists the tracks by kind, plays them and puts them on th
 
   await trap.locator('[data-sound-add]').click();
   await page.locator('[data-sound-tab="sfx"]').click();
-  await expect(page.locator('.track-row')).toHaveCount(12);
+  await expect(page.locator('.track-row')).toHaveCount(29);
+  await page.locator('[data-sfx-cat="hit"]').click();
+  await expect(page.locator('.track-row')).toHaveCount(10);
   await page.locator('.track-row[data-sound="builtin:sfx:impact"] [data-sound-add]').click();
   const tracks = await page.evaluate(() => activeProject().audioTracks.map((a) => ({ type: a.type, genre: a.genre, sfx: a.sfx, startMs: a.startMs, durationMs: a.durationMs })));
   expect(tracks).toEqual([
@@ -515,7 +517,7 @@ test('every built-in track and effect can be made, and none is silent or too lou
     for (const fx of SFX_LIST) out.push({ id: fx.id, cat: 'sfx', ...check(await renderSfx(fx.id)) });
     return out;
   });
-  expect(made).toHaveLength(42);
+  expect(made).toHaveLength(59);
   made.forEach((m) => {
     expect(m.bad, m.id).toBe(0);
     expect(m.peak, m.id).toBeGreaterThan(0.3);

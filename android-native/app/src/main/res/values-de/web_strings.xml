@@ -268,18 +268,35 @@
     <string name="selectBtn" formatted="false">Auswählen</string>
     <string name="selectClipToSplit" formatted="false">Wähle einen Clip zum Teilen</string>
     <string name="settingsBtn" formatted="false">Einstellungen</string>
+    <string name="sfx_applause" formatted="false">Applaus</string>
+    <string name="sfx_beep" formatted="false">Piepton</string>
+    <string name="sfx_bubble" formatted="false">Blasen</string>
+    <string name="sfx_clap" formatted="false">Klatschen</string>
     <string name="sfx_click" formatted="false">Klick</string>
+    <string name="sfx_coin" formatted="false">Münze</string>
     <string name="sfx_ding" formatted="false">Ding</string>
+    <string name="sfx_drop" formatted="false">Absturz</string>
+    <string name="sfx_drumroll" formatted="false">Trommelwirbel</string>
+    <string name="sfx_error" formatted="false">Fehler</string>
     <string name="sfx_glitch" formatted="false">Glitch</string>
     <string name="sfx_heartbeat" formatted="false">Herzschlag</string>
     <string name="sfx_impact" formatted="false">Einschlag</string>
+    <string name="sfx_laser" formatted="false">Laser</string>
     <string name="sfx_notify" formatted="false">Benachrichtigung</string>
     <string name="sfx_pop" formatted="false">Pop</string>
+    <string name="sfx_rain" formatted="false">Regen</string>
+    <string name="sfx_rewind" formatted="false">Zurückspulen</string>
     <string name="sfx_riser" formatted="false">Riser</string>
+    <string name="sfx_sea" formatted="false">Meereswellen</string>
     <string name="sfx_shutter" formatted="false">Kameraverschluss</string>
     <string name="sfx_sparkle" formatted="false">Funkeln</string>
+    <string name="sfx_success" formatted="false">Erfolg</string>
+    <string name="sfx_swell" formatted="false">Becken-Anstieg</string>
     <string name="sfx_swipe" formatted="false">Wischen</string>
+    <string name="sfx_tick" formatted="false">Uhrticken</string>
+    <string name="sfx_typing" formatted="false">Tippen</string>
     <string name="sfx_whoosh" formatted="false">Whoosh</string>
+    <string name="sfx_wind" formatted="false">Wind</string>
     <string name="shapeFilled" formatted="false">Gefüllt</string>
     <string name="shapeOutline" formatted="false">Kontur</string>
     <string name="shapeSize" formatted="false">Größe</string>

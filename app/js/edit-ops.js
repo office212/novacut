@@ -8,7 +8,7 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_PART_MS = 100; // the shortest a thing on the timeline can be; normalizeProject() keeps to it too
 const CLIP_TYPES = ['scene', 'color', 'image', 'video'];
-const SPEEDS = { min: 0.25, max: 4 };
+const SPEEDS = { min: 0.1, max: 8 };
 
 /** Kinds of arguments. */
 const ARG = {
@@ -31,6 +31,7 @@ const allOptional = (fields) => Object.fromEntries(Object.entries(fields).map(([
 /********************************************************************
  * WHAT CAN BE SET
  ********************************************************************/
+const EASE_ABOUT = 'How it moves from this keyframe to the next: linear is even, smooth starts and ends softly, in starts slowly, out ends slowly, back goes a little too far and returns, hold stays and then jumps';
 const POSE_FIELDS = {
   posX: ARG.number(-1, 1, 'Moves the picture sideways: 0 is the center, 1 a whole frame to the right'),
   posY: ARG.number(-1, 1, 'Moves the picture up or down: 0 is the center, 1 a whole frame down'),
@@ -38,6 +39,7 @@ const POSE_FIELDS = {
   rotation: ARG.number(-360, 360, 'Turns the picture, in degrees'),
   opacity: ARG.number(0, 1, '0 cannot be seen, 1 is solid')
 };
+const BLEND_ABOUT = 'How its colors mix with what is under it. normal covers it';
 const CLIP_FIELDS = {
   fit: ARG.choice(['fill', 'blur', 'fit'], 'fill crops the picture to the frame, blur shows all of it on a blurred copy, fit shows all of it with empty edges'),
   flipH: ARG.flag('Mirrors it left to right'),
@@ -59,9 +61,10 @@ const CLIP_FIELDS = {
   freezeFrame: ARG.flag('Holds its first picture, without sound'),
   chromaKey: ARG.flag('Green screen: what is green becomes transparent'),
   pip: ARG.flag('Picture in picture: lies over the main track and does not take a place in it'),
-  pipCorner: ARG.whole(0, 4, 'Corner of a picture in picture: 0 bottom right, 1 bottom left, 2 top right, 3 top left. 4 gives it the whole frame, for a logo'),
+  pipCorner: ARG.whole(0, 5, 'Place of a picture in picture: 0 bottom right, 1 bottom left, 2 top right, 3 top left. 4 gives it the whole frame, for a logo. 5 is a window that is placed, sized and turned with setClipPose'),
   splitMode: ARG.choice(['none', 'left', 'right', 'top', 'bottom'], 'Half of a split screen that it fills'),
-  keyEase: ARG.choice(['linear', 'smooth'], 'How it moves between keyframes')
+  keyEase: ARG.choice(EASE_IDS, 'How it moves between keyframes that do not say it themselves'),
+  blend: ARG.choice(BLEND_IDS, BLEND_ABOUT)
 };
 const TEXT_LOOK_FIELDS = {
   posX: ARG.number(0, 1, 'Center of the text, 0 left to 1 right'),
@@ -74,7 +77,10 @@ const TEXT_LOOK_FIELDS = {
   stroke: ARG.number(0, 6, 'Width of the outline'),
   strokeColor: ARG.color('Color of the outline'),
   animIn: ARG.choice(['none', 'fade', 'slide-up', 'slide-down', 'zoom', 'pop', 'bounce', 'typewriter', 'karaoke'], 'How it comes in. karaoke lights up word by word'),
-  animOut: ARG.choice(['none', 'fade', 'slide-down', 'zoom'], 'How it leaves')
+  animOut: ARG.choice(['none', 'fade', 'slide-down', 'zoom'], 'How it leaves'),
+  rotation: ARG.number(-360, 360, 'Degrees'),
+  opacity: ARG.number(0, 1, '0 cannot be seen, 1 is solid'),
+  blend: ARG.choice(BLEND_IDS, BLEND_ABOUT)
 };
 const TEXT_MAX = 5000;
 const TEXT_FIELD = ARG.text(TEXT_MAX, 'The words, in any language. A new line starts a new line on the picture', 0);
@@ -86,7 +92,9 @@ const SHAPE_FIELDS = {
   rotation: ARG.number(-360, 360, 'Degrees'),
   color: ARG.color('Color'),
   strokeWidth: ARG.number(1, 16, 'Width of the line'),
-  filled: ARG.flag('Filled, for a circle or a rectangle')
+  filled: ARG.flag('Filled, for a circle or a rectangle'),
+  opacity: ARG.number(0, 1, '0 cannot be seen, 1 is solid'),
+  blend: ARG.choice(BLEND_IDS, BLEND_ABOUT)
 };
 const SOUND_FIELDS = {
   volume: ARG.number(0, 1.5, 'Loudness, 1 is unchanged'),
@@ -105,7 +113,7 @@ const FIELD_WORDS = {
   reversed: 'reverse', freezeFrame: 'freeze', chromaKey: 'chroma', pip: 'pip', pipCorner: 'pipCornerLabel', splitMode: 'splitScreen', keyEase: 'smoothMotion',
   text: 'textContent', sizeSp: 'textSize', color: ['Color', 'צבע'], bgColor: 'textBgLabel', font: ['Typeface', 'גופן'], fx: 'textStyleLabel', stroke: 'outline',
   strokeColor: ['Outline color', 'צבע קו המתאר'], animIn: 'animInLabel', animOut: 'animOutLabel', shape: ['Shape', 'צורה'], size: 'shapeSize', strokeWidth: 'strokeWidth',
-  filled: 'shapeFilled', fadeInMs: 'fadeIn', fadeOutMs: 'fadeOut', duck: 'duck'
+  filled: 'shapeFilled', blend: 'blendLabel', fadeInMs: 'fadeIn', fadeOutMs: 'fadeOut', duck: 'duck'
 };
 
 /********************************************************************
@@ -275,6 +283,10 @@ defineOperation('trimItem', {
     if (playsFile(item, type)) trimSource(item, edge, was - durationMs);
     if (edge === 'start' && !isMain) item.startMs = Math.max(0, item.startMs + was - durationMs);
     if (edge === 'start' && type === 'text' && item.words) item.words = item.words.map(times => times.map(ms => Math.max(0, ms - (was - durationMs)))); // they are said when they were
+    if (edge === 'start' && type !== 'clip' && item.keyframes) { // it moves when it did
+      const gone = was - durationMs;
+      if (gone > 0) sliceKeyframes(item, gone, was); else item.keyframes.forEach((k) => { k.t -= gone; });
+    }
     item.durationMs = durationMs;
     if (isMain) relayoutMainClips(p);
     return {
@@ -378,7 +390,7 @@ function cutInTwo(item, type, from, to) {
   const full = item.durationMs || 4000;
   const after = to < full ? JSON.parse(JSON.stringify(item)) : null;
   const part = (x, start, end) => {
-    if (type === 'clip') sliceKeyframes(x, start, end);
+    sliceKeyframes(x, start, end);
     if (type === 'clip' || type === 'audio') { // a scene and built-in music go on from there too
       if (start) trimSource(x, 'start', start);
       if (end < full) trimSource(x, 'end', full - end);
@@ -568,7 +580,13 @@ defineOperation('updateClip', {
   run(p, args) {
     const c = clipOf(p, args);
     const fields = changesIn(args, 'clipId');
+    const [was, wasWindow] = [c.pipCorner || 0, isWindow(c)];
     Object.assign(c, fields);
+    if (isWindow(c) !== wasWindow) { // the pose of a window is the window's, and everywhere else it is that of the picture in it
+      const { w, h } = previewSize(p);
+      delete c.keyframes;
+      Object.assign(c, { posX: 0, posY: 0, scale: 1, rotation: 0 }, isWindow(c) && was < 4 ? cornerPlace(was, w, h) : {});
+    }
     if (fields.splitMode && fields.splitMode !== 'none') c.pip = false; // it is either half of the screen or a small picture
     relayoutMainClips(p);
     const [en, he] = fieldWords(fields);
@@ -680,7 +698,7 @@ function momentInside(c, offsetMs, argument = 'offsetMs') {
 
 defineOperation('setKeyframe', {
   about: 'Adds a keyframe to a clip, or changes the one that is there. What is not given stays as the clip looks at that moment. Between two keyframes the clip moves from one to the other.',
-  args: { clipId: ARG.id('The clip'), offsetMs: ARG.ms('The moment inside the clip'), ...allOptional(POSE_FIELDS) },
+  args: { clipId: ARG.id('The clip'), offsetMs: ARG.ms('The moment inside the clip'), ...allOptional(POSE_FIELDS), ease: optional(ARG.choice(EASE_IDS, EASE_ABOUT)) },
   run(p, { clipId, offsetMs, ...pose }) {
     const c = clipOf(p, { clipId });
     const key = addKeyframe(c, momentInside(c, offsetMs));
@@ -699,6 +717,68 @@ defineOperation('removeKeyframe', {
     if (!key) fail('notFound', `${nameOf(c)} has no keyframe at ${args.offsetMs} ms`, `ל${nameOf(c)} אין קיפריים ב־${args.offsetMs} מילישניות`, 'offsetMs');
     removeKeyframe(c, key);
     return { say: [`Removed the keyframe at ${moment(key.t)} of ${nameOf(c)}`, `הסרת הקיפריים ב־${moment(key.t)} של ${nameOf(c)}`] };
+  }
+});
+
+/** A title or a shape with keyframes that gets another place, turn or opacity: its whole way goes along. */
+function carryPath(layer, fields) {
+  if (!layer.keyframes) return;
+  const was = basePose(layer);
+  ['posX', 'posY', 'rotation', 'opacity'].filter(key => key in fields).forEach((key) => {
+    layer.keyframes.forEach((k) => { k[key] = key === 'opacity' ? Math.max(0, Math.min(1, k[key] * (was[key] ? fields[key] / was[key] : 1))) : k[key] + fields[key] - was[key]; });
+  });
+}
+
+const LAYER_POSE_FIELDS = {
+  posX: ARG.number(-0.5, 1.5, 'Center, 0 left to 1 right. Outside of that it is past the edge'),
+  posY: ARG.number(-0.5, 1.5, 'Center, 0 top to 1 bottom'),
+  scale: ARG.number(0.05, 10, 'Size, 1 is its usual size'),
+  rotation: ARG.number(-720, 720, 'Degrees'),
+  opacity: ARG.number(0, 1, '0 cannot be seen, 1 is solid')
+};
+const LAYER_ID = ARG.id('A text or a shape');
+
+defineOperation('setLayerPose', {
+  about: 'Sets the place, size, turn and opacity of a text or a shape. If it has keyframes, this changes the one at offsetMs, or adds one there. To move its whole way, use updateText or updateShape.',
+  args: { layerId: LAYER_ID, offsetMs: optional(ARG.ms('For one with keyframes: the moment inside it')), ...allOptional(LAYER_POSE_FIELDS) },
+  run(p, { layerId, offsetMs, ...pose }) {
+    const { item, type } = findItem(p, layerId, 'layerId', ['text', 'shape']);
+    if (item.keyframes) {
+      if (offsetMs === undefined) fail('missingArgument', 'this one moves: say at which moment inside it, as "offsetMs"', 'הפריט הזה זז: צריך לומר באיזה רגע בתוכו, ב־"offsetMs"', 'offsetMs');
+      Object.assign(addKeyframe(item, momentInside(item, offsetMs)), pose);
+    } else {
+      const { scale = 1, ...rest } = pose;
+      Object.assign(item, rest);
+      if (scale !== 1 && type === 'text') item.sizeSp = Math.round(Math.max(8, Math.min(120, (item.sizeSp || 30) * scale)) * 10) / 10;
+      if (scale !== 1 && type === 'shape') item.size = Math.round(Math.max(0.05, Math.min(1, (item.size || 0.22) * scale)) * 1000) / 1000;
+    }
+    const [en, he] = fieldWords(pose);
+    return { say: [`Changed ${nameOf(item)}: ${en}`, `שינוי ${nameOf(item)}: ${he}`] };
+  }
+});
+
+defineOperation('setLayerKeyframe', {
+  about: 'Adds a keyframe to a text or a shape, or changes the one that is there. What is not given stays as it looks at that moment. Between two keyframes it moves from one to the other.',
+  args: { layerId: LAYER_ID, offsetMs: ARG.ms('The moment inside it'), ...allOptional(LAYER_POSE_FIELDS), ease: optional(ARG.choice(EASE_IDS, EASE_ABOUT)) },
+  run(p, { layerId, offsetMs, ...pose }) {
+    const { item } = findItem(p, layerId, 'layerId', ['text', 'shape']);
+    const key = addKeyframe(item, momentInside(item, offsetMs));
+    Object.assign(key, pose);
+    if (item.keyframes.length > KEYFRAMES_MAX) fail('tooMany', `it can have up to ${KEYFRAMES_MAX} keyframes`, `יכולים להיות עד ${KEYFRAMES_MAX} קיפריימים`);
+    return { say: [`Keyframe at ${moment(key.t)} of ${nameOf(item)}`, `קיפריים ב־${moment(key.t)} של ${nameOf(item)}`], result: { offsetMs: key.t, keyframes: item.keyframes.length } };
+  }
+});
+
+defineOperation('removeLayerKeyframe', {
+  about: 'Removes the keyframe of a text or a shape at a moment inside it. Without offsetMs, all of them: it stays where the first one is.',
+  args: { layerId: LAYER_ID, offsetMs: optional(ARG.ms('The moment inside it')) },
+  run(p, { layerId, offsetMs }) {
+    const { item } = findItem(p, layerId, 'layerId', ['text', 'shape']);
+    const key = offsetMs === undefined ? (item.keyframes || [])[0] : keyframeNear(item, offsetMs);
+    if (!key) fail('notFound', `${nameOf(item)} has no keyframe there`, `ל${nameOf(item)} אין שם קיפריים`, 'offsetMs');
+    const last = offsetMs === undefined || item.keyframes.length === 1;
+    if (last) { delete item.keyframes; ['posX', 'posY', 'rotation', 'opacity'].forEach((prop) => { item[prop] = key[prop]; }); } else removeKeyframe(item, key);
+    return { say: [last ? `Removed the keyframes of ${nameOf(item)}` : `Removed the keyframe at ${moment(key.t)} of ${nameOf(item)}`, last ? `הסרת הקיפריימים של ${nameOf(item)}` : `הסרת הקיפריים ב־${moment(key.t)} של ${nameOf(item)}`] };
   }
 });
 
@@ -758,6 +838,7 @@ defineOperation('updateText', {
     const layer = findItem(p, args.textId, 'textId', ['text']).item;
     const fields = changesIn(args, 'textId');
     if (layer.card && fields.text) noHandles(fields.text);
+    carryPath(layer, fields);
     Object.assign(layer, fields);
     const main = layer.under && 'text' in fields && p.textLayers.find(tl => tl.id === layer.under);
     if (main) Object.assign(layer, { source: printOf(main.text), checked: true }); // somebody looked at it
@@ -1143,6 +1224,7 @@ defineOperation('updateShape', {
   run(p, args) {
     const shape = findItem(p, args.shapeId, 'shapeId', ['shape']).item;
     const fields = changesIn(args, 'shapeId');
+    carryPath(shape, fields);
     Object.assign(shape, fields);
     const [en, he] = fieldWords(fields);
     return { say: [`Changed a shape: ${en}`, `שינוי צורה: ${he}`] };

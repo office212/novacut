@@ -99,6 +99,9 @@ const CASES = {
   addZoom: [{ clipId: 'scene', fromMs: 1000, toMs: 3000, scale: 1.4 }, (p) => {
     expect(byId(p, 'scene').keyframes.map((k) => [k.t, k.scale])).toEqual([[1000, 1], [1300, 1.4], [2700, 1.4], [3000, 1]]);
   }],
+  setLayerPose: [{ layerId: 'title', posX: 0.2, scale: 2, rotation: 15 }, (p) => expect(byId(p, 'title')).toMatchObject({ posX: 0.2, sizeSp: 60, rotation: 15 })],
+  setLayerKeyframe: [{ layerId: 'arrow', offsetMs: 1000, posX: 0.9, ease: 'out' }, (p) => expect(byId(p, 'arrow').keyframes).toEqual([{ t: 1000, posX: 0.9, posY: 0.5, scale: 1, rotation: 0, opacity: 1, ease: 'out' }])],
+  removeLayerKeyframe: [{ layerId: 'title' }, (p) => { expect(byId(p, 'title').keyframes).toBeUndefined(); expect(byId(p, 'title').posX).toBe(0.1); }, [{ operation: 'setLayerKeyframe', args: { layerId: 'title', offsetMs: 0, posX: 0.1 } }, { operation: 'setLayerKeyframe', args: { layerId: 'title', offsetMs: 900, posX: 0.7 } }]],
   addText: [{ text: 'שלום 2027!', startMs: 300 }, (p) => expect(p.textLayers.at(-1)).toMatchObject({ text: 'שלום 2027!', startMs: 300, durationMs: 3000, font: 'sans' })],
   updateText: [{ textId: 'title', text: 'New', color: '#00FF00' }, (p) => expect(byId(p, 'title')).toMatchObject({ text: 'New', color: '#00FF00', sizeSp: 30 })],
   addCaptions: [{ captions: [{ text: 'one', startMs: 2000, durationMs: 300 }, { text: 'שתיים', startMs: 2300, durationMs: 400 }] }, (p) => {

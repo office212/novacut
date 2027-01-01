@@ -74,6 +74,8 @@ function applyThemeAndLocale() {
     inputSearchProjects: 'searchPlaceholder'
   }).forEach(([id, key]) => document.getElementById(id).setAttribute('aria-label', t(key)));
 
+  document.getElementById('stageKeys').textContent = t('stageKeys');
+
   if (state.view === 'home') {
     document.getElementById('topTitle').textContent = 'NovaCut Pro';
     document.getElementById('topSubtitle').textContent = t('appSub');

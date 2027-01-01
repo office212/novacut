@@ -268,18 +268,35 @@
     <string name="selectBtn" formatted="false">בחירה</string>
     <string name="selectClipToSplit" formatted="false">בחר קליפ לפיצול</string>
     <string name="settingsBtn" formatted="false">הגדרות</string>
+    <string name="sfx_applause" formatted="false">מחיאות כפיים</string>
+    <string name="sfx_beep" formatted="false">צפצוף</string>
+    <string name="sfx_bubble" formatted="false">בועות</string>
+    <string name="sfx_clap" formatted="false">מחיאת כף</string>
     <string name="sfx_click" formatted="false">קליק</string>
+    <string name="sfx_coin" formatted="false">מטבע</string>
     <string name="sfx_ding" formatted="false">דינג</string>
+    <string name="sfx_drop" formatted="false">צניחה</string>
+    <string name="sfx_drumroll" formatted="false">תיפוף מתח</string>
+    <string name="sfx_error" formatted="false">שגיאה</string>
     <string name="sfx_glitch" formatted="false">גליץ׳</string>
     <string name="sfx_heartbeat" formatted="false">דופק</string>
     <string name="sfx_impact" formatted="false">מכה</string>
+    <string name="sfx_laser" formatted="false">לייזר</string>
     <string name="sfx_notify" formatted="false">התראה</string>
     <string name="sfx_pop" formatted="false">פופ</string>
+    <string name="sfx_rain" formatted="false">גשם</string>
+    <string name="sfx_rewind" formatted="false">הרצה לאחור</string>
     <string name="sfx_riser" formatted="false">בנייה למתח</string>
+    <string name="sfx_sea" formatted="false">גלי ים</string>
     <string name="sfx_shutter" formatted="false">צמצם מצלמה</string>
     <string name="sfx_sparkle" formatted="false">נצנוץ</string>
+    <string name="sfx_success" formatted="false">הצלחה</string>
+    <string name="sfx_swell" formatted="false">מצילה עולה</string>
     <string name="sfx_swipe" formatted="false">החלקה</string>
+    <string name="sfx_tick" formatted="false">תקתוק שעון</string>
+    <string name="sfx_typing" formatted="false">הקלדה</string>
     <string name="sfx_whoosh" formatted="false">וווש</string>
+    <string name="sfx_wind" formatted="false">רוח</string>
     <string name="shapeFilled" formatted="false">מלא</string>
     <string name="shapeOutline" formatted="false">מתאר</string>
     <string name="shapeSize" formatted="false">גודל אלמנט</string>

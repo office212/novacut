@@ -319,7 +319,7 @@ function openClipFiles(ME, p) {
       const input = await inputOf(c);
       const track = input && await openTrack(input, 'audio');
       const from = (c.srcStartMs || 0) / 1000;
-      const speed = Math.max(0.25, Math.min(4, c.speed || 1));
+      const speed = Math.max(SPEEDS.min, Math.min(SPEEDS.max, c.speed || 1));
       const to = Math.min(from + c.durationMs * speed / 1000 + 1, sourceLengthMs(c) / 1000);
       const file = track && to > from ? await openSound(ME, track, from, to) : null;
       const voice = voiceOf(p, c);

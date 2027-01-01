@@ -204,24 +204,25 @@ function renderTimeline() {
     ctx.restore();
   };
 
+  // Keyframes: a small diamond at each one.
+  const drawKeys = (item, y) => (item.keyframes || []).forEach((k) => {
+    const kx = timeToX(item.startMs + Math.min(k.t, item.durationMs));
+    if (!visible(kx, 1)) return;
+    ctx.save();
+    ctx.translate(Math.max(timeToX(item.startMs) + 6, Math.min(timeToX(item.startMs + item.durationMs) - 6, kx)), y);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = '#FF7A1A';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(-3, -3, 6, 6);
+    ctx.strokeRect(-3, -3, 6, 6);
+    ctx.restore();
+  });
   (p.clips || []).forEach((c) => {
     const filter = c.filter && c.filter !== 'none' ? ` • ${t('filter_' + c.filter)}` : '';
     drawItem(c, 'clip', 33, 52, c.pip ? BLOCK_COLORS.pip : BLOCK_COLORS.video, (c.pip ? 'PIP · ' : '') + (c.name || 'Clip'),
       `${(c.durationMs / 1000).toFixed(1)}s • ${c.speed || 1}x${filter}`);
-    // Keyframes: a small diamond at each one.
-    (c.keyframes || []).forEach((k) => {
-      const kx = timeToX(c.startMs + Math.min(k.t, c.durationMs));
-      if (!visible(kx, 1)) return;
-      ctx.save();
-      ctx.translate(Math.max(timeToX(c.startMs) + 6, Math.min(timeToX(c.startMs + c.durationMs) - 6, kx)), 33 + 52 - 8);
-      ctx.rotate(Math.PI / 4);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = '#FF7A1A';
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(-3, -3, 6, 6);
-      ctx.strokeRect(-3, -3, 6, 6);
-      ctx.restore();
-    });
+    drawKeys(c, 33 + 52 - 8);
   });
   (p.clips || []).forEach((c) => {
     if (c.pip || !c.transitionIn || c.transitionIn === 'none' || !(c.startMs > 0)) return;
@@ -236,8 +237,15 @@ function renderTimeline() {
     ctx.closePath();
     ctx.fill();
   });
-  (p.textLayers || []).forEach(tl => tl.under || drawItem(tl, 'text', 93, 32, BLOCK_COLORS.text, tl.text || t('shelfText')));
-  (p.shapes || []).forEach(s => drawItem(s, 'shape', 131, 30, BLOCK_COLORS.shape, t('shape_' + s.shape)));
+  (p.textLayers || []).forEach(tl => {
+    if (tl.under) return;
+    drawItem(tl, 'text', 93, 32, BLOCK_COLORS.text, tl.text || t('shelfText'));
+    drawKeys(tl, 93 + 32 - 7);
+  });
+  (p.shapes || []).forEach(s => {
+    drawItem(s, 'shape', 131, 30, BLOCK_COLORS.shape, t('shape_' + s.shape));
+    drawKeys(s, 131 + 30 - 7);
+  });
   (p.audioTracks || []).forEach(a => drawItem(a, 'audio', 167, 32, BLOCK_COLORS[a.muted ? 'off' : a.type === 'sfx' ? 'sfx' : 'audio'], a.name || a.type || ''));
 
   // What is proposed, before it is done: cuts in red, zooms in orange.

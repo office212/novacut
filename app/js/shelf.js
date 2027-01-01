@@ -3,6 +3,7 @@
  ********************************************************************/
 let soundTab = 'music'; // what the audio shelf shows: 'music' or 'sfx'
 let musicCat = 'all';
+let sfxCat = 'all';
 
 // What the library has: the name of its part, and of its button on phones.
 const SHELVES = { media: 'Media', text: 'Text', stickers: 'Shapes', audio: 'Audio', filters: 'Filters', brand: 'Brand' };
@@ -294,9 +295,17 @@ function fillShelf(body, p) {
       });
       body.appendChild(list);
     } else {
+      const cats = document.createElement('div');
+      cats.className = 'cat-row';
+      SFX_CATEGORIES.forEach((cat) => {
+        const b = setOn(makeButton('btn', t('sfxCat_' + cat), () => { sfxCat = cat; renderShelf(); }), sfxCat === cat);
+        b.dataset.sfxCat = cat;
+        cats.appendChild(b);
+      });
+      body.appendChild(cats);
       const list = document.createElement('div');
       list.className = 'track-list';
-      SFX_LIST.forEach((fx) => {
+      SFX_LIST.filter(fx => sfxCat === 'all' || fx.cat === sfxCat).forEach((fx) => {
         list.appendChild(soundRow(`${BUILT_IN}sfx:${fx.id}`, t('sfx_' + fx.id), (fx.ms / 1000).toFixed(1) + ' ' + t('secondsShort'), ['#3F3F46', '#18181B'], () => {
           addSound({ type: 'sfx', effect: fx.id, startMs: Math.round(state.timeMs) }, t('sfx_' + fx.id));
         }));

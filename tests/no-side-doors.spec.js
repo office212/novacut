@@ -126,6 +126,7 @@ test('everything the library adds is an operation that can be undone', async ({ 
   const found = await page.evaluate(() => ['media', 'text', 'text/captions', 'text/speech', 'stickers', 'audio/music', 'audio/sfx', 'filters', 'brand'].map((shelf) => ({
     shelf, ...window.tryAll(() => {
       musicCat = 'all';
+      sfxCat = 'all';
       captionList = null;
       leaveSpeechPanel();
       soundTab = shelf.split('/')[1] || 'music';

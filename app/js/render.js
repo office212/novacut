@@ -4,6 +4,41 @@
 let chromaScale = 1;
 let exportPictures = null; // clip id -> canvas: the decoded pictures of this frame, during a fast export
 
+// How colors mix with what is under them.
+const BLENDS = { normal: 'source-over', multiply: 'multiply', screen: 'screen', overlay: 'overlay', darken: 'darken', lighten: 'lighten', add: 'lighter', softLight: 'soft-light', hardLight: 'hard-light', difference: 'difference', color: 'color', luminosity: 'luminosity' };
+const BLEND_IDS = Object.keys(BLENDS);
+const sheets = []; // canvases as large as the frame, for what is drawn apart first. One inside another takes the next
+let sheetsInUse = 0;
+
+/** Draws on a canvas of its own, as large as the frame, and then lays that over the frame with finish(ctx, sheet). */
+function onSheet(ctx, draw, finish) {
+  const n = sheetsInUse++;
+  const sheet = sheets[n] || (sheets[n] = document.createElement('canvas'));
+  const { width, height } = ctx.canvas;
+  if (sheet.width !== width || sheet.height !== height) { sheet.width = width; sheet.height = height; }
+  const own = sheet.getContext('2d');
+  own.setTransform(1, 0, 0, 1, 0, 0);
+  own.clearRect(0, 0, width, height);
+  own.setTransform(ctx.getTransform());
+  try {
+    own.save();
+    draw(own);
+    own.restore();
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    finish(ctx, sheet);
+    ctx.restore();
+  } finally {
+    sheetsInUse = n;
+  }
+}
+
+/** Draws something so that its colors mix with what is there. */
+function blended(ctx, blend, draw) {
+  if (!blend || blend === 'normal' || !Object.hasOwn(BLENDS, blend)) { draw(ctx); return; }
+  onSheet(ctx, draw, (out, sheet) => { out.globalCompositeOperation = BLENDS[blend]; out.drawImage(sheet, 0, 0); });
+}
+
 /** Shown instead of a file that is still loading, or that can't be found any more. */
 function drawMissingMedia(ctx, c, W, H) {
   ctx.fillStyle = '#18181B';
@@ -292,31 +327,6 @@ function drawTransition(ctx, tr, k, drawOut, drawIn, W, H) {
   ctx.restore();
 }
 
-function drawTransformGizmo(ctx, x, y, w, h) {
-  ctx.save();
-  ctx.strokeStyle = '#FF6B35';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([5, 4]);
-  ctx.strokeRect(x, y, w, h);
-  ctx.setLineDash([]);
-
-  // 4 Corner Resize Handles
-  const corners = [
-    [x, y], [x + w, y],
-    [x, y + h], [x + w, y + h]
-  ];
-  ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = '#FF7A1A';
-  ctx.lineWidth = 2;
-  corners.forEach(([cx, cy]) => {
-    ctx.beginPath();
-    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  });
-  ctx.restore();
-}
-
 // All come with the editor, so a title is as wide on every device, and in the Android app.
 const TEXT_FONTS = {
   sans: "'Heebo', 'Inter', sans-serif",
@@ -443,7 +453,6 @@ function wordPlaces(ctx, line, direction) {
   return places;
 }
 
-/** One title, at a moment inside it: its entrance, its exit, and its style. */
 // A card says whose question it is, and never a name.
 const CARD_WORDS = {
   viewer: { he: 'שאלת צופה', en: 'Viewer question', es: 'Pregunta de un espectador', fr: 'Question d’un spectateur', de: 'Frage aus dem Publikum' },
@@ -481,7 +490,8 @@ function drawQuestionCard(ctx, tl, box) {
   ctx.font = font;
 }
 
-function drawTextLayer(ctx, tl, localMs, W, H, selected) {
+/** One title, at a moment inside it: its place, its entrance, its exit, and its style. */
+function drawTextLayer(ctx, tl, localMs, W, H) {
   let alpha = 1, dy = 0, scale = 1;
   let shownText = tl.text;
   const animIn = tl.animIn || 'none';
@@ -509,11 +519,14 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
   const box = measureTextLayer(ctx, tl, H, shownText);
   const { fontPx, lines, lineH } = box;
   const m = ctx.getTransform();
-  const px = Math.hypot(m.a, m.b); // shadows are measured in canvas pixels
+  const pose = clipPose(tl, localMs);
+  const px = Math.hypot(m.a, m.b) * pose.scale; // shadows are measured in canvas pixels
   ctx.save();
-  ctx.translate((tl.posX || 0.5) * W, (tl.posY || 0.5) * H + dy);
-  ctx.scale(scale, scale);
-  ctx.globalAlpha = alpha;
+  ctx.translate(pose.posX * W, pose.posY * H);
+  if (pose.rotation) ctx.rotate((pose.rotation * Math.PI) / 180);
+  ctx.translate(0, dy);
+  ctx.scale(scale * pose.scale, scale * pose.scale);
+  ctx.globalAlpha = alpha * pose.opacity;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
@@ -572,9 +585,6 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
   } else {
     drawLines(color);
   }
-  ctx.shadowColor = 'transparent';
-
-  if (selected) drawTransformGizmo(ctx, -box.w / 2 - 18, -box.h / 2 - 8, box.w + 36, box.h + 16);
   ctx.restore();
 }
 
@@ -690,6 +700,80 @@ function drawMosaic(ctx, cx, cy, size) {
   ctx.restore();
 }
 
+/** One shape, at a moment inside it. */
+function drawShape(ctx, s, localMs, W, H) {
+  const pose = clipPose(s, localMs);
+  const cx = pose.posX * W;
+  const cy = pose.posY * H;
+  const sz = (s.size || 0.22) * Math.min(W, H) * pose.scale;
+  if (s.shape === 'pixelate') { drawMosaic(ctx, cx, cy, sz); return; } // it is made of the picture under it, and always upright
+  ctx.save();
+  ctx.globalAlpha *= pose.opacity;
+  ctx.translate(cx, cy);
+  ctx.rotate((pose.rotation * Math.PI) / 180);
+  ctx.strokeStyle = s.color || '#6366F1';
+  ctx.fillStyle = s.color || '#6366F1';
+  ctx.lineWidth = (s.strokeWidth || 5) * pose.scale;
+  ctx.beginPath();
+  if (s.shape === 'circle' || s.shape === 'rect') {
+    if (s.shape === 'circle') ctx.arc(0, 0, sz / 2, 0, Math.PI * 2);
+    else ctx.roundRect(-sz / 2, -sz / 2, sz, sz, 10 * pose.scale);
+    s.filled ? ctx.fill() : ctx.stroke();
+  } else {
+    ctx.moveTo(-sz / 2, 0);
+    ctx.lineTo(sz / 2, 0);
+    ctx.stroke();
+    if (s.shape !== 'line') {
+      ctx.beginPath();
+      ctx.moveTo(sz / 2, 0);
+      ctx.lineTo(sz / 2 - sz * 0.28, -sz * 0.2);
+      ctx.lineTo(sz / 2 - sz * 0.28, sz * 0.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+const PIP_PART = 0.36; // of the frame, that a small picture takes
+const PIP_PAD = 16;
+
+/** The middle of a small picture in its corner, from the middle of the frame, as a pose has it. */
+function cornerPlace(corner, W, H) {
+  const x = 1 - PIP_PART - (2 * PIP_PAD) / W;
+  const y = 1 - PIP_PART - (2 * PIP_PAD) / H;
+  return { posX: corner === 1 || corner === 3 ? -x : x, posY: corner === 2 || corner === 3 ? -y : y };
+}
+
+/** Whether a small picture is a window with a place of its own: its pose moves the window, and not what is in it. */
+const isWindow = (c) => !!c.pip && c.pipCorner === 5;
+
+/** A small picture in a window with a white edge, in a corner or wherever it was put. */
+function drawWindow(ctx, c, localMs, W, H) {
+  const pose = isWindow(c) ? clipPose(c, localMs) : { ...cornerPlace(c.pipCorner || 0, W, H), scale: 1, rotation: 0, opacity: 1 };
+  const pw = W * PIP_PART;
+  const ph = H * PIP_PART;
+  ctx.save();
+  ctx.translate(W / 2 + pose.posX * (W / 2), H / 2 + pose.posY * (H / 2));
+  if (pose.rotation) ctx.rotate((pose.rotation * Math.PI) / 180);
+  ctx.scale(pose.scale, pose.scale);
+  ctx.translate(-pw / 2, -ph / 2);
+  ctx.globalAlpha *= pose.opacity;
+  const edge = () => { ctx.beginPath(); ctx.roundRect(0, 0, pw, ph, 10); };
+  ctx.save();
+  edge();
+  ctx.clip();
+  drawSingleClipContent(ctx, isWindow(c) ? Object.assign({}, c, { keyframes: undefined, posX: 0, posY: 0, scale: 1, rotation: 0, opacity: 1 }) : c, localMs, pw, ph);
+  ctx.restore();
+  if (!c.blend || c.blend === 'normal') {
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2.5;
+    edge();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function renderPreviewFrame(opts) {
   opts = opts || {};
   const canvas = opts.canvas || document.getElementById('previewCanvas');
@@ -773,89 +857,29 @@ function renderPreviewFrame(opts) {
         else if (c.splitMode === 'top') ctx.rect(0, 0, W, H / 2);
         else if (c.splitMode === 'bottom') ctx.rect(0, H / 2, W, H / 2);
         ctx.clip();
-        drawSingleClipContent(ctx, c, localMs, W, H);
+        blended(ctx, c.blend, c2 => drawSingleClipContent(c2, c, localMs, W, H));
         ctx.restore();
       } else if (c.pip) {
-        if (isFreeOverlay(c)) {
-          drawSingleClipContent(ctx, c, localMs, W, H);
-          return;
-        }
-        const pw = W * 0.36;
-        const ph = H * 0.36;
-        const pad = 16;
-        let dx = W - pw - pad, dy = H - ph - pad;
-        if (c.pipCorner === 1) { dx = pad; dy = H - ph - pad; }
-        else if (c.pipCorner === 2) { dx = W - pw - pad; dy = pad; }
-        else if (c.pipCorner === 3) { dx = pad; dy = pad; }
-        ctx.save();
-        ctx.translate(dx, dy);
-        ctx.beginPath();
-        ctx.roundRect(0, 0, pw, ph, 10);
-        ctx.clip();
-        drawSingleClipContent(ctx, c, localMs, pw, ph);
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(0, 0, pw, ph);
-        ctx.restore();
+        blended(ctx, c.blend, c2 => (isFreeOverlay(c) ? drawSingleClipContent(c2, c, localMs, W, H) : drawWindow(c2, c, localMs, W, H)));
       }
     });
   }
 
   // 3. Vector Shape Overlays
   if (!state.trackMuted.shape) {
-    (p.shapes || []).forEach(s => {
-      if (timeMs < s.startMs || timeMs >= s.startMs + s.durationMs) return;
-      const cx = (s.posX || 0.5) * W;
-      const cy = (s.posY || 0.5) * H;
-      const sz = (s.size || 0.22) * Math.min(W, H);
-      if (s.shape === 'pixelate') drawMosaic(ctx, cx, cy, sz);
-      ctx.save();
-      ctx.translate(cx, cy);
-      if (s.shape !== 'pixelate') ctx.rotate(((s.rotation || 0) * Math.PI) / 180);
-      ctx.strokeStyle = s.color || '#6366F1';
-      ctx.fillStyle = s.color || '#6366F1';
-      ctx.lineWidth = s.strokeWidth || 5;
-      if (s.shape === 'pixelate') {
-        // Drawn above: it is made of the picture under it.
-      } else if (s.shape === 'circle') {
-        ctx.beginPath();
-        ctx.arc(0, 0, sz / 2, 0, Math.PI * 2);
-        s.filled ? ctx.fill() : ctx.stroke();
-      } else if (s.shape === 'rect') {
-        ctx.beginPath();
-        ctx.roundRect(-sz / 2, -sz / 2, sz, sz, 10);
-        s.filled ? ctx.fill() : ctx.stroke();
-      } else if (s.shape === 'line') {
-        ctx.beginPath();
-        ctx.moveTo(-sz / 2, 0);
-        ctx.lineTo(sz / 2, 0);
-        ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(-sz / 2, 0);
-        ctx.lineTo(sz / 2, 0);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(sz / 2, 0);
-        ctx.lineTo(sz / 2 - sz * 0.28, -sz * 0.2);
-        ctx.lineTo(sz / 2 - sz * 0.28, sz * 0.2);
-        ctx.closePath();
-        ctx.fill();
-      }
-      if (!clean && state.selectedType === 'shape' && state.selectedId === s.id) {
-        drawTransformGizmo(ctx, -sz / 2 - 8, -sz / 2 - 8, sz + 16, sz + 16);
-      }
-      ctx.restore();
+    (p.shapes || []).forEach((s) => {
+      if (timeMs >= s.startMs && timeMs < s.startMs + s.durationMs) blended(ctx, s.shape === 'pixelate' ? 'normal' : s.blend, c2 => drawShape(c2, s, timeMs - s.startMs, W, H));
     });
   }
 
-  // 4. Text Layers + Transform Gizmo
+  // 4. Texts
   if (!state.trackMuted.text) {
     (p.textLayers || []).forEach(tl => {
-      if (!tl.text || timeMs < tl.startMs || timeMs >= tl.startMs + tl.durationMs) return;
-      drawTextLayer(ctx, tl, timeMs - tl.startMs, W, H, !clean && state.selectedType === 'text' && state.selectedId === tl.id);
+      if (!tl.text || timeMs < tl.startMs || timeMs >= tl.startMs + tl.durationMs || (!clean && tl.id === state.typingOn)) return;
+      blended(ctx, tl.blend, c2 => drawTextLayer(c2, tl, timeMs - tl.startMs, W, H));
     });
   }
+  if (!clean) drawStageBox(ctx, p, timeMs, W, H);
 
   // 5. Smart Magnetic Center Alignment Guides (Cyan/Coral Crosshairs)
   if (!clean && (state.snapGuideX || state.snapGuideY)) {
