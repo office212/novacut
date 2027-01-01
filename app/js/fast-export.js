@@ -196,6 +196,21 @@ async function mixSound(p, fromMs, toMs, clipSound) {
     node.start((whenMs - fromMs) / 1000, ...args);
     return gain;
   };
+  // Voices that are cleaned go through it from their beginning to their end, over all the parts that are mixed.
+  const cleaned = new Map();
+  for (const a of state.trackMuted.audio ? [] : (p.audioTracks || [])) {
+    const from = Math.max(fromMs, a.startMs);
+    const to = Math.min(toMs, a.startMs + (a.durationMs || 5000));
+    const buffer = a.type === 'file' && uploadedAudioBuffers[soundKeyOf(a)];
+    if (a.muted || !buffer || to <= from || !voiceOf(p, a)) continue;
+    const sounds = clipSound.voices = clipSound.voices || new Map();
+    if (!sounds.has(a.id)) sounds.set(a.id, cleanedSound(bufferSound(buffer, ((a.srcStartMs || 0) + from - a.startMs) / 1000), voiceOf(p, a)));
+    const sampleAt = (ms) => Math.round((ms - a.startMs) / 1000 * buffer.sampleRate);
+    const data = await sounds.get(a.id).read(Math.max(1, sampleAt(to) - sampleAt(from)));
+    const part = new AudioBuffer({ length: data[0].length, numberOfChannels: 2, sampleRate: buffer.sampleRate });
+    data.forEach((ch, i) => part.copyToChannel(ch, i));
+    cleaned.set(a.id, part);
+  }
   if (!state.trackMuted.audio) {
     (p.audioTracks || []).filter(a => !a.muted).forEach((a) => {
       const end = a.startMs + (a.durationMs || 5000);
@@ -205,9 +220,10 @@ async function mixSound(p, fromMs, toMs, clipSound) {
         const buffer = uploadedAudioBuffers[soundKeyOf(a)];
         if (!buffer || to <= from) return;
         const node = ctx.createBufferSource();
-        node.buffer = buffer;
-        node.loop = true;
-        const gain = play(node, audioGainAt(p, a, from), from, (((a.srcStartMs || 0) + from - a.startMs) / 1000) % buffer.duration, (to - from) / 1000);
+        const clean = cleaned.get(a.id);
+        node.buffer = clean || buffer;
+        node.loop = !clean;
+        const gain = play(node, audioGainAt(p, a, from), from, clean ? 0 : (((a.srcStartMs || 0) + from - a.startMs) / 1000) % buffer.duration, (to - from) / 1000);
         if (a.fadeInMs > 0 || a.fadeOutMs > 0 || a.duck) {
           // Fades and ducking: the same loudness as playback, set every 50 ms.
           for (let ms = from; ms < to; ms += 50) gain.gain.linearRampToValueAtTime(audioGainAt(p, a, ms), Math.max(0, (ms - fromMs) / 1000));
@@ -286,7 +302,7 @@ async function pickCodecs(ME, wantMp4, sound, width, height, bitrate) {
 }
 
 /** The files of the video clips, opened once each, and the sound of every clip. */
-function openClipFiles(ME) {
+function openClipFiles(ME, p) {
   const inputs = new Map();
   const sounds = new Map();
   const inputOf = async (c) => {
@@ -305,7 +321,9 @@ function openClipFiles(ME) {
       const from = (c.srcStartMs || 0) / 1000;
       const speed = Math.max(0.25, Math.min(4, c.speed || 1));
       const to = Math.min(from + c.durationMs * speed / 1000 + 1, sourceLengthMs(c) / 1000);
-      const sound = track && to > from ? await openSound(ME, track, from, to) : null;
+      const file = track && to > from ? await openSound(ME, track, from, to) : null;
+      const voice = voiceOf(p, c);
+      const sound = file && voice ? cleanedSound(file, voice) : file;
       sounds.set(c.id, sound && speed !== 1 ? changeSpeed(sound, speed) : sound);
     }
     return sounds.get(c.id);
@@ -329,7 +347,7 @@ async function renderSoundOnly(p) {
   const needsFiles = (p.clips || []).some(clipIsHeard);
   let files = null;
   if (needsFiles && typeof AudioDecoder !== 'undefined') {
-    try { files = openClipFiles(await loadMediaEngine()); } catch (e) { files = null; }
+    try { files = openClipFiles(await loadMediaEngine(), p); } catch (e) { files = null; }
   }
   const clipSound = async (c) => {
     try { return files ? await files.clipSound(c) : null; } catch (e) { return null; }
@@ -403,7 +421,7 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps })
     }
   }
 
-  const files = openClipFiles(ME);
+  const files = openClipFiles(ME, p);
   const { inputOf, clipSound } = files;
   const pictures = new Map(); // clip id -> { next, left }
 

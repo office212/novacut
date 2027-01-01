@@ -55,7 +55,7 @@ function ensureVideoAudioNode(vid) {
       const gain = audioCtx.createGain();
       source.connect(gain);
       gain.connect(mixer.input);
-      node = { source, gain };
+      node = { source, gain, key: '' };
       videoAudioNodes.set(vid, node);
     } catch (e) {
       return null;
@@ -131,6 +131,7 @@ function syncVideoAudio(p, timeMs) {
     ensureAudioCtx();
     const node = ensureVideoAudioNode(vid);
     if (node) {
+      if (vol) routeVoice(node, voiceOf(p, c));
       node.gain.gain.value = vol;
       vid.muted = false;
     } else {
@@ -312,13 +313,16 @@ function triggerPlaybackAudioTick(p, timeMs) {
         gain.gain.value = audioGainAt(p, a, timeMs);
         src.connect(gain);
         gain.connect(mixer.input);
+        const link = { source: src, gain, key: '' };
+        routeVoice(link, voiceOf(p, a));
         const offsetSec = Math.max(0, ((a.srcStartMs || 0) + timeMs - a.startMs) / 1000);
         const remSec = Math.max(0.05, (end - timeMs) / 1000);
         src.start(0, offsetSec % Math.max(0.1, buf.duration), remSec);
         src.onended = () => { if (activeAudioSources.get(a.id)?.src === src) activeAudioSources.delete(a.id); };
-        activeAudioSources.set(a.id, { src, gain });
+        activeAudioSources.set(a.id, { src, gain, link });
       } catch (e) {}
     } else if (active.gain) {
+      routeVoice(active.link, voiceOf(p, a));
       active.gain.gain.value = audioGainAt(p, a, timeMs);
     }
   });

@@ -2,18 +2,26 @@
  * 11. MODALS (SETTINGS + SHORTCUTS + REAL WEBM VIDEO EXPORT)
  ********************************************************************/
 let modalReturnFocus = null;
+let modalClosed = null; // what the dialog that is open has to end when it closes, or when another one takes its place
 
 /** Opens a dialog, or replaces what the open one shows. */
 function openModal(title, renderFn) {
   const backdrop = document.getElementById('modalBackdrop');
   document.getElementById('modalTitle').textContent = title;
   const body = document.getElementById('modalBody');
+  endModal();
   body.innerHTML = '';
   renderFn(body);
   if (backdrop.classList.contains('hidden')) modalReturnFocus = document.activeElement;
   backdrop.classList.remove('hidden');
   setPageInert(true);
   (body.querySelector('[data-first]') || document.getElementById('modalDialog')).focus();
+}
+
+function endModal() {
+  const end = modalClosed;
+  modalClosed = null;
+  if (end) end();
 }
 
 /** While a dialog is open, nothing behind it can be reached with the keyboard or a screen reader. */
@@ -24,6 +32,7 @@ function setPageInert(inert) {
 function closeModal() {
   if (exportInProgress) return; // only Cancel stops an export
   stopSoundPreview();
+  endModal();
   document.getElementById('modalBackdrop').classList.add('hidden');
   setPageInert(false);
   // The panel with the button that opened the dialog may have been drawn again since.

@@ -3,7 +3,7 @@
 // browser downloads the new copy in the background and the next visit uses it.
 
 // <generated> by tools/build-sw.mjs (npm run build). Don't edit by hand.
-const CACHE_VERSION = 'novacut-v96.6.0-9b489a3928';
+const CACHE_VERSION = 'novacut-v96.6.0-676ea3d1cd';
 const PRECACHE = [
   './',
   './css/editor.css',
@@ -66,6 +66,8 @@ const PRECACHE = [
   './js/translate.js',
   './js/ui.js',
   './js/version.js',
+  './js/voice-clean.js',
+  './js/voice-dsp.js',
   './manifest.webmanifest',
   './vendor/capacitor.js',
   './vendor/media-engine.js',

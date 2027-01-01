@@ -213,6 +213,12 @@ function fillShelf(body, p) {
       recBtn.id = 'btnVoiceOver';
       body.appendChild(recBtn);
     }
+    const voiceBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('audio-waveform')}</span>
+      <span class="list-text"><b>${t('voiceTitle')}</b><small>${t('voiceSub')}</small></span>
+    `, () => openVoiceModal());
+    voiceBtn.id = 'btnCleanVoice';
+    body.appendChild(voiceBtn);
     body.appendChild(makeButton('btn block', `${icon('move-horizontal')}${t('fitVideoToAudio')}`, () => {
       if (!p.clips.length || !p.audioTracks.length) return;
       if (edit('fitClipsToSound')) showToast(t('fitVideoToAudio') + ' ✓');

@@ -544,6 +544,10 @@ button.list-row:hover { background: var(--chip-hover); }
 .spoken-text .pause { padding-inline: 0.4rem; background: var(--chip); color: var(--text-2); font-size: 0.75rem; }
 .spoken-text .heard { box-shadow: inset 0 -2px 0 var(--accent); }
 .spoken-text [aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.voice-table { width: 100%; border-collapse: collapse; }
+.voice-table th, .voice-table td { padding: 0.375rem 0.25rem; text-align: start; font-weight: 500; }
+.voice-table tbody tr { border-top: 1px solid var(--line); }
+.voice-table thead th { color: var(--text-2); font-size: 0.8125rem; }
 .proposal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.375rem; }
 .proposal-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; border-radius: var(--r-md); background: var(--chip); content-visibility: auto; contain-intrinsic-size: auto 3.5rem; }
 .proposal-row input { width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--accent); }

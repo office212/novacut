@@ -50,6 +50,7 @@ function projectSummary(p) {
     texts: list('texts', inOrder((p.textLayers || []).filter(tl => !tl.caption)), tl => ({ id: tl.id, text: short(tl.text), ...span(tl) })),
     captions: captions.length ? { count: captions.length, firstMs: captions[0].startMs, lastMs: captions.reduce((last, tl) => Math.max(last, tl.startMs + tl.durationMs), 0), languages: captionLanguages(p) } : { count: 0 },
     transcripts: Object.entries(p.transcripts || {}).map(([mediaKey, { language, words }]) => ({ mediaKey, language, words: words.length })),
+    cleanedVoices: Object.entries(p.voices || {}).map(([mediaKey, { noise, level, target }]) => ({ mediaKey, noise, level, target })),
     shapes: list('shapes', inOrder(p.shapes || []), s => ({ id: s.id, shape: s.shape, ...span(s) })),
     sounds: list('sounds', inOrder(p.audioTracks || []), a => ({
       id: a.id, type: a.type, name: short(a.name), ...span(a), ...(mediaKeyOf(a) ? { mediaKey: mediaKeyOf(a) } : {}), ...unusual(a, { volume: 1, muted: false, duck: false })
@@ -65,6 +66,10 @@ function projectSummary(p) {
 const FIND_PAUSES = {
   quieterThanDb: optional(ARG.number(-90, 0, 'How loud a pause may be. Chosen to fit the recording if not given')),
   minMs: optional(ARG.ms('The shortest pause to find. 700 if not given')), keepMs: optional(ARG.ms('How much of each pause to leave. 250 if not given'))
+};
+const MEASURE_VOICE = {
+  mediaKey: ARG.id('The recording, from the assets of the project'), noise: optional(ARG.number(0, 1, 'How much of the noise goes. 0.6 if not given')),
+  level: optional(ARG.flag('Bring quiet and loud sentences nearer to each other. True if not given')), target: optional(ARG.number(-40, -8, 'How loud, in LUFS. -16 if not given'))
 };
 const FIND_FILLERS = { also: optional(ARG.list(ARG.text(100, 'A word or a few'), 200, 'More words to find, such as "you know"', 0)) };
 
@@ -134,6 +139,14 @@ window.novacut = (() => {
       checkFields(FIND_FILLERS, options);
       await measure();
       return { fillers: findFillers(activeProject(), options).map(({ kind, text, sure, fromMs, toMs }) => ({ kind, text, sure, fromMs, toMs })) };
+    }),
+    /** Listens to a recording and says how to clean its voice: `settings` are the arguments for the operation cleanVoice, and `before` and `after` what was measured. */
+    measureVoice: later(async (options = {}) => {
+      checkFields(MEASURE_VOICE, options);
+      const { mediaKey, ...wanted } = options;
+      knownRecording(activeProject(), mediaKey);
+      const { settings, before, after } = await measureVoice(activeProject(), mediaKey, wanted).catch((e) => fail('cannotHear', 'there is no sound in this file that could be read', 'אין בקובץ הזה צליל שאפשר לקרוא', 'mediaKey'));
+      return { settings: { mediaKey, ...settings }, before, after };
     }),
     run: answer((operation, args = {}) => {
       const { changed, results, change } = perform([{ operation, args }]);

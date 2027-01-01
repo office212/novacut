@@ -196,6 +196,13 @@ function knownAsset(p, mediaKey, kind, argument = 'mediaKey') {
   return asset;
 }
 
+/** A video or a sound that the project uses. */
+function knownRecording(p, mediaKey) {
+  const asset = assetsOf(p).find(a => a.mediaKey === mediaKey && (a.kind === 'video' || a.kind === 'audio'));
+  if (!asset) fail('unknownAsset', '"mediaKey" must be the key of a recording that the project uses', '"mediaKey" צריך להיות המפתח של הקלטה שהפרויקט משתמש בה', 'mediaKey');
+  return asset;
+}
+
 const mainClips = (p) => p.clips.filter(c => !c.pip);
 const mainEndMs = (p) => mainClips(p).reduce((sum, c) => sum + c.durationMs, 0);
 
@@ -943,8 +950,7 @@ defineOperation('setTranscript', {
     engine: optional(ARG.text(80, 'What wrote it down'))
   },
   run(p, { mediaKey, language, words, engine = '' }) {
-    const asset = assetsOf(p).find(a => a.mediaKey === mediaKey && (a.kind === 'video' || a.kind === 'audio'));
-    if (!asset) fail('unknownAsset', '"mediaKey" must be the key of a recording that the project uses', '"mediaKey" צריך להיות המפתח של הקלטה שהפרויקט משתמש בה', 'mediaKey');
+    const asset = knownRecording(p, mediaKey);
     words.forEach((w, i) => {
       if (w.endMs < w.startMs) fail('badArgument', `"words[${i}]" ends before it starts`, `"words[${i}]" נגמרת לפני שהיא מתחילה`, `words[${i}]`);
     });
@@ -1040,6 +1046,32 @@ defineOperation('removeCaptionLanguage', {
     const [en, he] = countOf(some.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
     const [nameEn, nameHe] = languageNames(language);
     return { say: [`Removed ${en} in ${nameEn}`, `הסרת ${he} ב${nameHe}`], result: { removed: some.length } };
+  }
+});
+
+defineOperation('cleanVoice', {
+  about: 'Cleans the voice of a recording: less noise and hum, quiet and loud sentences nearer to each other, and one loudness. It holds for every piece of that recording, and the file itself stays as it is. Take the arguments from novacut.measureVoice(), which listens to the recording.',
+  args: {
+    mediaKey: ARG.id('The recording, from the assets of the project'), noise: ARG.number(0, 1, 'How much of the noise goes, from none to all that can. More than 0.8 can be heard in the voice'),
+    hum: { type: 'integer', enum: [0, 50, 60], description: 'The hum of the mains that was found, in Hz, or 0' }, level: ARG.flag('Bring quiet and loud sentences nearer to each other'),
+    target: ARG.number(-40, -8, 'How loud the voice should be, in LUFS: -14 for most sites, -16 for podcasts, -23 for television'), gainDb: ARG.number(-40, 40, 'How much louder that is, as measured'),
+    speechDb: ARG.number(-100, 0, 'How loud the speech is, as measured'), profile: ARG.list(ARG.number(-200, 0, 'dB'), VOICE_BANDS, 'The noise in each band, as measured', VOICE_BANDS)
+  },
+  run(p, { mediaKey, ...settings }) {
+    const asset = knownRecording(p, mediaKey);
+    p.voices = { ...p.voices, [mediaKey]: settings };
+    return { say: [`Cleaned the voice of ${quoted(asset.name)}`, `ניקוי הקול של ${quoted(asset.name)}`], result: { mediaKey } };
+  }
+});
+
+defineOperation('stopCleaningVoice', {
+  about: 'Brings a voice back to how it was recorded.',
+  args: { mediaKey: ARG.id('The recording') },
+  run(p, { mediaKey }) {
+    const asset = knownRecording(p, mediaKey);
+    if (!(p.voices || {})[mediaKey]) fail('notCleaned', 'this voice is not cleaned', 'הקול הזה לא עבר ניקוי', 'mediaKey');
+    p.voices = Object.fromEntries(Object.entries(p.voices).filter(([key]) => key !== mediaKey));
+    return { say: [`The voice of ${quoted(asset.name)} is as it was recorded`, `הקול של ${quoted(asset.name)} חזר למה שהוקלט`] };
   }
 });
 
@@ -1216,6 +1248,7 @@ defineOperation('removeAsset', {
     if (!asset) fail('unknownAsset', 'the project does not use a file with this key', 'הפרויקט לא משתמש בקובץ עם המפתח הזה', 'mediaKey');
     call('deleteItems', { itemIds: asset.usedBy });
     delete (p.transcripts || {})[mediaKey];
+    delete (p.voices || {})[mediaKey];
     return { say: [`Removed the file ${quoted(asset.name)}`, `הסרת הקובץ ${quoted(asset.name)}`], result: { deleted: asset.usedBy.length } };
   }
 });
