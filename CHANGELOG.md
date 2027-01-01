@@ -3,7 +3,7 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [96.7.0] - 2027-01-01
 
 ### Added
 - **Web: edit by text.** What is said in a video is written out beside the picture. Mark words, like in a document, and cut them: the gap closes, and the captions and sounds follow. A cut goes through the quiet moment between words. It needs the transcript that *Captions from speech* makes, and works for a talk of two hours.
@@ -287,7 +287,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.6.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.7.0...HEAD
+[96.7.0]: https://github.com/office212/novacut/compare/v96.6.0...v96.7.0
 [96.6.0]: https://github.com/office212/novacut/compare/v96.5.0...v96.6.0
 [96.5.0]: https://github.com/office212/novacut/compare/v96.4.0...v96.5.0
 [96.4.0]: https://github.com/office212/novacut/compare/v96.3.2...v96.4.0
