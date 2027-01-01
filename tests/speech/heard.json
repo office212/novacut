@@ -1,0 +1,432 @@
+{
+ "en": {
+  "model": "general",
+  "parts": [
+   {
+    "samples": 367024,
+    "words": [
+     {
+      "text": "An",
+      "startMs": 1180,
+      "endMs": 1640
+     },
+     {
+      "text": "increasingly",
+      "startMs": 1640,
+      "endMs": 2040
+     },
+     {
+      "text": "more",
+      "startMs": 2040,
+      "endMs": 2460
+     },
+     {
+      "text": "popular",
+      "startMs": 2460,
+      "endMs": 2980
+     },
+     {
+      "text": "option",
+      "startMs": 2980,
+      "endMs": 3280
+     },
+     {
+      "text": "for",
+      "startMs": 3280,
+      "endMs": 3520
+     },
+     {
+      "text": "those",
+      "startMs": 3520,
+      "endMs": 3940
+     },
+     {
+      "text": "planning",
+      "startMs": 3940,
+      "endMs": 4240
+     },
+     {
+      "text": "a",
+      "startMs": 4240,
+      "endMs": 4560
+     },
+     {
+      "text": "gap",
+      "startMs": 4560,
+      "endMs": 4880
+     },
+     {
+      "text": "year",
+      "startMs": 4880,
+      "endMs": 5120
+     },
+     {
+      "text": "is",
+      "startMs": 5120,
+      "endMs": 5280
+     },
+     {
+      "text": "to",
+      "startMs": 5280,
+      "endMs": 5660
+     },
+     {
+      "text": "travel",
+      "startMs": 5660,
+      "endMs": 6000
+     },
+     {
+      "text": "and",
+      "startMs": 6000,
+      "endMs": 6280
+     },
+     {
+      "text": "learn.",
+      "startMs": 6280,
+      "endMs": 7000
+     },
+     {
+      "text": "The",
+      "startMs": 8260,
+      "endMs": 8620
+     },
+     {
+      "text": "satellite",
+      "startMs": 8620,
+      "endMs": 8920
+     },
+     {
+      "text": "in",
+      "startMs": 8920,
+      "endMs": 9320
+     },
+     {
+      "text": "space",
+      "startMs": 9320,
+      "endMs": 9800
+     },
+     {
+      "text": "gets",
+      "startMs": 9800,
+      "endMs": 10040
+     },
+     {
+      "text": "the",
+      "startMs": 10040,
+      "endMs": 10420
+     },
+     {
+      "text": "call",
+      "startMs": 10420,
+      "endMs": 11140
+     },
+     {
+      "text": "and",
+      "startMs": 11140,
+      "endMs": 11340
+     },
+     {
+      "text": "then",
+      "startMs": 11340,
+      "endMs": 11740
+     },
+     {
+      "text": "reflects",
+      "startMs": 11740,
+      "endMs": 12020
+     },
+     {
+      "text": "it",
+      "startMs": 12020,
+      "endMs": 12200
+     },
+     {
+      "text": "back",
+      "startMs": 12200,
+      "endMs": 12680
+     },
+     {
+      "text": "down",
+      "startMs": 12680,
+      "endMs": 13520
+     },
+     {
+      "text": "almost",
+      "startMs": 13520,
+      "endMs": 14200
+     },
+     {
+      "text": "instantly.",
+      "startMs": 14200,
+      "endMs": 15000
+     },
+     {
+      "text": "You",
+      "startMs": 16200,
+      "endMs": 16360
+     },
+     {
+      "text": "can",
+      "startMs": 16360,
+      "endMs": 16600
+     },
+     {
+      "text": "see",
+      "startMs": 16600,
+      "endMs": 16780
+     },
+     {
+      "text": "the",
+      "startMs": 16780,
+      "endMs": 17000
+     },
+     {
+      "text": "pyramids",
+      "startMs": 17000,
+      "endMs": 17500
+     },
+     {
+      "text": "in",
+      "startMs": 17500,
+      "endMs": 17640
+     },
+     {
+      "text": "the",
+      "startMs": 17640,
+      "endMs": 17920
+     },
+     {
+      "text": "dark",
+      "startMs": 17920,
+      "endMs": 18200
+     },
+     {
+      "text": "and",
+      "startMs": 18200,
+      "endMs": 18340
+     },
+     {
+      "text": "you",
+      "startMs": 18340,
+      "endMs": 18500
+     },
+     {
+      "text": "can",
+      "startMs": 18500,
+      "endMs": 18820
+     },
+     {
+      "text": "see",
+      "startMs": 18820,
+      "endMs": 19100
+     },
+     {
+      "text": "them",
+      "startMs": 19100,
+      "endMs": 19280
+     },
+     {
+      "text": "in",
+      "startMs": 19280,
+      "endMs": 19700
+     },
+     {
+      "text": "silence",
+      "startMs": 19700,
+      "endMs": 20160
+     },
+     {
+      "text": "before",
+      "startMs": 20160,
+      "endMs": 20440
+     },
+     {
+      "text": "the",
+      "startMs": 20440,
+      "endMs": 20700
+     },
+     {
+      "text": "show",
+      "startMs": 20700,
+      "endMs": 21180
+     },
+     {
+      "text": "begins.",
+      "startMs": 21180,
+      "endMs": 22000
+     }
+    ]
+   }
+  ]
+ },
+ "he": {
+  "model": "hebrew",
+  "parts": [
+   {
+    "samples": 286432,
+    "words": [
+     {
+      "text": "לא",
+      "startMs": 1120,
+      "endMs": 1240
+     },
+     {
+      "text": "היו",
+      "startMs": 1240,
+      "endMs": 1420
+     },
+     {
+      "text": "יערות",
+      "startMs": 1420,
+      "endMs": 1760
+     },
+     {
+      "text": "גדולים",
+      "startMs": 1760,
+      "endMs": 2140
+     },
+     {
+      "text": "בארץ",
+      "startMs": 2140,
+      "endMs": 2420
+     },
+     {
+      "text": "כנען,",
+      "startMs": 2420,
+      "endMs": 2720
+     },
+     {
+      "text": "ולכן",
+      "startMs": 2740,
+      "endMs": 3200
+     },
+     {
+      "text": "עץ",
+      "startMs": 3200,
+      "endMs": 3540
+     },
+     {
+      "text": "היה",
+      "startMs": 3540,
+      "endMs": 3640
+     },
+     {
+      "text": "יקר",
+      "startMs": 3640,
+      "endMs": 4000
+     },
+     {
+      "text": "ביותר.",
+      "startMs": 4000,
+      "endMs": 4400
+     },
+     {
+      "text": "החולה",
+      "startMs": 6180,
+      "endMs": 6580
+     },
+     {
+      "text": "היה",
+      "startMs": 6580,
+      "endMs": 6740
+     },
+     {
+      "text": "בניגריה,",
+      "startMs": 6740,
+      "endMs": 7280
+     },
+     {
+      "text": "שם",
+      "startMs": 7400,
+      "endMs": 7640
+     },
+     {
+      "text": "התרחשו",
+      "startMs": 7640,
+      "endMs": 8120
+     },
+     {
+      "text": "מספר",
+      "startMs": 8120,
+      "endMs": 8480
+     },
+     {
+      "text": "מקרים",
+      "startMs": 8480,
+      "endMs": 8880
+     },
+     {
+      "text": "שנגיפה",
+      "startMs": 8880,
+      "endMs": 9360
+     },
+     {
+      "text": "אבולה.",
+      "startMs": 9360,
+      "endMs": 9760
+     },
+     {
+      "text": "אפשר",
+      "startMs": 11460,
+      "endMs": 11720
+     },
+     {
+      "text": "לראות",
+      "startMs": 11720,
+      "endMs": 12040
+     },
+     {
+      "text": "את",
+      "startMs": 12040,
+      "endMs": 12180
+     },
+     {
+      "text": "הפירמידות",
+      "startMs": 12180,
+      "endMs": 12800
+     },
+     {
+      "text": "בחושך,",
+      "startMs": 12800,
+      "endMs": 13080
+     },
+     {
+      "text": "ואפשר",
+      "startMs": 13200,
+      "endMs": 13520
+     },
+     {
+      "text": "לראות",
+      "startMs": 13520,
+      "endMs": 13860
+     },
+     {
+      "text": "אותן",
+      "startMs": 13860,
+      "endMs": 14180
+     },
+     {
+      "text": "בדממה",
+      "startMs": 14180,
+      "endMs": 15020
+     },
+     {
+      "text": "לאחר",
+      "startMs": 15020,
+      "endMs": 15320
+     },
+     {
+      "text": "תחילת",
+      "startMs": 15320,
+      "endMs": 15760
+     },
+     {
+      "text": "המופע.",
+      "startMs": 15760,
+      "endMs": 16080
+     }
+    ]
+   }
+  ]
+ }
+}

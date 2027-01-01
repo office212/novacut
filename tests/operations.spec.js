@@ -13,7 +13,7 @@ async function open(page) {
     const p = activeProject();
     const clip = (id, type, durationMs, extra) => Object.assign(newMediaClip(type, { name: id }, { durationMs, transitionIn: 'none' }, {}), { id }, extra);
     Object.assign(p, {
-      name: 'Test', outW: 1080, outH: 1920, markers: [1000, 5000],
+      name: 'Test', outW: 1080, outH: 1920, markers: [1000, 5000], transcripts: {},
       clips: [
         clip('scene', 'scene', 4000, { scenePreset: 'neonCity' }),
         clip('video', 'video', 6000, { mediaKey: 'film', srcStartMs: 2000, sourceDurationMs: 10000 }),
@@ -94,6 +94,10 @@ const CASES = {
     expect(byId(p, 'cap2')).toBeUndefined();
   }],
   replaceInCaptions: [{ find: 'WORD', replace: 'world', wholeWords: true }, (p) => expect(byId(p, 'cap1').text).toBe('Hello world')],
+  removeTranscript: [{ mediaKey: 'speech' }, (p) => expect(p.transcripts).toEqual({}), [{ operation: 'setTranscript', args: { mediaKey: 'speech', language: 'en', words: [] } }]],
+  setTranscript: [{ mediaKey: 'speech', language: 'he', words: [{ text: 'שלום', startMs: 900, endMs: 1300 }, { text: 'אז', startMs: 600, endMs: 800 }] }, (p) => {
+    expect(p.transcripts).toEqual({ speech: { language: 'he', engine: '', words: [[600, 800, 'אז'], [900, 1300, 'שלום']] } });
+  }],
   setCaptionStyle: [{ color: '#FFD60A', posY: 0.7 }, (p) => {
     expect(p.textLayers.filter((l) => l.caption).every((l) => l.color === '#FFD60A' && l.posY === 0.7)).toBe(true);
     expect(byId(p, 'title').color).toBe('#FFFFFF');

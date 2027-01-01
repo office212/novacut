@@ -784,6 +784,44 @@ defineOperation('setCaptionStyle', {
 });
 
 /********************************************************************
+ * WHAT IS SAID
+ ********************************************************************/
+const LANGUAGE = ARG.choice(Object.keys(SPOKEN), 'The language, as a two-letter code');
+
+defineOperation('setTranscript', {
+  about: 'Keeps what is said in a recording, word by word. The times are those of the file, not of the video, so they stay right when its clips are cut or moved. It takes the place of the one before.',
+  args: {
+    mediaKey: ARG.id('The key of the recording, from the assets of the project'), language: LANGUAGE,
+    words: ARG.list({
+      type: 'object', description: 'A word', properties: { text: ARG.text(100, 'The word, with the signs that belong to it'), startMs: ARG.ms('Where it starts in the file'), endMs: ARG.ms('Where it ends in the file') }
+    }, WORDS_MAX, 'Every word that is said, hesitations too', 0),
+    engine: optional(ARG.text(80, 'What wrote it down'))
+  },
+  run(p, { mediaKey, language, words, engine = '' }) {
+    const asset = assetsOf(p).find(a => a.mediaKey === mediaKey && (a.kind === 'video' || a.kind === 'audio'));
+    if (!asset) fail('unknownAsset', '"mediaKey" must be the key of a recording that the project uses', '"mediaKey" צריך להיות המפתח של הקלטה שהפרויקט משתמש בה', 'mediaKey');
+    words.forEach((w, i) => {
+      if (w.endMs < w.startMs) fail('badArgument', `"words[${i}]" ends before it starts`, `"words[${i}]" נגמרת לפני שהיא מתחילה`, `words[${i}]`);
+    });
+    p.transcripts = { ...p.transcripts, [mediaKey]: { language, engine, words: words.map(w => [w.startMs, w.endMs, w.text.trim()]).filter(w => w[2]).sort((a, b) => a[0] - b[0]) } };
+    const [en, he] = countOf(words.length, 'word', 'words', 'מילה אחת', 'מילים');
+    return { say: [`Transcript of ${quoted(asset.name)}: ${en}`, `תמלול של ${quoted(asset.name)}: ${he}`], result: { words: p.transcripts[mediaKey].words.length } };
+  }
+});
+
+defineOperation('removeTranscript', {
+  about: 'Forgets what is said in a recording. Captions that were made from it stay.',
+  args: { mediaKey: ARG.id('The key of the recording') },
+  run(p, { mediaKey }) {
+    if (!(p.transcripts || {})[mediaKey]) fail('notFound', 'this recording has no transcript', 'להקלטה הזו אין תמלול', 'mediaKey');
+    const { [mediaKey]: gone, ...rest } = p.transcripts;
+    p.transcripts = rest;
+    const { name } = assetsOf(p).find(a => a.mediaKey === mediaKey) || { name: mediaKey };
+    return { say: [`Removed the transcript of ${quoted(name)}`, `הסרת התמלול של ${quoted(name)}`], result: { words: gone.words.length } };
+  }
+});
+
+/********************************************************************
  * SHAPES, SOUNDS AND MARKERS
  ********************************************************************/
 defineOperation('addShape', {
@@ -943,6 +981,7 @@ defineOperation('removeAsset', {
     const asset = assetsOf(p).find(a => a.mediaKey === mediaKey);
     if (!asset) fail('unknownAsset', 'the project does not use a file with this key', 'הפרויקט לא משתמש בקובץ עם המפתח הזה', 'mediaKey');
     call('deleteItems', { itemIds: asset.usedBy });
+    delete (p.transcripts || {})[mediaKey];
     return { say: [`Removed the file ${quoted(asset.name)}`, `הסרת הקובץ ${quoted(asset.name)}`], result: { deleted: asset.usedBy.length } };
   }
 });

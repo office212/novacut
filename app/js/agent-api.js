@@ -49,6 +49,7 @@ function projectSummary(p) {
     })),
     texts: list('texts', inOrder((p.textLayers || []).filter(tl => !tl.caption)), tl => ({ id: tl.id, text: short(tl.text), ...span(tl) })),
     captions: captions.length ? { count: captions.length, firstMs: captions[0].startMs, lastMs: Math.max(...captions.map(tl => tl.startMs + tl.durationMs)) } : { count: 0 },
+    transcripts: Object.entries(p.transcripts || {}).map(([mediaKey, { language, words }]) => ({ mediaKey, language, words: words.length })),
     shapes: list('shapes', inOrder(p.shapes || []), s => ({ id: s.id, shape: s.shape, ...span(s) })),
     sounds: list('sounds', inOrder(p.audioTracks || []), a => ({
       id: a.id, type: a.type, name: short(a.name), ...span(a), ...(mediaKeyOf(a) ? { mediaKey: mediaKeyOf(a) } : {}), ...unusual(a, { volume: 1, muted: false, duck: false })
@@ -90,6 +91,13 @@ window.novacut = (() => {
     /** The captions shown between two moments, or all of them, in full. */
     captions: answer(({ fromMs = 0, toMs = Infinity } = {}) => ({
       captions: captionsOf(activeProject()).filter(tl => tl.startMs < toMs && tl.startMs + tl.durationMs > fromMs).map(({ id, text, startMs, durationMs }) => ({ id, text, startMs, durationMs }))
+    })),
+    /**
+     * What is said between two moments, or in all of the video, word by word, where it is now. `index` is the place of
+     * the word in the transcript of its recording. `hesitation` marks an "um".
+     */
+    transcript: answer(({ fromMs = 0, toMs = Infinity } = {}) => ({
+      words: spokenWords(activeProject()).filter(w => w.startMs < toMs && w.endMs > fromMs).map(({ hesitation, ...w }) => (hesitation ? { ...w, hesitation } : w))
     })),
     run: answer((operation, args = {}) => {
       const { changed, results, change } = perform([{ operation, args }]);

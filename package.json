@@ -18,6 +18,7 @@
     "build": "npm run build:fonts && npm run build:vendor && npm run build:icons && npm run build:css && npm run build:sw && npm run build:android-design",
     "serve": "http-server . -p 8080 -c-1 --silent",
     "test": "playwright test",
+    "test:speech": "node tools/test-speech.mjs",
     "package": "node tools/package-release.mjs",
     "build:vendor": "node tools/copy-vendor.mjs",
     "android:sync": "npm run build && cap sync android",

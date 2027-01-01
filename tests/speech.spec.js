@@ -112,9 +112,9 @@ test.describe('the model', () => {
   });
 });
 
-test('the engine starts from the editor’s own files, and says when it can’t do something', async ({ page }) => {
+test('the engine starts from the editor’s own files, and says when it can’t do something', async ({ page, baseURL }) => {
   const elsewhere = [];
-  page.on('request', (r) => { if (!r.url().startsWith('http://localhost:4173') && !/^(blob|data):/.test(r.url())) elsewhere.push(r.url()); });
+  page.on('request', (r) => { if (!r.url().startsWith(String(baseURL)) && !/^(blob|data):/.test(r.url())) elsewhere.push(r.url()); });
   await page.goto('/app/');
   const error = await page.evaluate(() => SpeechEngine.run('listen', { samples: new Float32Array(16000), language: 'en' }).catch((e) => [e.name, e.key]));
   expect(error).toEqual(['SpeechError', 'speechEngineFailed']);
