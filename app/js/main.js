@@ -4,7 +4,7 @@
 window.addEventListener('DOMContentLoaded', () => {
   hydrateIcons(document);
   loadState();
-  collectUnusedMedia();
+  loadReviews().then(collectUnusedMedia);
   applyThemeAndLocale();
   if (state.projects && state.projects.length > 0) {
     openProjectInEditor(state.projects[0].id);
@@ -77,6 +77,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btnUndo').addEventListener('click', undo);
+  document.getElementById('btnReview').addEventListener('click', openReviewModal);
   document.getElementById('btnRedo').addEventListener('click', redo);
   document.getElementById('btnRatioTop').addEventListener('click', openRatioModal);
 

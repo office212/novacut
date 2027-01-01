@@ -28,7 +28,7 @@ const state = {
   snapEnabled: true,
   activeSnapMs: -1,
   trackMuted: { video: false, text: false, shape: false, audio: false },
-  undoStack: [], // { json: the project before a change, change: its id in the change log }
+  undoStack: [], // { json: the project before a change, change: its id in the change log, work: what was done, to do it again }
   redoStack: [],
   brand: {
     name: 'NovaCut Studio',
@@ -38,8 +38,10 @@ const state = {
   }
 };
 
+let idMaker = null; // set while an operation runs: see withIds()
+
 function uid() {
-  return 'id_' + Math.random().toString(36).slice(2, 10);
+  return idMaker ? idMaker() : 'id_' + Math.random().toString(36).slice(2, 10);
 }
 
 function createDefaultProjects() {

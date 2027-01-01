@@ -117,6 +117,19 @@ function inputSchema(op) {
 /********************************************************************
  * DOING THEM
  ********************************************************************/
+/**
+ * Ids that are made inside come from `seed`, and for each step from its number: doing the same again gives the same ids.
+ * run(next) calls next(i) before step i.
+ */
+function withIds(seed, run) {
+  const outer = idMaker;
+  try {
+    return run((i) => { let n = 0; idMaker = () => `id_${seed}_${i}_${n++}`; });
+  } finally {
+    idMaker = outer;
+  }
+}
+
 /** Runs one operation on a project, and lets the captions follow what it did to what is said (see caption-words.js). */
 function runWhole(p, step, i, count) {
   const before = beforeStep(p);
@@ -164,7 +177,7 @@ function restoreProject(p, before) {
  * A drag or a turn of a slider: the same operation many times, which is one undo step and one change in
  * the log. Each time it starts from how the project was when the drag began, so nothing adds up on the way.
  */
-let gesture = null; // { token, project, before, steps, change, saved }
+let gesture = null; // { token, project, before, work, change, saved }
 
 /** Ends the drag or slider that is going on, if there is one. */
 function endGesture() {
@@ -175,6 +188,8 @@ function endGesture() {
   if (last && last.change === change.id && JSON.stringify(project) === before) { // it went back to where it began
     state.undoStack.pop();
     changeLogs.set(project.id, changesOf(project.id).filter(c => c !== change));
+    const review = reviews.get(project.id);
+    if (review) review.entries = review.entries.filter(x => x.id !== change.id);
     showUndo();
   }
   if (!saved) saveProjects();
@@ -203,12 +218,14 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
   if (!goesOn) endGesture();
   const before = goesOn ? gesture.before : JSON.stringify(p);
   if (goesOn) restoreProject(p, JSON.parse(before));
+  const work = goesOn ? gesture.work : { steps: [], seed: uid().slice(3) };
+  const perform = (list) => withIds(work.seed, (next) => list.map((step, i) => { next(i); return runWhole(p, step || {}, i, list.length); }));
   let done;
   try {
-    done = steps.map((step, i) => runWhole(p, step || {}, i, steps.length));
+    done = perform(steps);
   } catch (e) {
     restoreProject(p, JSON.parse(before));
-    if (goesOn) gesture.steps.forEach((step, i) => runWhole(p, step, i, steps.length)); // back to where the drag was
+    if (goesOn) perform(work.steps); // back to where the drag was
     throw e;
   }
   const results = done.map(d => d.result || {});
@@ -217,17 +234,23 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
   const change = goesOn ? gesture.change : { id: uid(), at: Date.now(), source };
   change.steps = steps.map((step, i) => ({ operation: step.operation, summary: { en: done[i].say[0], he: done[i].say[1] } }));
   change.summary = label ? { en: label[0], he: label[1] } : summarizeSteps(change.steps);
+  work.steps = JSON.parse(JSON.stringify(steps.map(({ operation, args = {} }) => ({ operation, args }))));
+  if (source !== 'user') {
+    change.atMs = touchedItems(JSON.parse(before), p).atMs;
+    if (change.atMs === undefined) delete change.atMs;
+  }
   if (!goesOn) {
     changesOf(p.id).push(change);
     // Undo belongs to the project that is open.
     if (p === activeProject()) {
-      state.undoStack.push({ json: before, change: change.id });
+      state.undoStack.push({ json: before, change: change.id, work });
       state.redoStack = [];
       trimUndo();
       showUndo();
     }
+    noteForReview(p, before, change, work);
   }
-  if (token) gesture = { token, project: p, before, steps, change, saved: save };
+  if (token) gesture = { token, project: p, before, work, change, saved: save };
   const saved = !save || saveProjects();
   if (!token) saveChanges(p.id);
 
@@ -241,6 +264,28 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
   }
   if (!token) editListeners.forEach(tell => tell({ projectId: p.id, change }));
   return { changed: true, change, results, saved };
+}
+
+/**
+ * What is different between two states of a project: { items: [{ id, list, what: 'added' | 'changed' | 'removed', startMs, endMs }], removedMs, atMs }.
+ * Something that only moved in time isn't counted, because a cut moves everything after it.
+ */
+function touchedItems(before, after) {
+  const items = [];
+  const rest = ({ startMs, ...x }) => JSON.stringify(x);
+  const place = (x) => ({ startMs: x.startMs || 0, endMs: (x.startMs || 0) + (x.durationMs || 0) });
+  ITEM_LISTS.forEach((list) => {
+    const was = new Map((before[list] || []).map(x => [x.id, x]));
+    (after[list] || []).forEach((x) => {
+      const old = was.get(x.id);
+      was.delete(x.id);
+      if (!old) items.push({ id: x.id, list, what: 'added', ...place(x) });
+      else if (rest(old) !== rest(x)) items.push({ id: x.id, list, what: 'changed', ...place(x) });
+    });
+    was.forEach(x => items.push({ id: x.id, list, what: 'removed', ...place(x) }));
+  });
+  const starts = items.map(x => x.startMs);
+  return { items, removedMs: Math.max(0, mainEndMs(before) - mainEndMs(after)), atMs: starts.length ? starts.reduce((a, b) => Math.min(a, b)) : undefined };
 }
 
 /** The text field inside `root` that someone is typing in, or null. */
@@ -321,12 +366,13 @@ function stepBack(from, to, undone) {
     clearUndo();
     return null;
   }
-  to.push({ json: JSON.stringify(p), change: step.change });
+  to.push({ json: JSON.stringify(p), change: step.change, work: step.work });
   restoreProject(p, was);
   saveProjects();
   const change = changesOf(p.id).find(c => c.id === step.change) || { id: step.change };
   change.undone = undone;
   saveChanges(p.id);
+  noteUndone(p, undone ? step : { ...step, json: to[to.length - 1].json }, undone);
   if (state.view === 'editor') {
     refreshEditorUI();
     renderShelf();
@@ -378,6 +424,7 @@ function saveChanges(projectId) {
 }
 
 function forgetChanges(projectId) {
+  forgetReview(projectId);
   changeLogs.delete(projectId);
   try { localStorage.removeItem(CHANGES_KEY + projectId); } catch (e) {}
 }

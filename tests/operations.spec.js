@@ -188,7 +188,10 @@ test('every operation does what it says, can be undone and redone exactly, and i
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('novacut_projects_v96'))[0]), `${name}, saved`).toEqual(after);
     // What was done is still a project that a backup can bring back unchanged.
     expect(await page.evaluate(() => JSON.parse(JSON.stringify(normalizeProject(activeProject())))), `${name}, read again`).toEqual(after);
-    await page.evaluate((p) => { restoreProject(activeProject(), p); clearUndo(); }, name === 'resetClipAdjustments' ? was : start);
+    // Taken back from the review: the project is built again without it. That works only if doing it again gives the same.
+    expect(await page.evaluate((id) => takeBack(activeProject().id, id).change.summary.en, done.change.id), `${name}, taken back`).toContain(done.change.summary.en);
+    expect(await project(page), `${name}, taken back`).toEqual(from);
+    await page.evaluate((p) => { restoreProject(activeProject(), p); clearUndo(); forgetReview(p.id); }, name === 'resetClipAdjustments' ? was : start);
   }
 });
 
