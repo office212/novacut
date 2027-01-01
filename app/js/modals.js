@@ -91,6 +91,12 @@ function openSettingsModal() {
     addGroup(body, t('language')).appendChild(
       makeButton('btn pick-row', `<span>${LANGUAGES[state.lang]}</span>${icon('globe')}`, openLanguageModal));
 
+    if (state.view === 'editor') {
+      const history = makeButton('btn pick-row', `<span>${t('changesTitle')}</span>${icon('history')}`, openChangesModal);
+      history.id = 'btnChanges';
+      addGroup(body, t('changesTitle')).appendChild(history);
+    }
+
     const facts = (label, rows) => {
       const list = document.createElement('dl');
       list.className = 'facts';
@@ -125,6 +131,30 @@ function openSettingsModal() {
     about.innerHTML = `NovaCut Pro <span class="mono" dir="ltr">v${APP_VERSION}</span> · GPL-3.0 · © CC DESIGN<br />
       <a class="text-accent underline" href="https://github.com/office212/novacut" target="_blank" rel="noopener" dir="ltr">github.com/office212/novacut</a>`;
     body.appendChild(about);
+  });
+}
+
+/** What was done to the open project, the last thing first. Summaries are in Hebrew or English. */
+function openChangesModal() {
+  const lang = state.lang === 'he' ? 'he' : 'en';
+  const time = new Intl.DateTimeFormat(state.lang, { dateStyle: 'short', timeStyle: 'short' });
+  const words = (tag, summary) => `<${tag} lang="${lang}" dir="${lang === 'he' ? 'rtl' : 'ltr'}">${esc(summary[lang])}</${tag}>`;
+  openModal(t('changesTitle'), (body) => {
+    const changes = changesOf(activeProject().id).slice().reverse();
+    const hint = document.createElement('p');
+    hint.className = 'hint';
+    hint.textContent = t(changes.length ? 'changesHint' : 'changesEmpty');
+    body.appendChild(hint);
+    const list = document.createElement('ol');
+    list.className = 'changes';
+    list.setAttribute('aria-label', t('changesTitle'));
+    list.innerHTML = changes.map(c => `
+      <li class="${c.undone ? 'undone' : ''}" data-source="${c.source}">
+        ${words('b', c.summary)}
+        <small>${t('by_' + c.source)} · <time datetime="${new Date(c.at).toISOString()}"><bdi>${time.format(c.at)}</bdi></time>${c.undone ? ` · ${t('undone')}` : ''}</small>
+        ${c.steps.length > 1 ? `<ul>${c.steps.slice(0, 20).map(s => words('li', s.summary)).join('')}${c.steps.length > 20 ? `<li dir="ltr">+${c.steps.length - 20}</li>` : ''}</ul>` : ''}
+      </li>`).join('');
+    if (changes.length) body.appendChild(list);
   });
 }
 

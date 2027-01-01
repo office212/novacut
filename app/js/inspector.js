@@ -39,7 +39,14 @@ function renderInspector() {
   // gets shorter or longer. Not every browser takes care of that, so css/editor.css turns it off and it is done here.
   const library = document.getElementById('shelfPanel');
   const before = library.getBoundingClientRect().top;
+  const typing = typingIn('.area-inspector');
+  const cursor = typing && [state.selectedId, typing.selectionStart, typing.selectionEnd];
   keepFocus(document.querySelector('.area-inspector'), fillInspector);
+  const field = cursor && cursor[0] === state.selectedId && document.querySelector('.area-inspector textarea');
+  if (field) { // the same text is still open: go on typing where the cursor was
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(cursor[1], cursor[2]);
+  }
   const moved = library.getBoundingClientRect().top - before;
   if (moved && before < window.innerHeight * 0.6) window.scrollBy(0, moved);
 }

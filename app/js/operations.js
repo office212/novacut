@@ -223,7 +223,8 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
   if (!token) saveChanges(p.id);
 
   if (p === activeProject()) {
-    done.forEach(({ select, seekMs }) => {
+    // An agent doesn't take the panel away from someone who is typing in it.
+    if (source !== 'agent' || !typingIn('.area-inspector')) done.forEach(({ select, seekMs }) => {
       if (select) [state.selectedType, state.selectedId] = select;
       if (seekMs !== undefined) state.timeMs = seekMs;
     });
@@ -231,6 +232,12 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
   }
   if (!token) editListeners.forEach(tell => tell({ projectId: p.id, change }));
   return { changed: true, change, results };
+}
+
+/** The text field inside `root` that someone is typing in, or null. */
+function typingIn(root) {
+  const el = document.activeElement;
+  return el && el.matches(`${root} textarea, ${root} input[type="text"]`) ? el : null;
 }
 
 function summarizeSteps(steps) {

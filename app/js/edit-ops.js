@@ -799,7 +799,7 @@ defineOperation('addShape', {
 });
 
 defineOperation('updateShape', {
-  about: 'Changes a shape.',
+  about: 'Changes the kind, the place, the size, the turn or the color of a shape.',
   args: { shapeId: ARG.id('The shape'), ...allOptional(SHAPE_FIELDS) },
   run(p, args) {
     const shape = findItem(p, args.shapeId, 'shapeId', ['shape']).item;
