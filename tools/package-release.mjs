@@ -28,7 +28,7 @@ writeFileSync(join(stage, 'README.txt'), [
   'then open http://localhost:8080',
   '',
   'Source code, issues and updates: https://github.com/office212/novacut',
-  'License: GPL-3.0, with branding terms for modified versions (see LICENSE and NOTICE). Fonts: SIL Open Font License 1.1 (see fonts/*-OFL.txt). Icons: Lucide, ISC License (see icons/LUCIDE-LICENSE.txt). Video export: Mediabunny, MPL 2.0 (see vendor/MEDIABUNNY-LICENSE.txt).',
+  'License: GPL-3.0, with branding terms for modified versions (see LICENSE and NOTICE). Fonts: SIL Open Font License 1.1 (see fonts/*-OFL.txt). Icons: Lucide, ISC License (see icons/LUCIDE-LICENSE.txt). Video export: Mediabunny, MPL 2.0 (see vendor/MEDIABUNNY-LICENSE.txt). Speech: Transformers.js, Apache 2.0, and ONNX Runtime, MIT (see vendor/SPEECH-LICENSES.txt).',
   '',
 ].join('\n'));
 
