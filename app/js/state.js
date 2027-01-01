@@ -181,7 +181,7 @@ const NUMBER_FIELDS = ['srcStartMs', 'sourceDurationMs', 'speed', 'volume', 'sca
   'saturation', 'warmth', 'opacity', 'transitionMs', 'pipCorner', 'sizeSp', 'size', 'strokeWidth', 'hue', 'blur', 'vignette', 'grain', 'stroke',
   'fadeInMs', 'fadeOutMs', 'homeY', 'source', 'afterMs', 'backBlur'];
 const TEXT_FIELDS = ['name', 'type', 'text', 'filter', 'shape', 'mood', 'src', 'scenePreset', 'transitionIn', 'animIn', 'animOut', 'splitMode', 'color',
-  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang', 'under', 'blend', 'part', 'back', 'backKey', 'backColor'];
+  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang', 'under', 'blend', 'part', 'back', 'backKey', 'backColor', 'take'];
 const COLOR_FIELDS = ['color', 'bgColor', 'strokeColor', 'accent', 'backColor'];
 
 /**
@@ -225,7 +225,7 @@ function normalizeProject(raw) {
     name: String(p.name || 'Project').slice(0, 120),
     clips: items(p.clips), textLayers: texts, audioTracks: items(p.audioTracks),
     shapes: items(p.shapes).map(s => Object.assign({ shape: 'arrow' }, s)),
-    transcripts: cleanTranscripts(p.transcripts), voices: cleanVoices(p.voices), credits: cleanCredits(p.credits), notes: cleanNotes(p.notes), ...(p.post ? { post: cleanPost(p.post) } : {}),
+    transcripts: cleanTranscripts(p.transcripts), voices: cleanVoices(p.voices), credits: cleanCredits(p.credits), notes: cleanNotes(p.notes), ...('takes' in p ? { takes: cleanTakes(p.takes) } : {}), ...('script' in p ? { script: typeof p.script === 'string' ? p.script.slice(0, SCRIPT_MAX) : '' } : {}), ...(p.post ? { post: cleanPost(p.post) } : {}),
     ...(p.brand ? { brand: cleanProjectBrand(p.brand) } : {}), ...(typeof p.template === 'string' && /^[a-z]{1,20}$/.test(p.template) ? {} : { template: undefined }), ...('captionLook' in p ? { captionLook: captionLook || {} } : {}),
     markers: (Array.isArray(p.markers) ? p.markers : []).filter(m => typeof m === 'number' && isFinite(m)).map(Math.round),
     outW: number(p.outW, 1080, 16), outH: number(p.outH, 1920, 16), fps: number(p.fps, 30, 1)

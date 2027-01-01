@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- **Web: a script and a teleprompter.** Write what you say, and read it from a screen of large letters that scrolls at your pace while the microphone records and the video plays along. Pause, change the pace, or turn the letters over for the glass of a real teleprompter. Hebrew and English paragraphs each go in their own direction.
+- **Web: takes.** Every recording of the same place is kept. Hear them, choose the one that is used, or record another; the one you choose takes the place, loudness and fades of the last one.
+- Web, for agents: `setScript`, `addTake`, `useTake`, `deleteTake` and the tool `script`.
+
 ## [96.9.0] - 2027-01-01
 
 ### Added

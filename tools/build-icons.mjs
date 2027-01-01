@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const names = ['film', 'type', 'shapes', 'music', 'palette', 'star', 'layout-grid', 'contrast', 'camera', 'play', 'pause', 'skip-back',
   'chevron-left', 'chevron-right', 'repeat', 'scissors', 'copy', 'trash-2', 'flag', 'magnet', 'plus', 'minus', 'undo-2', 'redo-2', 'sun',
-  'moon', 'user-round', 'layers', 'globe', 'settings', 'upload', 'x', 'download', 'pencil', 'check', 'arrow-left', 'arrow-right', 'ratio', 'sparkles', 'rotate-cw',
+  'moon', 'user-round', 'layers', 'scroll-text', 'globe', 'settings', 'upload', 'x', 'download', 'pencil', 'check', 'arrow-left', 'arrow-right', 'ratio', 'sparkles', 'rotate-cw',
   'flip-horizontal-2', 'flip-vertical-2', 'sliders-horizontal', 'move', 'gauge', 'volume-2', 'volume-x', 'crosshair', 'rewind', 'snowflake',
   'picture-in-picture-2', 'pipette', 'save', 'folder-open', 'zap', 'captions', 'smartphone', 'monitor', 'square',
   'rectangle-vertical', 'blend', 'wand-sparkles', 'rotate-ccw', 'circle', 'move-right', 'diamond', 'spline', 'zoom-in', 'zoom-out', 'arrow-up',

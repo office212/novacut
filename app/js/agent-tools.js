@@ -230,6 +230,10 @@ const AGENT_TOOLS = {
     about: 'What the person marked on the picture and sent: when, where (area, in parts of the picture), what is under the mark, and what should be different. For each, edit with its id as `note`, and then call answerNote. Waits for some if there are none.', reads: true,
     args: { waitMs: WAIT }, run: ({ waitMs = 0 }) => window.novacut.notes({ waitMs })
   },
+  script: {
+    about: 'The script that the person reads from the teleprompter, and the takes that were recorded of it. Write it with setScript.', reads: true,
+    run: () => { const p = activeProject(); return { script: p.script || '', takes: takesOf(p).map(({ id, slot, mediaKey, startMs, durationMs }) => ({ id, slot, mediaKey, startMs, durationMs, used: isTakeUsed(p, takesOf(p).find(x => x.id === id)) })) }; }
+  },
   changes: { about: 'What was done to the project and by whom, the last first.', reads: true, args: { limit: optional(ARG.whole(1, CHANGES_KEPT, 'How many. 20 if not given')) }, run: ({ limit }) => window.novacut.changes(limit) },
   takeBack: { about: 'Takes back one change of yours and leaves everything that came after.', args: { change: ARG.id('The id of the change, from changes') }, run: ({ change }) => window.novacut.takeBack(change) },
   undo: { about: 'Undoes the last change, if it was yours.', run: () => window.novacut.undo() },

@@ -16,6 +16,7 @@ async function open(page) {
     const clip = (id, type, durationMs, extra) => Object.assign(newMediaClip(type, { name: id }, { durationMs, transitionIn: 'none' }, {}), { id }, extra);
     Object.assign(p, {
       name: 'Test', outW: 1080, outH: 1920, markers: [1000, 5000], transcripts: {}, voices: {}, credits: {}, notes: [{ id: 'n1', atMs: 2000, text: 'one', state: 'draft' }, { id: 'n2', atMs: 3000, text: 'two', state: 'draft' }],
+        takes: [{ id: 't1', slot: 't1', mediaKey: 'say1', name: 'Voice-over', startMs: 3000, durationMs: 4000 }, { id: 't2', slot: 't1', mediaKey: 'say2', name: 'Voice-over', startMs: 3000, durationMs: 5000 }],
       clips: [
         clip('scene', 'scene', 4000, { scenePreset: 'neonCity' }),
         clip('video', 'video', 6000, { mediaKey: 'film', srcStartMs: 2000, sourceDurationMs: 10000 }),
@@ -192,6 +193,13 @@ const CASES = {
   addNote: [{ atMs: 5000, text: 'להזיז למעלה, please', mark: { shape: 'box', points: [[0.1, 0.1], [0.5, 0.4]] } }, (p) => {
     expect(p.notes.at(-1)).toMatchObject({ atMs: 5000, text: 'להזיז למעלה, please', state: 'draft', mark: { shape: 'box' } });
   }],
+  setScript: [{ text: 'שלום לכולם, this is part 2.' }, (p) => expect(p.script).toBe('שלום לכולם, this is part 2.')],
+  addTake: [{ mediaKey: 'speech', ofTake: 't1' }, (p) => {
+    expect(p.takes.map((x) => x.slot)).toEqual(['t1', 't1', 't1']);
+    expect(p.audioTracks.at(-1)).toMatchObject({ take: p.takes[2].id, mediaKey: 'speech', startMs: 3000, voice: true });
+  }],
+  useTake: [{ takeId: 't2' }, (p) => expect(p.audioTracks.at(-1)).toMatchObject({ take: 't2', mediaKey: 'say2', startMs: 3000, durationMs: 5000 })],
+  deleteTake: [{ takeId: 't1' }, (p) => expect(p.takes.map((x) => x.id)).toEqual(['t2'])],
   updateNote: [{ noteId: 'n1', text: 'changed' }, (p) => expect(p.notes[0]).toMatchObject({ id: 'n1', text: 'changed', state: 'draft' })],
   removeNote: [{ noteId: 'n1' }, (p) => expect(p.notes.map((n) => n.id)).toEqual(['n2'])],
   sendNotes: [{}, (p) => expect(p.notes.map((n) => n.state)).toEqual(['sent', 'sent'])],

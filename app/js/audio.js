@@ -292,10 +292,11 @@ function triggerPlaybackAudioTick(p, timeMs) {
     return;
   }
   // Files, built-in tracks and effects: one buffer each, played from where the playhead is
+  const hush = voiceRecording && voiceRecording.hush;
   p.audioTracks.forEach(a => {
     if (!soundKeyOf(a)) return;
     const end = a.startMs + (a.durationMs || 5000);
-    const inRange = !a.muted && timeMs >= a.startMs && timeMs < end;
+    const inRange = !a.muted && !(hush && hush.has(a.id)) && timeMs >= a.startMs && timeMs < end;
     const active = activeAudioSources.get(a.id);
     if (!inRange) {
       if (active) {
@@ -472,46 +473,89 @@ function markBeats(p, beats) {
 }
 
 /********************************************************************
- * VOICE-OVER: records the microphone while the project plays
+ * VOICE-OVER: records the microphone, with the project playing or from the teleprompter
  ********************************************************************/
-let voiceRecording = null; // { recorder, stream, startMs, cancelled }
+let voiceRecording = null; // { recorder, stream, startMs, cancelled, reading, hush, level(), finished }
 
 function canRecordVoice() {
   return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && typeof MediaRecorder !== 'undefined');
 }
 
-async function startVoiceOver() {
-  if (voiceRecording || !canRecordVoice()) return;
-  const p = activeProject();
-  let stream;
+async function askMicrophone() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch (e) {
     showToast(t('micDenied'));
-    return;
+    return null;
   }
+}
+
+/** The button: records at the playhead while the project plays. */
+async function recordAtPlayhead() {
+  if (voiceRecording || !canRecordVoice()) return;
+  const stream = await askMicrophone();
+  if (stream && !voiceRecording) startVoiceOver({ stream });
+  else if (stream) stream.getTracks().forEach(tr => tr.stop());
+}
+
+/**
+ * Records a take. along: the project plays with it, so the words land where they belong. reading: it is the teleprompter, which
+ * goes on after the end of the video. ofTake: another take of that place, which is not heard meanwhile.
+ * Returns the recording; `finished` resolves with the id of the take that was kept.
+ */
+function startVoiceOver({ stream, ofTake = null, along = true, reading = false }) {
+  const p = activeProject();
   const recorder = new MediaRecorder(stream);
   const chunks = [];
-  const rec = { recorder, stream, startMs: Math.round(state.timeMs), projectId: p.id };
-  if (rec.startMs >= videoDurationMs(p) - 200) rec.startMs = state.timeMs = 0;
+  const old = ofTake && takesOf(p).find(x => x.id === ofTake);
+  const rec = { recorder, stream, startMs: Math.round(state.timeMs), projectId: p.id, reading, hush: new Set(old ? soundsOfSlot(p, old.slot).map(a => a.id) : []) };
+  if (!old && rec.startMs >= videoDurationMs(p) - 200) rec.startMs = state.timeMs = 0;
   recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-  recorder.onstop = async () => {
-    stream.getTracks().forEach(tr => tr.stop());
-    voiceRecording = null;
-    renderShelf();
-    const type = (recorder.mimeType || 'audio/webm').replace(/^video\//, 'audio/');
-    const file = new File(chunks, `${t('voiceOver')}.${type.includes('mp4') ? 'm4a' : 'webm'}`, { type });
-    if (!file.size || activeProject().id !== rec.projectId) return;
-    await importMediaFiles([file], { startMs: rec.startMs, name: t('voiceOver'), voice: true });
+  rec.finished = new Promise((done) => {
+    recorder.onstop = async () => {
+      stream.getTracks().forEach(tr => tr.stop());
+      voiceRecording = null;
+      renderShelf();
+      const type = (recorder.mimeType || 'audio/webm').replace(/^video\//, 'audio/');
+      const file = new File(chunks, `${t('voiceOver')}.${type.includes('mp4') ? 'm4a' : 'webm'}`, { type });
+      done(rec.cancelled || !file.size ? null : await keepTake(file, rec, old));
+    };
+  });
+  ensureAudioCtx();
+  const ear = audioCtx && reading ? audioCtx.createAnalyser() : null;
+  if (ear) audioCtx.createMediaStreamSource(stream).connect(ear);
+  const wave = ear && new Float32Array(ear.fftSize);
+  rec.level = () => {
+    if (!ear) return 0;
+    ear.getFloatTimeDomainData(wave);
+    return Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length);
   };
   voiceRecording = rec;
   recorder.start(250);
-  // The project plays along, so the words land where they belong.
-  state.playing = true;
-  state.lastFrameTs = performance.now();
-  ensureAudioCtx();
+  if (along) {
+    state.playing = true;
+    state.lastFrameTs = performance.now();
+  }
   refreshEditorUI();
   renderShelf();
+  return rec;
+}
+
+/** Puts a recording in the project it was made for. Returns the id of the take. */
+async function keepTake(file, rec, old) {
+  let kept;
+  try {
+    kept = await keepFile(file, 'audio', { name: t('voiceOver'), voice: true });
+  } catch (e) {
+    showToast(t('mediaLoadFailed') + ': ' + t('voiceOver'));
+    return null;
+  }
+  while (exportInProgress) await new Promise(r => setTimeout(r, 200)); // it reads the project: add it when it is done
+  const { mediaKey } = kept.args;
+  const still = state.projects.some(x => x.id === rec.projectId);
+  const done = still && editTogether([{ operation: 'addTake', args: { mediaKey, startMs: rec.startMs, ...(old ? { ofTake: old.id } : {}) } }], { projectId: rec.projectId });
+  if (!done) { deleteUnusedMediaKey(mediaKey); return null; }
+  return takesOf(state.projects.find(x => x.id === rec.projectId)).find(x => x.mediaKey === mediaKey).id;
 }
 
 function stopVoiceOver() {
