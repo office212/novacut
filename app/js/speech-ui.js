@@ -62,7 +62,7 @@ async function captionFromSpeech(p, { language, model, gpu, look, recordings }) 
     await ModelStore.download(model, { signal, onProgress: done => step('download', done) });
     step('load');
     const hear = await localHearing(model, { language, gpu, signal });
-    const found = await listenToRecordings(recordings, { language, engine: SPEECH_MODELS[model].from, hear, signal, onProgress: done => step('listen', done) });
+    const found = await listenToRecordings(recordings, { language, engine: SPEECH_MODELS[model].from, hear, terms: namesForListening(), signal, onProgress: done => step('listen', done) });
     while (exportInProgress) await new Promise(resolve => setTimeout(resolve, 500)); // an export reads the project: wait for it
     await document.fonts.load(textFont({}, 30), 'אa').catch(() => {}); // the lines are measured
     message = useTranscripts(p.id, found, look);
@@ -174,6 +174,10 @@ function openSpeechModal(problem) {
         gpu.id = 'btnSpeechGpu';
         engines.appendChild(gpu);
       }
+
+      const names = makeButton('btn block', `${icon('badge-check')}${t('namesTitle')}${readNames().length ? ` (${readNames().length})` : ''}`, () => openNamesModal(() => openSpeechModal()));
+      names.id = 'btnSpeechNames';
+      engines.appendChild(names);
 
       const looks = addSegmented(addGroup(body, t('captionLook')), Object.keys(CAPTION_LOOKS).map(id => [id, t('captionLook_' + id)]), choice.look, (id) => { choice.look = id; draw(); });
       looks.id = 'captionLooks';

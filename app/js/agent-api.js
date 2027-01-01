@@ -99,6 +99,10 @@ window.novacut = (() => {
     transcript: answer(({ fromMs = 0, toMs = Infinity } = {}) => ({
       words: spokenWords(activeProject()).filter(w => w.startMs < toMs && w.endMs > fromMs).map(({ hesitation, ...w }) => (hesitation ? { ...w, hesitation } : w))
     })),
+    /** How the person spells names and terms. Keep to it in everything you write. */
+    names: answer(() => ({ names: readNames() })),
+    /** Where those names are written otherwise in the captions, ready for the operation correctCaptions. `sure` is from 0 to 1. */
+    proofread: answer(() => ({ corrections: proofreadCaptions(captionsOf(activeProject()), readNames()) })),
     run: answer((operation, args = {}) => {
       const { changed, results, change } = perform([{ operation, args }]);
       return { changed, result: results[0], change };

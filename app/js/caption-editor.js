@@ -48,7 +48,9 @@ function renderCaptionList(body) {
   count.className = 'hint';
   count.id = 'captionCount';
   count.setAttribute('role', 'status');
-  tools.append(back, find, replace, swap, count);
+  const names = makeButton('btn', `${icon('badge-check')}${t('namesTitle')}`, () => openNamesModal());
+  names.id = 'btnNames';
+  tools.append(back, find, replace, swap, names, count);
   list.root = document.createElement('ol');
   list.root.className = 'caption-list';
   list.root.setAttribute('aria-label', t('captionsEdit'));

@@ -63,7 +63,7 @@ test('split at the cursor, join, and delete, with the keyboard too', async ({ pa
   await page.locator('.caption-delete').first().click();
   expect(await shown(page)).toEqual(['five six.']);
   await expect(page.locator('.caption-delete').first()).toBeFocused();
-  await expect(page.locator('#captionCount')).toHaveText('1 captions');
+  await expect(page.locator('#captionCount')).toHaveText('Captions: 1');
 });
 
 test('find shows only what fits, and replaces across a line break', async ({ page, isMobile }) => {
@@ -71,7 +71,7 @@ test('find shows only what fits, and replaces across a line break', async ({ pag
   await page.evaluate(() => edit('updateText', { textId: captionsOf(activeProject())[1].id, text: 'Then rabbi\nknock man said this.' }));
   await page.locator('#captionFind').fill('RABBI KNOCK');
   await expect(fields(page)).toHaveCount(2);
-  await expect(page.locator('#captionCount')).toHaveText('2 captions');
+  await expect(page.locator('#captionCount')).toHaveText('Captions: 2');
   await page.locator('#captionFind').fill('rabbi knock man');
   await page.locator('#captionReplace').fill('Rabbi Nachman');
   await page.locator('#btnReplaceAll').click();

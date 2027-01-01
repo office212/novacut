@@ -801,6 +801,42 @@ defineOperation('replaceInCaptions', {
   }
 });
 
+defineOperation('correctCaptions', {
+  about: 'Puts other words in place of some words of captions: the result of proofreading. The rest keeps its time. All the numbers count words as they are before this.',
+  args: {
+    corrections: ARG.list({
+      type: 'object', description: 'A correction', properties: {
+        captionId: ARG.id('The caption'), fromWord: ARG.whole(0, 1000, 'The first word to replace, counted from 0'), toWord: ARG.whole(0, 1000, 'The last word to replace'),
+        text: ARG.text(200, 'What to put there, with the signs that belong to it')
+      }
+    }, CAPTIONS_MAX, 'The corrections')
+  },
+  run(p, { corrections }) {
+    const layers = new Map(captionsOf(p).map(tl => [tl.id, tl]));
+    const byCaption = new Map();
+    corrections.forEach((c, i) => {
+      const tl = layers.get(c.captionId);
+      if (!tl) fail('notFound', `there is no caption with the id "${c.captionId}"`, `אין כתובית עם המזהה "${c.captionId}"`, 'corrections');
+      const count = wordsIn(tl.text).length;
+      if (c.toWord < c.fromWord || c.toWord >= count) fail('badIndex', `"corrections[${i}]" must name words from 0 to ${count - 1}`, `"corrections[${i}]" צריך לציין מילים מ־0 עד ${count - 1}`, 'corrections');
+      const others = byCaption.get(tl) || [];
+      if (others.some(o => o.fromWord <= c.toWord && c.fromWord <= o.toWord)) fail('overlap', `"corrections[${i}]" changes the same words as another one`, `"corrections[${i}]" משנה אותן מילים כמו תיקון אחר`, 'corrections');
+      byCaption.set(tl, others.concat(c));
+    });
+    byCaption.forEach((list, tl) => {
+      let n = -1;
+      tl.text = tl.text.replace(/(\s*)(\S+)/g, (all, space, word) => {
+        n++;
+        const c = list.find(x => n >= x.fromWord && n <= x.toWord);
+        return !c ? all : n === c.fromWord ? space + c.text.trim() : '';
+      }).trim();
+    });
+    const [en, he] = countOf(corrections.length, 'correction', 'corrections', 'תיקון אחד', 'תיקונים');
+    const first = corrections[0].text.trim();
+    return { say: [`${en} in the captions: ${quoted(first)}${corrections.length > 1 ? '…' : ''}`, `${he} בכתוביות: ${quoted(first)}${corrections.length > 1 ? '…' : ''}`], result: { captions: byCaption.size } };
+  }
+});
+
 defineOperation('setCaptionStyle', {
   about: 'Changes the style and the place of all captions, or of some.',
   args: { captionIds: optional(CAPTION_IDS), ...allOptional(TEXT_LOOK_FIELDS) },

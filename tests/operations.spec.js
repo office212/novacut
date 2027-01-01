@@ -94,6 +94,9 @@ const CASES = {
     expect(byId(p, 'cap2')).toBeUndefined();
   }],
   replaceInCaptions: [{ find: 'WORD', replace: 'world', wholeWords: true }, (p) => expect(byId(p, 'cap1').text).toBe('Hello world')],
+  correctCaptions: [{ corrections: [{ captionId: 'cap1', fromWord: 1, toWord: 1, text: 'world!' }, { captionId: 'cap2', fromWord: 0, toWord: 1, text: 'שלום לכולם' }] }, (p) => {
+    expect([byId(p, 'cap1').text, byId(p, 'cap2').text]).toEqual(['Hello world!', 'שלום לכולם']);
+  }],
   splitCaption: [{ captionId: 'cap2', atWord: 1 }, (p) => {
     const made = p.textLayers.filter((l) => l.caption).slice(1, 3);
     expect(made.map((l) => [l.text, l.startMs, l.durationMs])).toEqual([['שלום', 1000, 500], ['עולם', 1500, 500]]);
