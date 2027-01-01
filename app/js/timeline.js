@@ -231,14 +231,14 @@ function renderTimeline() {
   (p.shapes || []).forEach(s => drawItem(s, 'shape', 131, 30, BLOCK_COLORS.shape, t('shape_' + s.shape)));
   (p.audioTracks || []).forEach(a => drawItem(a, 'audio', 167, 32, BLOCK_COLORS[a.muted ? 'off' : a.type === 'sfx' ? 'sfx' : 'audio'], a.name || a.type || ''));
 
-  // What is proposed to be cut, before it is.
+  // What is proposed, before it is done: cuts in red, zooms in orange.
   if (proposal) joinRanges(proposal.items.filter(x => x.on)).forEach(({ fromMs, toMs }) => {
     const x = timeToX(fromMs);
     const w = Math.max(2, timeToX(toMs) - x);
     if (!visible(x, w)) return;
-    ctx.fillStyle = 'rgba(220,38,38,0.45)';
+    ctx.fillStyle = proposal.kind === 'zooms' ? 'rgba(255,122,26,0.35)' : 'rgba(220,38,38,0.45)';
     ctx.fillRect(x, RULER_H, w, H - RULER_H);
-    ctx.fillStyle = '#DC2626';
+    ctx.fillStyle = proposal.kind === 'zooms' ? '#FF7A1A' : '#DC2626';
     ctx.fillRect(x, RULER_H, w, 3);
   });
 

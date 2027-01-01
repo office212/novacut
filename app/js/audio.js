@@ -170,6 +170,7 @@ function pausePlayback() {
   state.playing = false;
   state.playUntilMs = null;
   state.skip = null;
+  zoomTrial = null;
   stopActiveAudioSources();
 }
 

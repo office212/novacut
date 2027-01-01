@@ -328,6 +328,7 @@ window.addEventListener('DOMContentLoaded', () => {
           state.timeMs = dur;
           state.playing = false;
           state.skip = null;
+          zoomTrial = null;
         }
       }
       if (state.playing) {

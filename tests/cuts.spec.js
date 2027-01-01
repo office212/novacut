@@ -233,3 +233,35 @@ test('a long talk: two thousand pauses are cut in one step, and the text opens f
   expect(times.text).toBeLessThan(3000);
   expect(times.one).toBeLessThan(5000);
 });
+
+test('zooms come on what is stressed, are shown first, and never fall into a beat', async ({ page, isMobile }) => {
+  // Ten sentences; the third, the sixth and the last are said louder.
+  const words = [];
+  let at = 500;
+  for (let s = 0; s < 10; s++) { for (let w = 0; w < 6; w++) { words.push([w === 5 ? 'end.' : `s${s}w${w}`, at, at + 300]); at += 400; } at += 500 + (s % 3) * 300; }
+  await open(page, { words, durationMs: at + 400, isMobile });
+  await page.evaluate(async (spans) => { // the same recording, with some sentences at a fifth of the loudness
+    const buffer = await new OfflineAudioContext(2, 16000, 16000).decodeAudioData(await sessionBlobs.get('talk').arrayBuffer());
+    spans.forEach(([from, to], s) => { if (![2, 5, 9].includes(s)) [0, 1].forEach((ch) => { const d = buffer.getChannelData(ch); for (let i = from * 16; i < to * 16; i++) d[i] *= 0.2; }); });
+    registerMedia('talk', wavFile([buffer]));
+  }, Array.from({ length: 10 }, (_, s) => [words[s * 6][1], words[s * 6 + 5][2]]));
+  await page.locator('#btnEditByText').click();
+  await page.locator('#speechTabs [data-value="zooms"]').click();
+  await page.locator('#zoomStyles [data-value="lively"]').click();
+  const rows = page.locator('.proposal-row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first()).toContainText('s2w0');
+  const pose = () => page.evaluate(() => clipPose(activeProject().clips[0], proposal.items[0].fromMs + 1200).scale);
+  expect(await pose()).toBe(1);
+  await rows.first().locator('button').click(); // shown in the picture, not added
+  expect(await pose()).toBeGreaterThan(1.05);
+  await page.evaluate(() => pausePlayback());
+  expect(await pose()).toBe(1);
+  expect(await page.evaluate(() => activeProject().clips[0].keyframes)).toBeUndefined();
+  await page.locator('#btnProposalCut').click();
+  const keys = await page.evaluate(() => activeProject().clips[0].keyframes.map((k) => k.scale > 1));
+  expect(keys).toEqual([0, 1, 2].flatMap(() => [false, true, true, false]));
+  expect(await page.evaluate(() => state.undoStack.length)).toBe(1);
+  await expect(rows).toHaveCount(0); // where it moves already, nothing more is proposed
+  expect(await page.evaluate(() => [isSteady([0, 8000, 16000, 24000]), isSteady([0, 8000, 19000, 24000])])).toEqual([true, false]);
+});

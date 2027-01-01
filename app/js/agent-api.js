@@ -140,6 +140,12 @@ window.novacut = (() => {
       await measure();
       return { fillers: findFillers(activeProject(), options).map(({ kind, text, sure, fromMs, toMs }) => ({ kind, text, sure, fromMs, toMs })) };
     }),
+    /** Sentences that are said with more force than those around them, as arguments for the operation addZoom. style: 'calm' or 'lively'. */
+    findZooms: later(async (options = {}) => {
+      checkFields({ style: optional(ARG.choice(Object.keys(ZOOM_STYLES), 'How often, and how near')) }, options);
+      await measure();
+      return { zooms: findZooms(activeProject(), options).map(({ text, startMs, clipId, fromMs, toMs, scale, easeMs }) => ({ text, startMs, args: { clipId, fromMs: Math.round(fromMs), toMs: Math.round(toMs), scale, easeMs } })) };
+    }),
     /** Listens to a recording and says how to clean its voice: `settings` are the arguments for the operation cleanVoice, and `before` and `after` what was measured. */
     measureVoice: later(async (options = {}) => {
       checkFields(MEASURE_VOICE, options);

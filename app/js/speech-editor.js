@@ -12,7 +12,7 @@ const PARAGRAPHS_AT_ONCE = 12;
 const PROPOSALS_AT_ONCE = 100;
 
 let speechPanel = null; // { tab, units, paras, from, to, limit, … } while it is open
-const cutChoice = { level: null, minMs: PAUSE_USUAL.minMs, keepMs: PAUSE_USUAL.keepMs, also: '' };
+const cutChoice = { level: null, minMs: PAUSE_USUAL.minMs, keepMs: PAUSE_USUAL.keepMs, also: '', zoom: 'calm' };
 
 function openSpeechPanel(tab = 'text') {
   captionList = null;
@@ -32,7 +32,7 @@ function leaveSpeechPanel() {
   if (state.skip) pausePlayback();
 }
 
-const SPEECH_TABS = { text: ['text-cursor', 'editText'], pauses: ['clock', 'editPauses'], fillers: ['message-circle', 'editFillers'] };
+const SPEECH_TABS = { text: ['text-cursor', 'editText'], pauses: ['clock', 'editPauses'], fillers: ['message-circle', 'editFillers'], zooms: ['zoom-in', 'editZooms'] };
 
 function renderSpeechPanel(body) {
   const panel = speechPanel;
@@ -340,7 +340,7 @@ function drawProposalTab(panel) {
   const { root, tab } = panel;
   const p = activeProject();
   const words = spokenWords(p);
-  if (tab === 'fillers' && !words.length) { askToListen(root, 'editFillersEmpty'); return; }
+  if (tab !== 'pauses' && !words.length) { askToListen(root, tab === 'zooms' ? 'editZoomsEmpty' : 'editFillersEmpty'); return; }
   if (!heardRecordings(p).length) { hint(root, t('speechNoSound'), 'notice'); return; }
   const options = document.createElement('div');
   options.className = 'stack';
@@ -354,6 +354,10 @@ function drawProposalTab(panel) {
     addSliderControl(options, t('pausesLevel'), -60, -15, 1, level, usualPauseLevel(p), ' dB', (v) => { cutChoice.level = v === usualPauseLevel(p) ? null : v; look(); });
     addSliderControl(options, t('pausesMin'), 0.2, 3, 0.1, cutChoice.minMs / 1000, PAUSE_USUAL.minMs / 1000, ' ' + t('secondsShort'), (v) => { cutChoice.minMs = Math.round(v * 1000); look(); });
     addSliderControl(options, t('pausesKeep'), 0, 1, 0.05, cutChoice.keepMs / 1000, PAUSE_USUAL.keepMs / 1000, ' ' + t('secondsShort'), (v) => { cutChoice.keepMs = Math.round(v * 1000); look(); });
+  } else if (tab === 'zooms') {
+    hint(options, t('zoomsIntro'));
+    const styles = addSegmented(options, Object.keys(ZOOM_STYLES).map(id => [id, t('zooms_' + id)]), cutChoice.zoom, (id) => { cutChoice.zoom = id; renderShelf(true); });
+    styles.id = 'zoomStyles';
   } else {
     hint(options, t('fillersIntro'));
     const field = addField(options, 'fillersAlso', t('fillersAlso'), cutChoice.also);
@@ -389,6 +393,8 @@ function findProposal(panel) {
       const next = after ? words.slice(words.indexOf(after), words.indexOf(after) + 3) : [];
       return { ...x, key: x.fromMs, on: true, before, next };
     });
+  } else if (panel.tab === 'zooms') {
+    items = findZooms(p, { style: cutChoice.zoom, words }).map(x => ({ zoom: x, fromMs: x.startMs, toMs: x.endMs, key: x.startMs, on: true, before: [], said: x.text, next: [] }));
   } else {
     items = findFillers(p, { also: cutChoice.also.split(/[,،;\n]/).map(x => x.trim()).filter(Boolean), words })
       .map(x => ({ ...x, key: `${x.from}-${x.to}`, on: x.sure, before: words.slice(Math.max(0, x.from - 4), x.from), said: x.text, next: words.slice(x.to + 1, x.to + 5) }));
@@ -404,6 +410,8 @@ function drawProposal(panel) {
   const { list } = panel;
   list.innerHTML = '';
   const { items } = proposal;
+  const zooms = panel.tab === 'zooms';
+  const play = (list, from, until) => { playWithout(zooms ? [] : list, from, until); if (zooms) tryZooms(activeProject(), list.map(x => x.zoom)); };
   if (!items.length) { hint(list, t('proposalNone')).setAttribute('role', 'status'); return; }
   const total = hint(list, '');
   total.setAttribute('role', 'status');
@@ -417,9 +425,9 @@ function drawProposal(panel) {
     tell();
   });
   all.id = 'btnProposalAll';
-  const hear = makeButton('btn block', `${icon('play')}${t('proposalListen')}`, () => {
+  const hear = makeButton('btn block', `${icon('play')}${t(zooms ? 'zoomsWatch' : 'proposalListen')}`, () => {
     if (state.playing) { pausePlayback(); refreshEditorUI(); return; }
-    playWithout(items.filter(x => x.on), state.timeMs >= videoDurationMs(activeProject()) - 500 ? 0 : state.timeMs);
+    play(items.filter(x => x.on), state.timeMs >= videoDurationMs(activeProject()) - 500 ? 0 : state.timeMs);
   });
   hear.id = 'btnProposalListen';
   const go = makeButton('btn primary block large', '', () => cutProposed(panel));
@@ -433,7 +441,7 @@ function drawProposal(panel) {
     const ms = joinRanges(on).reduce((sum, r) => sum + r.toMs - r.fromMs, 0);
     total.textContent = t('proposalTotal').replace('{n}', on.length).replace('{all}', items.length);
     go.disabled = !on.length;
-    go.innerHTML = `${icon('scissors')}<span>${t('proposalCut')} · <bdi dir="ltr">−${fmtTimeShort(ms)}</bdi></span>`;
+    go.innerHTML = zooms ? `${icon('zoom-in')}<span>${t('zoomsAdd')}</span>` : `${icon('scissors')}<span>${t('proposalCut')} · <bdi dir="ltr">−${fmtTimeShort(ms)}</bdi></span>`;
     setOn(all, on.length === items.length);
     renderTimeline();
   };
@@ -441,15 +449,15 @@ function drawProposal(panel) {
     const row = document.createElement('li');
     row.className = 'proposal-row';
     const say = (words) => esc(words.map(w => w.text).join(' '));
-    const length = `<bdi dir="ltr">${((x.pauseMs || x.toMs - x.fromMs) / 1000).toFixed(1)}</bdi> ${t('secondsShort')}`;
-    const line = `${say(x.before)} <mark>${x.said ? esc(x.said) : '…'}</mark> ${say(x.next)}`.trim();
+    const length = `<bdi dir="ltr">${((x.pauseMs || x.toMs - x.fromMs) / 1000).toFixed(1)}</bdi> ${t('secondsShort')}${zooms ? ` · <bdi dir="ltr">×${x.zoom.scale}</bdi>` : ''}`;
+    const line = `${say(x.before)} ${zooms ? esc(x.said) : `<mark>${x.said ? esc(x.said) : '…'}</mark>`} ${say(x.next)}`.trim();
     const box = `proposal${items.indexOf(x)}`;
     row.innerHTML = `<input type="checkbox" id="${box}" ${x.on ? 'checked' : ''} /><label for="${box}"><span class="mono" dir="ltr">${fmtTimeShort(x.fromMs)}</span> <small>${length}</small>${x.said || x.before.length || x.next.length ? `<span class="proposal-words" dir="${lineDirection([...x.before, ...x.next, { text: x.said || '' }].map(w => w.text).join(' '))}">${line}</span>` : ''}</label>`;
     row.querySelector('input').addEventListener('change', (e) => { x.on = e.target.checked; tell(); });
-    const play = makeButton('btn ghost icon-only', icon('play'), () => playWithout([x], x.fromMs - 1500, x.toMs + 1500));
-    play.setAttribute('aria-label', `${t('proposalHear')} ${fmtTimeShort(x.fromMs)}`);
-    play.title = t('proposalHear');
-    row.appendChild(play);
+    const one = makeButton('btn ghost icon-only', icon('play'), () => play([x], x.fromMs - 1500, x.toMs + 1500));
+    one.setAttribute('aria-label', `${t(zooms ? 'zoomsSee' : 'proposalHear')} ${fmtTimeShort(x.fromMs)}`);
+    one.title = t(zooms ? 'zoomsSee' : 'proposalHear');
+    row.appendChild(one);
     rows.appendChild(row);
   };
   items.slice(0, panel.shown).forEach(write);
@@ -467,6 +475,12 @@ function drawProposal(panel) {
 }
 
 function cutProposed(panel) {
+  if (panel.tab === 'zooms') {
+    const list = proposal.items.filter(x => x.on).map(x => x.zoom);
+    const done = editTogether(zoomSteps(list), { source: 'automatic', label: [`Added ${list.length} zooms on what is stressed`, `הוספת ${list.length} זומים על מה שמודגש`] });
+    if (done) showToast(t('zoomsAdded').replace('{n}', list.length));
+    return;
+  }
   const ranges = joinRanges(proposal.items.filter(x => x.on)).map(({ fromMs, toMs }) => ({ fromMs: Math.round(fromMs), toMs: Math.round(toMs) }));
   const label = panel.tab === 'pauses' ? [`Cut ${ranges.length} pauses`, `חיתוך ${ranges.length} הפסקות`] : [`Cut ${ranges.length} hesitations and repetitions`, `חיתוך ${ranges.length} גמגומים וחזרות`];
   const done = editTogether([{ operation: 'cutRanges', args: { ranges } }], { source: 'automatic', label });
