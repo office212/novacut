@@ -71,6 +71,15 @@ effects, looks, scenes, moves, Magic Edit styles and first projects are written 
 `cd android-native && ./gradlew testReleaseUnitTest` opens every screen in several sizes and in all five languages, fails when
 something is cut off, too small to read or too small to tap, and saves a picture of each screen in `app/build/screens/`.
 
+### Every edit is an operation
+
+In the web editor, only an operation may change a project. That is what makes every edit checked, undoable, in the change history and
+available to an agent. To add one, call `defineOperation` in `app/js/edit-ops.js`: a name, what it does, its arguments in JSON Schema,
+and a `run` that changes the project and returns a summary in English and Hebrew. Controls call it with `edit(name, args)`, and a
+slider or a drag passes the same `gesture` object for all of its steps. Do not change `activeProject()` anywhere else:
+`tests/no-side-doors.spec.js` uses every control and fails when one does. Add a case for the operation to `tests/operations.spec.js`.
+NovaCut Pro still has editing code of its own.
+
 ## Pull requests
 
 1. Fork and create a branch from `main`.

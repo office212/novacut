@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- **Web: every edit is a named operation, and an agent can do the same edits as you.** 39 operations with checked arguments cover everything the editor's controls do. They run one at a time or several as one step, all or nothing, and an error says which one failed and why. A program in the page reaches them through `window.novacut`, which also gives a short summary of the project. An MCP server is not included yet.
+- Web: a change history for each project, under *Settings*: what was done, when, and by whom (you, an agent or an automatic tool), in Hebrew or English. It stays on the device and is not part of a backup.
+- Web, for agents: cutting a stretch of time out of every track at once, changing the order of the clips, a zoom in and out, and merging, replacing in and styling captions.
+
+### Changed
+- Web: a turn of a slider, a drag and a round of typing are one undo step each, and one that ends where it began leaves none.
+- Web: several files that are added together are opened first and then added as one step. The progress is shown meanwhile.
+- Web: giving a project another name can be undone.
+- Web: the start of a recording that plays faster can be moved only as far as half a second of video is left.
+
+### Fixed
+- Web: names on the timeline that mix Hebrew with English or numbers are in the right order, and a long Hebrew name shows its beginning.
+- The About text, the website and the web ZIP still said MIT. They say GPL-3.0 now, as the license does, and the ZIP includes NOTICE.
+
 ## [96.4.0] - 2026-12-27
 
 NovaCut has a new design, and it is the same one in the browser, in NovaCut Web and in NovaCut Pro for Android. So are the tools: what one can do, the other can do too.

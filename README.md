@@ -36,6 +36,7 @@
 - **15 סגנונות צבע, 12 מעברים וקיפריימים,** והשוואת לפני ואחרי, שגוררים גם בזמן הניגון.
 - **עריכה על התמונה עצמה:** גוררים כותרות ומדבקות, עם הצמדה למרכז ורשת שלישים.
 - **ייצוא לקובץ וידאו** ב־720p, ב־1080p או ב־4K, עם הפסקול ובלי סימן מים. אפשר גם לשמור פריים כתמונת PNG, ולגבות פרויקט יחד עם קובצי המדיה שלו.
+- **עריכה יחד עם סוכן AI:** כל עריכה היא פעולה עם שם שגם תוכנה יכולה לבצע. רואים אותה מיד על ציר הזמן, היא נרשמת בהיסטוריית השינויים, ומבטלים אותה בלחיצה אחת.
 - **הכול נשאר במכשיר:** אין שרת, ואין בקשות לאתרים אחרים.
 - **פועל גם בלי אינטרנט** אחרי הביקור הראשון, ואפשר להתקין אותו כאפליקציה.
 - **חמש שפות,** ובהן עברית מלאה מימין לשמאל, בערכת נושא כהה או בהירה.
@@ -141,6 +142,33 @@ The video is made in your browser, on your own computer. An [automated test](tes
   <img src="docs/assets/phone-editor.webp" alt="The same project in a phone's browser: the picture, the playback buttons and the timeline on one screen, and the tools in a bar at the bottom" width="20%">
 </p>
 
+## Edit together with an agent
+
+Every edit in the browser editor is a named operation with checked arguments: cutting, trimming, captions, keyframes, looks, sound. The buttons and sliders call these operations, and a program can call the very same ones. What it does is on your timeline at once.
+
+<img align="right" src="docs/assets/change-history.webp" alt="The change history: an edit by an AI agent, Made an opening with captions, with the four steps it was made of, above a marker that You added" width="44%">
+
+- **You see who did what.** *Settings → Change history* lists every edit with its time and whether it was you, an agent or an automatic tool, in Hebrew or English.
+- **One Undo takes it back,** however many steps it had.
+- **All or nothing.** If one step of several can't be done, none is, and the answer says which one and why.
+
+An agent that drives your browser reaches it in the editor's page as `window.novacut`:
+
+```js
+novacut.operations();                     // every operation, described in JSON Schema
+novacut.summary();                        // length, files, tracks, clips with their times, number of captions
+novacut.run('cutRange', { fromMs: 4000, toMs: 6500 });
+novacut.batch([
+  { operation: 'addCaptions', args: { captions: [{ text: 'שלום, NovaCut 2027!', startMs: 0, durationMs: 1800 }] } },
+  { operation: 'setCaptionStyle', args: { color: '#FFD60A' } }
+], { en: 'Added the opening caption', he: 'הוספת כתובית הפתיחה' });
+novacut.changes();                        // what was done, by whom; novacut.undo() and novacut.redo() too
+```
+
+**An MCP server is not there yet.** For now an agent needs a way to run JavaScript in the page, such as a browser automation tool. NovaCut itself doesn't contact an AI service or open a connection to anything. If you let an agent read your project, what it reads goes wherever that agent runs. NovaCut Pro for Android doesn't have this.
+
+<br clear="both">
+
 ## On Android, two apps
 
 <p align="center">
@@ -192,7 +220,7 @@ NovaCut has no server, so there is nowhere to upload to. Opening the editor load
 | What you make | Where it is kept |
 | --- | --- |
 | Imported photos, videos and sounds | Your browser's on-device database (IndexedDB) |
-| Projects and settings | Your browser's local storage |
+| Projects, their change history and settings | Your browser's local storage |
 | Videos, snapshots and backups | Your downloads folder |
 
 There are no analytics and no cookies. The full text is in the [privacy policy](https://office212.github.io/novacut/#privacy).
@@ -263,6 +291,7 @@ Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.c
 - **Text, shapes and stickers:** titles of several lines in four typefaces with outline, shadow or glow, nine entrances with word-by-word karaoke, exits, subtitles from SRT and WebVTT files, circle, rectangle, arrow, line and 24 emoji.
 - **Sound:** your own files, with their real waveform; a library of 30 tracks and 12 effects that the editor's synthesizer makes itself; voice-over recording; fades; music that goes down while a video speaks; markers on the beats of a song. A meter shows the level while you play.
 - **Backgrounds:** six animated scenes drawn in code.
+- **Change history:** every edit with its time and who made it, and the same operations for an agent through `window.novacut`.
 - **Brand kit:** your business name and phone number, added as a title near the bottom of the picture.
 - **Out:** video at 30 or 60 frames a second, the soundtrack alone as WAV, the titles as SRT, a PNG of the current frame at full size, and project backups.
 
