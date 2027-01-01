@@ -137,3 +137,22 @@ test('the installed editor is isolated, so the engine can use several threads', 
   // The worker starts under the same rules.
   expect(await page.evaluate(() => SpeechEngine.run('listen', {}).catch((e) => e.key))).toBe('speechEngineFailed');
 });
+
+test('the start that a speech model passed over is listened to again', async ({ page }) => {
+  await page.goto('/app/');
+  const heard = await page.evaluate(async () => {
+    const samples = Float32Array.from({ length: 16000 * 7 }, (_, i) => 0.3 * Math.sin(i / 5));
+    registerMedia('talk', speechWav(samples), { kind: 'audio', name: 'x', durationMs: 7000 });
+    const asked = [];
+    const hear = async (some, before) => {
+      asked.push([some.length, before !== '']);
+      return some.length > 16000 * 5 ? [{ text: 'תודה', startMs: 4360, endMs: 5000 }, { text: 'רבה.', startMs: 5000, endMs: 5600 }] : [{ text: 'אם', startMs: 0, endMs: 300 }, { text: 'אהבתם.', startMs: 300, endMs: 1200 }];
+    };
+    const [{ words }] = await listenToRecordings([{ mediaKey: 'talk', spans: [[0, 7000]], ms: 7000 }], { language: 'he', engine: 'x', hear });
+    const quiet = samples.map((x, i) => (i < 16000 * 4 ? 0 : x));
+    return { asked, words: words.map((w) => w.text), quiet: skippedStart([{ startMs: 4360, endMs: 5000 }], quiet) };
+  });
+  expect(heard.words).toEqual(['אם', 'אהבתם.', 'תודה', 'רבה.']);
+  expect(heard.asked).toEqual([[112000, true], [69760, false]]);
+  expect(heard.quiet).toBe(0);
+});

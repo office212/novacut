@@ -198,6 +198,19 @@ function settleWords(words, samples, primer) {
   return out;
 }
 
+/**
+ * A model sometimes passes over the first sentence of a part and begins with the second. Where it does, says how many samples come
+ * before the first word it heard, if there is more than a second of sound in them as loud as the words. Otherwise 0.
+ */
+function skippedStart(words, samples) {
+  if (!words.length || words[0].startMs < 1500) return 0;
+  const { levels } = loudness(samples);
+  const middle = (list) => list.slice().sort((a, b) => a - b)[list.length >> 1] || 0;
+  const said = middle(words.flatMap(w => [...levels.slice(Math.floor(w.startMs / 20), Math.ceil(w.endMs / 20))]));
+  const first = Math.floor(words[0].startMs / 20);
+  return [...levels.slice(0, first)].filter(level => level > said * 0.5).length > 50 ? Math.min(samples.length, first * FRAME) : 0;
+}
+
 /** What was heard of a recording before someone stopped, so that an hour of work is not done again. */
 const HeardSoFar = {
   address: (parts) => new URL(`speech-so-far/${encodeURIComponent(parts.join('|'))}`, location.href).href,
@@ -235,6 +248,8 @@ async function listenToRecordings(recordings, { language, engine, hear, terms = 
         if (levels.filter(level => level >= floor).length > 5) {
           let heard = settleWords(await hear(samples, before, signal), samples, primer);
           if (!heard.length) heard = settleWords(await hear(samples, '', signal), samples, ''); // what was said before can confuse it
+          const skipped = skippedStart(heard, samples);
+          if (skipped) heard = settleWords(await hear(samples.slice(0, skipped), '', signal), samples, '').filter(w => w.endMs <= heard[0].startMs + 100).concat(heard);
           so.words.push(...heard.map(w => ({ text: w.text, startMs: Math.round(atMs + w.startMs), endMs: Math.round(atMs + w.endMs) })));
         }
         so.atMs = doneMs;
