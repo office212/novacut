@@ -25,7 +25,7 @@ window.addEventListener('DOMContentLoaded', () => {
     leaveSpeechPanel();
     state.activeShelf = name;
     renderShelf();
-    document.getElementById('shelfPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    document.getElementById('shelfPanel').scrollIntoView({ block: 'start', behavior: glide() });
   };
   document.getElementById('dockBtnMedia').addEventListener('click', () => activateShelf('media'));
   document.getElementById('dockBtnAudio').addEventListener('click', () => activateShelf('audio'));

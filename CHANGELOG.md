@@ -28,6 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Web: a new brand kit is empty. The sample name, phone and website never get into a video.
 
 ### Fixed
+- Web: the editor no longer glides to a panel or a caption if your device is set to less motion. It goes there at once.
 - Web: a cut in the middle of a soft movement no longer changes how it looks.
 
 ## [96.8.0] - 2027-01-01

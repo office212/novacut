@@ -182,6 +182,8 @@ test('projects show a picture, open with the keyboard, and are renamed with Ente
 
 test('mobile: the picture stays in view above the panel that is being used', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'mobile only');
+  // Without gliding: on a busy computer the glide to the library can begin after this test has scrolled in it, and takes it back.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);
   await page.locator('#dockBtnText').click();
   // The library scrolled up to just below the picture, with its title showing.
