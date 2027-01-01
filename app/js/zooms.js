@@ -89,3 +89,54 @@ function tryZooms(p, list) {
   zoomSteps(list).forEach(({ args }) => OPERATIONS.get('addZoom').run(copy, args));
   zoomTrial = new Map(copy.clips.map(c => [c.id, c.keyframes]));
 }
+
+/********************************************************************
+ * CUTS ON THE BEAT: what would change is listed first
+ ********************************************************************/
+const beatChoice = { every: 0, speechToo: false };
+
+function openBeatModal(soundId) {
+  pausePlayback();
+  const p = activeProject();
+  const sound = p.audioTracks.find(a => a.id === soundId);
+  const beats = sound && beatsOfTrack(sound);
+  if (!beats) { showToast(t('stillLoading')); return; }
+  openModal(t('beatCut'), (body) => {
+    const draw = () => keepFocus(body, () => {
+      body.innerHTML = '';
+      if (beats.length < 2) { hint(body, t('beatNone'), 'notice'); return; }
+      const gaps = beats.slice(1).map((x, i) => x - beats[i]).sort((a, b) => a - b);
+      hint(body, t('beatIntro').replace('{bpm}', `\u2066${Math.round(60000 / gaps[Math.floor(gaps.length / 2)])}\u2069`));
+      const every = addSegmented(addGroup(body, t('beatEvery')), [['0', t('beatNear')], ['1', '1'], ['2', '2'], ['4', '4'], ['8', '8']], String(beatChoice.every), (v) => { beatChoice.every = Number(v); draw(); });
+      every.id = 'beatEvery';
+      const spoken = spokenWords(p);
+      if (mainClips(p).some(c => spoken.some(w => w.itemId === c.id))) {
+        const speech = makeSwitch('captions', t('beatSpeech'), beatChoice.speechToo, () => { beatChoice.speechToo = !beatChoice.speechToo; draw(); });
+        speech.id = 'btnBeatSpeech';
+        body.appendChild(speech);
+      }
+      const plan = clipsOnBeats(p, beats, beatChoice);
+      const changed = plan.filter(x => x.durationMs !== x.clip.durationMs);
+      const list = document.createElement('ol');
+      list.className = 'beat-list';
+      plan.slice(0, 200).forEach(({ clip, durationMs }) => {
+        const row = document.createElement('li');
+        const s = (ms) => (ms / 1000).toFixed(1);
+        row.innerHTML = `<bdi>${esc(clip.name || clip.type)}</bdi><bdi dir="ltr" class="mono">${s(clip.durationMs)}${durationMs === clip.durationMs ? '' : ` → <b>${s(durationMs)}</b>`}</bdi>`;
+        list.appendChild(row);
+      });
+      body.appendChild(list);
+      const total = plan.reduce((sum, x) => sum + x.durationMs, 0);
+      hint(body, t('beatTotal').replace('{was}', `\u2066${fmtTimeShort(mainEndMs(p))}\u2069`).replace('{now}', `\u2066${fmtTimeShort(total)}\u2069`));
+      const go = makeButton('btn primary block large', t('beatGo').replace('{n}', changed.length), () => {
+        if (!edit('cutOnBeats', { soundId, ...beatChoice }, { source: 'automatic' })) return;
+        closeModal();
+        showToast(t('beatDone'));
+      });
+      go.id = 'btnBeatGo';
+      go.disabled = !changed.length;
+      body.appendChild(go);
+    });
+    draw();
+  });
+}

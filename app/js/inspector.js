@@ -621,9 +621,11 @@ function renderAudioInspector(body, a) {
     if (done) showToast(t('beatsMarked').replace('{n}', done.results[0].added));
   });
   beats.dataset.beats = '';
+  const onBeat = makeButton('btn block', icon('scissors') + t('beatCut'), () => openBeatModal(a.id));
+  onBeat.dataset.onBeat = '';
   const row = document.createElement('div');
   row.className = 'stack';
-  row.append(duck, mute, beats);
+  row.append(duck, mute, beats, onBeat);
   if (a.type === 'file') {
     const quiet = makeButton('btn block', icon('fold-horizontal') + t('cutSilence'), () => {
       if (!soundBuffer(a)) { showToast(t('stillLoading')); return; }

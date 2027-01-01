@@ -80,6 +80,10 @@ const CASES = {
   }, [{ operation: 'setTranscript', args: { mediaKey: 'film', language: 'en', words: [{ text: 'one', startMs: 2100, endMs: 2900 }, { text: 'two', startMs: 3000, endMs: 3900 }, { text: 'three', startMs: 4000, endMs: 5000 }] } }]],
   cleanVoice: [{ mediaKey: 'film', noise: 0.5, hum: 50, level: true, target: -16, gainDb: 4, speechDb: -20, profile: new Array(40).fill(-90) }, (p) => expect(p.voices.film).toMatchObject({ noise: 0.5, hum: 50, gainDb: 4 })],
   stopCleaningVoice: [{ mediaKey: 'film' }, (p) => expect(p.voices).toEqual({}), [{ operation: 'cleanVoice', args: { mediaKey: 'film', noise: 0.5, hum: 0, level: true, target: -16, gainDb: 4, speechDb: -20, profile: new Array(40).fill(-90) } }]],
+  cutOnBeats: [{ soundId: 'music', every: 0 }, (p) => {
+    const beat = 60000 / 80; // the built-in lo-fi has 80 a minute
+    p.clips.filter((c) => !c.pip).slice(1).forEach((c) => expect(Math.abs(c.startMs / beat - Math.round(c.startMs / beat))).toBeLessThan(0.02));
+  }],
   addClip: [{ type: 'color', color: '#112233', index: 1, durationMs: 1500 }, (p) => expect(p.clips[1]).toMatchObject({ type: 'color', src: '#112233', startMs: 4000, durationMs: 1500 })],
   updateClip: [{ clipId: 'scene', filter: 'noir', brightness: 0.2, flipH: true }, (p) => expect(byId(p, 'scene')).toMatchObject({ filter: 'noir', brightness: 0.2, flipH: true })],
   setClipPose: [{ clipId: 'scene', scale: 1.5, posX: -0.2 }, (p) => expect(byId(p, 'scene')).toMatchObject({ scale: 1.5, posX: -0.2 })],

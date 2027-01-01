@@ -377,6 +377,67 @@ function detectBeats(buffer) {
   return beats;
 }
 
+/**
+ * The steady beat of music, also where nothing hits on it: { bpm, beats: [ms] }, or null if it has none, like speech.
+ * First how far apart the beats are, from how the hits repeat; then the row of moments that is both even and on the hits.
+ */
+function steadyBeat(buffer) {
+  const data = buffer.getChannelData(0);
+  const hop = Math.round(buffer.sampleRate * 0.01);
+  const steps = Math.floor(data.length / hop);
+  if (steps < 300) return null;
+  const level = new Float32Array(steps);
+  for (let i = 0; i < steps; i++) {
+    let sum = 0;
+    for (let j = i * hop; j < (i + 1) * hop; j++) sum += data[j] * data[j];
+    level[i] = Math.log1p(1000 * Math.sqrt(sum / hop));
+  }
+  const hits = new Float32Array(steps);
+  for (let i = 1; i < steps; i++) hits[i] = Math.max(0, level[i] - level[i - 1]);
+  // Only what stands out from the second around it
+  let sum = 0;
+  const mean = new Float32Array(steps);
+  for (let i = -50; i < steps; i++) { if (i + 50 < steps) sum += hits[i + 50]; if (i - 51 >= 0) sum -= hits[i - 51]; if (i >= 0) mean[i] = sum / 101; }
+  for (let i = 0; i < steps; i++) hits[i] = Math.max(0, hits[i] - mean[i]);
+  const power = hits.reduce((s, x) => s + x * x, 0);
+  if (!power) return null;
+  const alike = (lag) => { let s = 0; for (let i = lag; i < steps; i++) s += hits[i] * (hits[i - lag] + 0.5 * ((hits[i - lag - 1] || 0) + (hits[i - lag + 1] || 0))); return s / power; };
+  // Four beats are a bar, and music repeats in bars: that tells the beat from other steady rhythms in it.
+  const nearest = (lag) => Math.max(...[-4, -3, -2, -1, 0, 1, 2, 3, 4].map(x => alike(lag + x)));
+  let best = { score: 0 };
+  for (let lag = 33; lag <= 100; lag++) { // 60 to 180 beats a minute, rather near 120
+    const score = (alike(lag) + 0.5 * alike(lag * 2) + 0.75 * nearest(lag * 4) + 0.5 * nearest(lag * 8)) * Math.exp(-0.5 * (Math.log2(lag / 50) / 0.9) ** 2);
+    if (score > best.score) best = { score, lag };
+  }
+  if (best.score < 0.25) return null;
+  // The exact length of a beat, from hits that are many beats apart.
+  let { lag } = best;
+  for (const many of [4, 8, 16, 32]) {
+    if (lag * many > steps / 2) break;
+    const around = Math.round(lag * many);
+    let top = { s: -1, at: around };
+    for (let at = around - Math.ceil(many / 8) - 1; at <= around + Math.ceil(many / 8) + 1; at++) { const s = alike(at); if (s > top.s) top = { s, at }; }
+    lag = top.at / many;
+  }
+  const value = new Float32Array(steps);
+  const from = new Int32Array(steps).fill(-1);
+  for (let i = 0; i < steps; i++) {
+    let top = 0;
+    for (let j = Math.max(0, i - Math.round(lag * 1.3)); j <= i - Math.round(lag * 0.7); j++) {
+      const s = value[j] - 60 * Math.log((i - j) / lag) ** 2;
+      if (s > top) { top = s; from[i] = j; }
+    }
+    value[i] = top + hits[i];
+  }
+  let at = steps - 1;
+  for (let i = Math.max(0, steps - Math.round(lag * 1.5)); i < steps; i++) if (value[i] > value[at]) at = i;
+  const beats = [];
+  while (at >= 0) { beats.push(Math.round(at * hop / buffer.sampleRate * 1000)); at = from[at]; }
+  return { bpm: Math.round(60000 / (lag * hop / buffer.sampleRate * 1000) * 10) / 10, beats: beats.reverse() };
+}
+
+const knownBeats = new WeakMap(); // the sound -> its beats: finding them in a long song takes a moment
+
 /** The beats of a sound on the audio lane, as moments of the project. Null while its file is still loading. */
 function beatsOfTrack(a) {
   const end = a.startMs + (a.durationMs || 5000);
@@ -390,7 +451,8 @@ function beatsOfTrack(a) {
   const buffer = soundBuffer(a);
   if (!buffer) return null;
   const from = a.srcStartMs || 0;
-  return detectBeats(buffer).map(ms => ms - from + a.startMs).filter(ms => ms >= a.startMs && ms < end);
+  if (!knownBeats.has(buffer)) { const steady = steadyBeat(buffer); knownBeats.set(buffer, steady ? steady.beats : detectBeats(buffer)); }
+  return knownBeats.get(buffer).map(ms => ms - from + a.startMs).filter(ms => ms >= a.startMs && ms < end);
 }
 
 /** Adds markers on beats, where there are none yet. Returns how many were added. */

@@ -1197,6 +1197,49 @@ defineOperation('markBeats', {
   }
 });
 
+/** The clips of the main track whose ends would move so that the cuts land on beats: [{ clip, durationMs }]. */
+function clipsOnBeats(p, beats, { every = 0, speechToo = false } = {}) {
+  const spoken = spokenWords(p);
+  const out = [];
+  let cursor = 0;
+  mainClips(p).forEach((clip) => {
+    const speaks = !speechToo && playsFile(clip, 'clip') && spoken.some(w => w.itemId === clip.id);
+    const most = clip.type === 'video' ? maxClipDurationMs(clip) : Infinity;
+    const first = beats.findIndex(b => b > cursor + 60);
+    let durationMs = clip.durationMs;
+    if (!speaks && first >= 0) {
+      const possible = beats.slice(first).map(b => b - cursor).filter(ms => ms >= MIN_PART_MS && ms <= most);
+      if (possible.length && every) durationMs = possible[Math.min(possible.length - 1, every - 1)];
+      else if (possible.length && cursor + clip.durationMs <= beats[beats.length - 1] + 2000) durationMs = possible.reduce((best, ms) => (Math.abs(ms - clip.durationMs) < Math.abs(best - clip.durationMs) ? ms : best));
+    }
+    out.push({ clip, durationMs });
+    cursor += durationMs;
+  });
+  return out;
+}
+
+defineOperation('cutOnBeats', {
+  about: 'Makes the clips of the main track a little longer or shorter, so that every cut lands on a beat of a sound. Clips in which someone speaks keep their length, unless asked otherwise, because words would be cut off.',
+  args: {
+    soundId: ARG.id('The music'), every: optional(ARG.whole(0, 64, 'How many beats each clip lasts. 0, or not given: each cut goes to the nearest beat')),
+    speechToo: optional(ARG.flag('Also change clips in which someone speaks. False if not given'))
+  },
+  run(p, { soundId, every = 0, speechToo = false }) {
+    const sound = soundOf(p, { soundId });
+    const beats = beatsOfTrack(sound);
+    if (!beats) notLoaded(sound);
+    if (beats.length < 2) fail('noBeats', 'no beat was found in this sound', 'לא נמצא קצב בצליל הזה', 'soundId');
+    const changes = clipsOnBeats(p, beats, { every, speechToo }).filter(x => x.durationMs !== x.clip.durationMs);
+    changes.forEach(({ clip, durationMs }) => {
+      if (clip.keyframes) clip.keyframes.forEach((k) => { k.t = Math.round(k.t * durationMs / clip.durationMs); });
+      clip.durationMs = durationMs;
+    });
+    relayoutMainClips(p);
+    const [en, he] = countOf(changes.length, 'cut', 'cuts', 'חיתוך אחד', 'חיתוכים');
+    return { say: [`${en} on the beat of ${nameOf(sound)}`, `${he} לפי הקצב של ${nameOf(sound)}`], result: { changed: changes.length, durationMs: videoDurationMs(p) } };
+  }
+});
+
 defineOperation('fitClipsToSound', {
   about: 'Makes all clips longer or shorter, in proportion, so that the video is as long as its sound.',
   run(p) {

@@ -530,7 +530,7 @@ button.list-row:hover { background: var(--chip-hover); }
 .caption-under.old .hint { color: var(--accent-text); font-weight: 600; }
 .caption-more { height: 1px; }
 #btnSpeechBack { justify-self: start; align-self: flex-start; }
-#speechTabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#speechTabs { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .speech-panel { display: grid; gap: 0.75rem; }
 .text-tools { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, auto)); gap: 0.375rem; padding-block: 0.5rem; background: var(--card); }
 .text-tools #btnCutWords { grid-column: 1 / -1; }
@@ -549,6 +549,9 @@ button.list-row:hover { background: var(--chip-hover); }
 .voice-table th, .voice-table td { padding: 0.375rem 0.25rem; text-align: start; font-weight: 500; }
 .voice-table tbody tr { border-top: 1px solid var(--line); }
 .voice-table thead th { color: var(--text-2); font-size: 0.8125rem; }
+.beat-list { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow-y: auto; }
+.beat-list li { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.375rem 0.25rem; border-bottom: 1px solid var(--line); }
+.beat-list bdi:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proposal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.375rem; }
 .proposal-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.375rem 0.5rem; border-radius: var(--r-md); background: var(--chip); content-visibility: auto; contain-intrinsic-size: auto 3.5rem; }
 .proposal-row input { width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--accent); }
