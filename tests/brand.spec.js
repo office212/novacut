@@ -152,3 +152,23 @@ test('a brand that came with a project file is cleaned, and every kit can be rea
   ['part', 'whole', 'accent'].forEach((key) => expect(result.tl).not.toHaveProperty(key));
   expect(result.worst).toBeGreaterThan(3);
 });
+
+test('a logo over the whole video leaves the clips under it within reach on the timeline', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the timeline is the same');
+  await page.addInitScript(() => localStorage.clear());
+  await page.goto('/app/');
+  await expect(page.locator('#viewEditor')).toBeVisible();
+  const hit = await page.evaluate(() => {
+    const p = activeProject();
+    registerMedia('logo', new Blob([new Uint8Array(8)], { type: 'image/png' }), { kind: 'image', name: 'logo.png' });
+    Object.assign(p, { textLayers: [], shapes: [], audioTracks: [], clips: [
+      { id: 'one', type: 'color', src: '#336699', startMs: 0, durationMs: 4000 }, { id: 'alone', type: 'image', imgKey: 'logo', pip: true, pipCorner: 0, startMs: 9000, durationMs: 1000 },
+      { id: 'logo', type: 'image', imgKey: 'logo', pip: true, pipCorner: 4, startMs: 0, durationMs: 4000 }
+    ] });
+    state.selectedId = null;
+    renderTimeline();
+    const at = (ms, y) => { const x = timeToX(ms); const found = hitTestTimeline(x, y, x); return found && found.item.id; };
+    return { top: at(2000, 42), under: at(2000, 74), alone: [at(9500, 42), at(9500, 74)] };
+  });
+  expect(hit).toEqual({ top: 'logo', under: 'one', alone: ['alone', 'alone'] });
+});

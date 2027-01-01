@@ -63,6 +63,20 @@ function snapMs(rawMs, excludeId) {
   return Math.max(0, best);
 }
 
+const CLIP_ROW = { top: 33, h: 52 };
+const OVER_H = 24; // of a picture in picture that lies over other clips
+
+/** Where the clips are in their lane. A picture in picture, such as a logo for the whole video, leaves room for what is under it. */
+function clipRows(p) {
+  const over = (p.clips || []).filter(c => c.pip);
+  const main = over.length ? p.clips.filter(c => !c.pip) : [];
+  const together = (a, b) => a.startMs < b.startMs + b.durationMs && b.startMs < a.startMs + a.durationMs;
+  return (c) => {
+    if (!over.length || !(c.pip ? main : over).some(x => together(c, x))) return CLIP_ROW;
+    return c.pip ? { top: CLIP_ROW.top, h: OVER_H } : { top: CLIP_ROW.top + OVER_H + 1, h: CLIP_ROW.h - OVER_H - 1 };
+  };
+}
+
 function renderTimeline() {
   const canvas = document.getElementById('timelineCanvas');
   const wrap = timelineWrap();
@@ -218,11 +232,13 @@ function renderTimeline() {
     ctx.strokeRect(-3, -3, 6, 6);
     ctx.restore();
   });
+  const rowOf = clipRows(p);
   (p.clips || []).forEach((c) => {
     const filter = c.filter && c.filter !== 'none' ? ` • ${t('filter_' + c.filter)}` : '';
-    drawItem(c, 'clip', 33, 52, c.pip ? BLOCK_COLORS.pip : BLOCK_COLORS.video, (c.pip ? 'PIP · ' : '') + (c.name || 'Clip'),
-      `${(c.durationMs / 1000).toFixed(1)}s • ${c.speed || 1}x${filter}`);
-    drawKeys(c, 33 + 52 - 8);
+    const { top, h } = rowOf(c);
+    drawItem(c, 'clip', top, h, c.pip ? BLOCK_COLORS.pip : BLOCK_COLORS.video, (c.pip ? 'PIP · ' : '') + (c.name || 'Clip'),
+      h < CLIP_ROW.h ? '' : `${(c.durationMs / 1000).toFixed(1)}s • ${c.speed || 1}x${filter}`);
+    drawKeys(c, top + h - 8);
   });
   (p.clips || []).forEach((c) => {
     if (c.pip || !c.transitionIn || c.transitionIn === 'none' || !(c.startMs > 0)) return;
@@ -497,7 +513,9 @@ function hitTestTimeline(x, y, viewX) {
   if (!lane) return null;
   if (viewX < HEADER_W) return { mode: 'toggle-track', track: lane.key };
 
+  const rowOf = lane.type === 'clip' ? clipRows(p) : null;
   const hits = (p[lane.list] || []).map((item) => {
+    if (rowOf && (y < rowOf(item).top - 1 || y > rowOf(item).top + rowOf(item).h)) return null;
     if (item.under) return null; // a translation goes with its caption
     const x1 = timeToX(item.startMs);
     const x2 = timeToX(item.startMs + (item.durationMs || 4000));

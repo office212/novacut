@@ -79,6 +79,7 @@ async function autoEdit(p, { kind, pace, listen = null }, now) {
   step('measure');
   await measureLevels(p, { signal, onProgress: done => step('measure', done) }).catch((e) => { if (e.name === 'AbortError') throw e; });
   const voices = await measureVoices(p, now);
+  const following = kind === 'clips' ? [] : await followIfNarrow(p, signal);
   await exportEnds();
   step('edit');
   await document.fonts.load(textFont({}, 30), 'אa').catch(() => {}); // the lines are measured
@@ -92,12 +93,13 @@ async function autoEdit(p, { kind, pace, listen = null }, now) {
     for (const [i, moment] of moments.entries()) {
       if (signal.aborted) throw stopped();
       step('edit', i / moments.length);
-      const made = await makeClip(p, moment, { pace, voices });
+      const made = await makeClip(p, moment, { pace, voices, signal });
       if (!made) break;
       clips.push(made);
     }
     return { clips };
   }
+  following.forEach(x => draft.do(x.operation, x.args));
   polishSpeech(draft, pace, { voices, small: p.outH > p.outW });
   const [best] = findMoments(draft.project, { length: 'short', count: 1 });
   if (best && !p.post) draft.do('setPost', { title: best.title.slice(0, 100), text: postFor(best, spokenWords(draft.project), spokenWords(draft.project)) });
@@ -278,7 +280,7 @@ function openMomentsModal() {
         for (const [i, m] of list.entries()) {
           if (now.signal.aborted) throw stopped();
           now.step('edit', i / list.length);
-          const made = await makeClip(p, m, { format, hookFirst, card: card && m.question ? { text: m.question, from: 'talk' } : null, pace: autoChoice.pace, voices });
+          const made = await makeClip(p, m, { format, hookFirst, card: card && m.question ? { text: m.question, from: 'talk' } : null, pace: autoChoice.pace, voices, signal: now.signal });
           if (!made) break;
           clips.push(made);
         }

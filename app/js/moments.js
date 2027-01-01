@@ -168,7 +168,7 @@ function clipRanges({ fromMs, toMs, hookFromMs, hookToMs }, hookFirst = true) {
  * Makes a new project of a part of this one, which stays as it is. Captions, card and the post are changes of the new
  * project, so each can be taken back there. Returns the project, or null if there is no room to keep it.
  */
-async function makeClip(p, moment, { format = '9:16', hookFirst = true, card = null, pace = 'fast', captions = true, tidy = true, voices = {} } = {}) {
+async function makeClip(p, moment, { format = '9:16', hookFirst = true, card = null, pace = 'fast', captions = true, tidy = true, voices = {}, signal } = {}) {
   const all = spokenWords(p);
   const copy = JSON.parse(JSON.stringify(p));
   Object.assign(copy, { id: uid(), name: (moment.title || p.name).slice(0, 120), createdAt: Date.now(), notes: [] });
@@ -186,6 +186,9 @@ async function makeClip(p, moment, { format = '9:16', hookFirst = true, card = n
   const made = addProject(copy);
   if (!made) return null;
   const words = all.filter(w => w.startMs >= moment.fromMs && w.endMs <= moment.toMs && !w.hesitation);
+  const following = draftEdit(made);
+  (await followIfNarrow(made, signal)).forEach(x => following.do(x.operation, x.args));
+  following.commit(['Followed the speaker', 'מעקב אחרי הדובר']);
   const draft = draftEdit(made);
   polishSpeech(draft, pace, { voices, captions, tidy, small: format !== '16:9' });
   if (card && card.text) draft.do('addQuestionCard', { text: card.text.slice(0, 300), from: card.from });

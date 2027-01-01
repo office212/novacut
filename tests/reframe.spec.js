@@ -136,3 +136,21 @@ test('which face is followed, and when the frame moves', async ({ page, isMobile
   expect(paths.nobody).toEqual([[0, 0.5]]);
   expect(paths.cut).toEqual([[0, 0.2], [5000, 0.8]]);
 });
+
+test('a clip from a talk keeps the speaker in its narrow frame, as a change of its own', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'there is no screen in this');
+  test.setTimeout(90_000);
+  await open(page);
+  await talk(page);
+  const made = await page.evaluate(async () => {
+    const p = activeProject();
+    const words = 'למה כדאי ללמוד כל יום? כי מי שלומד קצת בכל יום זוכר הרבה יותר.'.split(' ');
+    edit('setTranscript', { mediaKey: p.clips[0].mediaKey, language: 'he', words: words.map((text, i) => ({ text, startMs: i * 400, endMs: i * 400 + 380 })) });
+    const clip = await makeClip(p, { fromMs: 0, toMs: 5800, title: 'למה ללמוד כל יום' });
+    state.activeProjectId = clip.id;
+    return { size: [clip.outW, clip.outH], posX: clip.clips[0].keyframes ? clip.clips[0].keyframes[0].posX : clip.clips[0].posX, old: p.clips[0].posX };
+  });
+  expect(made.size).toEqual([1080, 1920]);
+  expect(made.posX).toBeGreaterThan(1.5); // they stand at the left
+  expect(made.old || 0).toBe(0); // the talk itself is as it was
+});

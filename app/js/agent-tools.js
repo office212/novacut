@@ -128,7 +128,7 @@ const AGENT_TOOLS = {
     }
   },
   makeClip: {
-    about: 'Makes a new project of one part of the open one, which stays as it is: vertical, without pauses and hesitations, with captions, zooms, a cover and the text of a post. Keep the point and its conclusion inside. Start and end between sentences. hookFromMs and hookToMs are a sentence of the part that is strong enough to open with.',
+    about: 'Makes a new project of one part of the open one, which stays as it is: vertical, with the speaker in the frame, without pauses and hesitations, with captions, zooms, a cover and the text of a post. Keep the point and its conclusion inside. Start and end between sentences. hookFromMs and hookToMs are a sentence of the part that is strong enough to open with.',
     args: {
       fromMs: ARG.ms('Where the part starts'), toMs: ARG.ms('Where it ends'), title: ARG.text(100, 'Its title, in the language of the talk, true to what is said'),
       hookFromMs: optional(ARG.ms('Where the sentence to open with starts')), hookToMs: optional(ARG.ms('Where it ends')), post: optional(ARG.text(5000, 'The text of the post')),
@@ -167,7 +167,7 @@ const AGENT_TOOLS = {
     }
   },
   cutOutPeople: {
-    about: 'Looks at the recordings in which a person has to be told from the background: after setBackground, or for a text that is behind the speaker. It works on this device, about as long as the video is or longer, and does not change the project. What was looked at before is not looked at again.',
+    about: 'Looks at the recordings in which a person has to be told from the background: after setBackground, or for a text that is behind the speaker. It works on this device, about two to five times as long as the video is, and does not change the project. What was looked at before is not looked at again.',
     args: {},
     async run() {
       if (longWorkNow) fail('busy', 'the editor is listening or looking at a video. Try again when it is done', 'העורך באמצע עבודה אחרת. נסו שוב כשתסתיים');

@@ -187,30 +187,44 @@ async function followSteps(p, { format, follow = 'main', zoom = 1, clipIds = nul
   const shaped = { ...p };
   if (format) [shaped.outW, shaped.outH] = FORMATS.find(([w, h]) => ratioString(w, h) === format);
   const clips = followable(p).filter(c => !clipIds || clipIds.includes(c.id));
-  const files = new Map();
-  clips.forEach((c) => {
-    const key = mediaKeyOf(c);
-    const [from, to] = shownPart(c);
-    const file = files.get(key) || { type: c.type, from: Infinity, to: 0 };
-    files.set(key, { ...file, from: Math.min(file.from, from), to: Math.max(file.to, to) });
+  // The parts of each recording that are shown. Parts that are close to each other are looked at as one.
+  const spans = [];
+  clips.map(c => ({ key: mediaKeyOf(c), type: c.type, part: shownPart(c), c })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.part[0] - b.part[0])).forEach(({ key, type, part: [from, to], c }) => {
+    const last = spans.at(-1);
+    if (last && last.key === key && from <= last.to + 5000) { last.to = Math.max(last.to, to); last.clips.push(c); } else spans.push({ key, type, from, to, clips: [c] });
   });
-  const total = [...files.values()].reduce((sum, f) => sum + f.to - f.from + 500, 0);
+  const total = spans.reduce((sum, s) => sum + s.to - s.from + 500, 0);
   let done = 0;
   const steps = format && format !== ratioString(p.outW, p.outH) ? [{ operation: 'setFormat', args: { format } }] : [];
   let without = 0;
-  for (const [key, { type, from, to }] of files) {
+  for (const { key, type, from, to, clips: shown } of spans) {
     const seen = await lookForFaces(key, type, from, to, { signal, onProgress: k => onProgress((done + k * (to - from)) / total) });
     done += to - from + 500;
     const part = seenPart(shaped, seen.shape, zoom);
     const path = steadyPath(seen, follow, { x: part.x * 0.17, y: Math.max(part.y * 0.2, 0.06) });
-    clips.filter(c => mediaKeyOf(c) === key).forEach((c) => {
+    shown.forEach((c) => {
       const [a, b] = shownPart(c);
-      const points = pointsOfClip(c, path);
       if (!seen.samples.some(s => s.ms >= a - FACE_STEP_MS && s.ms <= b && s.faces.length)) without++;
-      steps.push({ operation: 'followFace', args: { clipId: c.id, shape: Math.round(seen.shape * 10000) / 10000, points, zoom } });
+      steps.push({ operation: 'followFace', args: { clipId: c.id, shape: Math.round(seen.shape * 10000) / 10000, points: pointsOfClip(c, path), zoom } });
     });
   }
   return { steps, clips: clips.length, without };
+}
+
+/** The same as a part of an automatic edit: only where the frame is narrow and there is somebody to follow. Gives the steps, none if it can't. */
+async function followIfNarrow(p, signal) {
+  if (p.outW >= p.outH * 1.2 || !followable(p).some(c => c.type === 'video')) return [];
+  try {
+    await loadVision('faces', signal);
+    const { steps, clips, without } = await followSteps(p, {}, { signal });
+    return without < clips ? steps : [];
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    console.info('NovaCut: nobody is followed:', e.message);
+    return [];
+  } finally {
+    if (!longWorkNow) VisionEngine.stop();
+  }
 }
 
 const reframeChoice = { follow: 'main', zoom: 1 };
