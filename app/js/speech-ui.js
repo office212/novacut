@@ -11,6 +11,15 @@ const CAPTION_LOOKS = {
   box: { color: '#FFD60A', bgColor: '#000000', stroke: 0, fx: 'none' },
   glow: { color: '#22D3EE', stroke: 0, fx: 'glow' }
 };
+
+/** The fields of a chosen look. 'video' is the one that the video has from its brand or its template. */
+function captionLookArgs(p, look) {
+  if (!p.captionLook) return CAPTION_LOOKS[look] || {};
+  if (look === 'video') return {};
+  const { color, bgColor, stroke, fx, animIn } = captionLayer(0, 1000, '');
+  return { color, bgColor, stroke, fx, animIn, strokeColor: '#000000', ...CAPTION_LOOKS[look] };
+}
+
 const megabytes = (bytes) => `<span dir="ltr">${Math.round(bytes / 1e6)} MB</span>`;
 
 const speechChoice = { language: null, model: {}, look: 'outline', gpu: false, skip: new Set() };
@@ -34,7 +43,7 @@ function updateLongWork() {
   button.classList.toggle('hidden', !now);
   if (!now) return;
   const percent = Math.floor(now.done * 100);
-  const words = t({ download: 'speechDownloading', load: 'speechLoading', listen: 'speechListening', translate: 'translating', look: 'magicLooking', measure: 'measuring', voice: 'autoVoice', edit: 'autoEditing' }[now.stage]);
+  const words = t({ download: 'speechDownloading', load: 'speechLoading', listen: 'speechListening', translate: 'translating', look: 'magicLooking', measure: 'measuring', voice: 'autoVoice', edit: 'autoEditing', faces: 'reframeLooking', person: 'cutoutLooking' }[now.stage]);
   const spent = Date.now() - now.since;
   const left = spent > 8000 && now.done - now.from > 0.01 ? (spent / (now.done - now.from)) * (1 - now.done) : 0;
   button.innerHTML = `<span class="spin">${icon('loader-circle')}</span><span class="mono" dir="ltr">${now.stage === 'load' ? '…' : percent + '%'}</span>`;
@@ -84,7 +93,8 @@ async function longWork(p, title, again, work) {
       problem = message = e instanceof SpeechError ? t(e.key).replace('{detail}', e.message) : t('speechEngineFailed');
     }
   }
-  SpeechEngine.stop(); // it takes a lot of memory
+  SpeechEngine.stop(); // they take a lot of memory
+  VisionEngine.stop();
   const view = document.getElementById('speechProgress');
   longWorkNow = null;
   updateLongWork();
@@ -129,7 +139,7 @@ function useTranscripts(projectId, found, look) {
   const project = state.projects.find(x => x.id === projectId);
   const used = found.filter(r => assetsOf(project).some(a => a.mediaKey === r.mediaKey)); // a clip can be deleted meanwhile too
   const steps = transcriptSteps(used);
-  const done = steps.length && editTogether(steps.concat({ operation: 'captionSpeech', args: CAPTION_LOOKS[look] }), { source: 'automatic', projectId, label: ['Captions from speech', 'כתוביות מהדיבור'] });
+  const done = steps.length && editTogether(steps.concat({ operation: 'captionSpeech', args: captionLookArgs(state.projects.find(x => x.id === projectId) || {}, look) }), { source: 'automatic', projectId, label: ['Captions from speech', 'כתוביות מהדיבור'] });
   if (!done || !done.saved) return null; // a message already says why
   return t('captionsImported').replace('{n}', done.results.at(-1).captionIds.length);
 }
@@ -157,6 +167,8 @@ function openSpeechModal(problem) {
   const p = activeProject();
   if (longWorkNow) { showLongWork(); return; }
   const choice = speechChoice;
+  if (activeProject().captionLook) choice.look = 'video';
+  else if (choice.look === 'video') choice.look = 'outline';
   choice.language = choice.language || (Object.hasOwn(SPOKEN, state.lang) ? state.lang : 'en');
   const all = heardRecordings(p);
   // Music that was added is not listened to, unless it is all there is.
@@ -218,7 +230,7 @@ function openSpeechModal(problem) {
       names.id = 'btnSpeechNames';
       engines.appendChild(names);
 
-      const looks = addSegmented(addGroup(body, t('captionLook')), Object.keys(CAPTION_LOOKS).map(id => [id, t('captionLook_' + id)]), choice.look, (id) => { choice.look = id; draw(); });
+      const looks = addSegmented(addGroup(body, t('captionLook')), [...(p.captionLook ? ['video'] : []), ...Object.keys(CAPTION_LOOKS)].map(id => [id, t('captionLook_' + id)]), choice.look, (id) => { choice.look = id; draw(); });
       looks.id = 'captionLooks';
 
       const chosen = talks.filter(r => !choice.skip.has(r.mediaKey));

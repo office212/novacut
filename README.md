@@ -213,6 +213,32 @@ Press *Media → Clips from a talk*. The editor goes through the transcript and 
 
 The parts are found by *how* things are said: questions, stress, conclusions and pauses. That is not understanding, so listen before you choose. An agent that reads the transcript can choose by meaning.
 
+## Your brand, your frame
+
+<picture>
+  <img src="docs/assets/brand-hebrew.webp" alt="The brand panel in Hebrew beside an end slide with the logo, a name, a sentence, a phone number, a website and a handle in the colors of the brand" width="100%">
+</picture>
+
+- **A brand kit for each client:** logo and its corner, colors, caption style, the speaker's name and title, contact details and an end slide. One press gives a video its kit, and what you add later follows it.
+- **Ready templates** for YouTube, a Reel, a Short, TikTok, a podcast clip, a tutorial and a feed post.
+- **Covers in five designs,** with the sharpest picture and a title from what is said. Drag the title, and change what you like.
+
+<p align="center">
+  <img src="docs/assets/covers-hebrew.webp" alt="One cover in five designs, in Hebrew with an English word and a number: shaded, in a box, on a band, beside the picture and in a frame" width="76%">
+  &nbsp;
+  <img src="docs/assets/templates-phone.webp" alt="The ready templates on a phone, in Hebrew" width="18%">
+</p>
+
+**Follow the speaker.** A wide video becomes 9:16, 4:5 or 1:1 and the frame stays on whoever speaks. It stands still while they do, glides when they move, and jumps where the camera was changed. The movement is a few ordinary keyframes on the timeline, for you to change. Clips from a talk do this by themselves.
+
+**A background without a green screen.** Blur it, or put a color or a picture there. A title can stand behind the speaker.
+
+<p align="center">
+  <img src="docs/assets/background-hebrew.webp" alt="A drawn person in front of a wall, before and after: the wall is blurred, and a Hebrew title stands behind the head" width="90%">
+</p>
+
+Both look at the pictures on your device, with two small models that come with the editor. Finding a person takes about two to five times as long as the video. It is done once for each recording.
+
 ## Work with an AI agent (MCP)
 
 An agent can edit in the NovaCut that is open in your browser, and you see every step on the timeline as it happens. Every edit in the editor is a named operation, and your buttons and the agent call the same ones.
@@ -339,6 +365,8 @@ NovaCut has no server, so there is nowhere to upload to. Opening the editor load
 
 **What is downloaded, and only when you ask for it:** a speech model (80 to 763 MB) or a translation model (640 MB), from huggingface.co. It is checked against its known fingerprint, stays in the browser, and works without a connection. The download tells that site your network address, as any download does, and nothing about your video. If your browser has a translator of its own, the browser may fetch the languages it needs.
 
+**Finding faces and people** happens on the device, with models that are a part of the editor. NovaCut finds *where* a face is, never *whose* it is, and keeps only the outline of the person, beside the recording.
+
 **An AI agent sees your project only after you connect it and say yes.** What it reads then goes wherever that agent runs. [More about that](#work-with-an-ai-agent-mcp).
 
 **Searching for free footage** sends the words of your search to Wikimedia Commons, and brings the pictures it finds from there. It happens only when you press *Search*.
@@ -349,7 +377,7 @@ NovaCut Pro goes further: it has no permission to use the internet at all.
 
 | What you make | Where it is kept |
 | --- | --- |
-| Imported photos, videos and sounds | Your browser's on-device database (IndexedDB) |
+| Imported photos, videos and sounds, and the outlines of people in them | Your browser's on-device database (IndexedDB) |
 | Projects with their captions, transcripts and notes, the change history, your names, rules and saved looks, settings | Your browser's local storage |
 | Speech and translation models | Your browser's cache, until you press *Delete* |
 | Videos, snapshots and backups | Your downloads folder |
@@ -367,8 +395,11 @@ One thing is up to your phone: if Android's own backup is switched on, it may in
 - **The built-in music is synthesized,** not recorded: the editor makes every track in your browser. It is free to use anywhere, and it does not sound like a band in a studio. Your own music files work as before.
 - **Transcripts and translations have mistakes.** Read them before you publish, above all names, quotations and numbers.
 - **The browser's storage has room for about seven hours of captioned speech,** over all projects. The editor tells you when it is full.
-- **Clips from a talk are found by how things are said,** not by what they mean. Listen before you publish one. A vertical clip shows the middle of the picture: if the speaker stands at the side, move the picture yourself.
-- **Magic Edit judges pictures, not meaning.** It prefers the sharp, well lit and moving parts of a recording. It does not recognize faces or speech.
+- **Clips from a talk are found by how things are said,** not by what they mean. Listen before you publish one.
+- **Following the speaker goes by faces.** Somebody who turns away or is very far is not found, and it cannot tell who of two people is speaking: choose the one on the left or on the right.
+- **A background is cut out by a model.** Thin hair, things held in the hand and very fast movement can have a rough edge. Look at the video before you publish.
+- **The first use of speech or of a background needs a connection,** to get the part that runs the models from the editor's own site. After that they work offline.
+- **Magic Edit judges pictures, not meaning.** It prefers the sharp, well lit and moving parts of a recording. It does not listen to speech.
 - **It isn't on Google Play.** The Android apps are APK files on the [releases page](https://github.com/office212/novacut/releases).
 - **The automated tests use Chromium,** at desktop and phone size. Firefox and Safari are not covered.
 
@@ -404,7 +435,7 @@ No. You can add the browser editor to the Home Screen with **Share → Add to Ho
 
 <br>
 
-Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.com/Vanilagy/mediabunny) writes the video files, [Transformers.js](https://github.com/huggingface/transformers.js) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) run the speech models, and the fonts and icons are open source. All of it is served with the editor, and none of it is fetched from elsewhere. The models are not a part of NovaCut: [Whisper](https://github.com/openai/whisper) by OpenAI, as trained for Hebrew by ivrit.ai and as it is, both Apache-2.0, and M2M100 by Meta, MIT. NovaCut Pro is written in Java and uses no third-party libraries.
+Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.com/Vanilagy/mediabunny) writes the video files, [Transformers.js](https://github.com/huggingface/transformers.js) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) run the speech models, and the fonts and icons are open source. All of it is served with the editor, and none of it is fetched from elsewhere. The models are not a part of NovaCut: [Whisper](https://github.com/openai/whisper) by OpenAI, as trained for Hebrew by ivrit.ai and as it is, both Apache-2.0, and M2M100 by Meta, MIT. Two small ones do come with it: [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), MIT, finds faces, and [Robust Video Matting](https://github.com/PeterL1n/RobustVideoMatting), GPL-3.0, cuts out people. NovaCut Pro is written in Java and uses no third-party libraries.
 
 </details>
 
@@ -421,14 +452,14 @@ Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.c
 - **Looks:** 15 of them, from Vivid and Cinema to Noir, Neon, VHS and 8mm Film, on one clip or on all of them.
 - **Color:** brightness, contrast, saturation, warmth, hue, blur, vignette, grain and opacity.
 - **Transitions:** fade, slide, slide up, push, zoom, spin, wipe, iris, dip to black, flash and glitch.
-- **Clips:** keyframes for position, zoom, rotation and opacity with ready-made moves, speed from 0.25× to 4×, reverse, freeze frame, rotate, flip, fill or fit with a blurred background, picture-in-picture and green screen.
-- **Text, shapes and stickers:** titles of several lines in four typefaces with outline, shadow or glow, nine entrances with word-by-word karaoke, exits, subtitles from SRT and WebVTT files, circle, rectangle, arrow, line and 24 emoji.
+- **Clips:** keyframes for position, zoom, rotation and opacity with ready-made moves and six kinds of easing, following the speaker, a new or blurred background without a green screen, speed from 0.1× to 8×, reverse, freeze frame, rotate, flip, fill or fit with a blurred background, picture-in-picture and green screen.
+- **Text, shapes and stickers:** placed, sized, turned and written right on the picture, with keyframes and blend modes; titles of several lines in four typefaces with outline, shadow or glow, nine entrances with word-by-word karaoke, exits, subtitles from SRT and WebVTT files, circle, rectangle, arrow, line and 24 emoji.
 - **Captions:** made from speech in 21 languages, with the time of every word; four styles; a list to correct, split, join, search and replace; names and terms with proofreading; a translation below, from the device, from a file or from an agent; the same style for all of them at once.
-- **Sound:** your own files, with their real waveform; a library of 30 tracks and 12 effects that the editor's synthesizer makes itself; voice-over recording; fades; music that goes down while a video speaks; markers on the beats of a song. A meter shows the level while you play.
+- **Sound:** your own files, with their real waveform; a library of 30 tracks and 29 effects that the editor's synthesizer makes itself; voice-over recording; fades; music that goes down while a video speaks; markers on the beats of a song. A meter shows the level while you play.
 - **Backgrounds:** six animated scenes drawn in code.
 - **Automatic work:** one-press edit, clips from a talk, question cards, a cover with its post text, saved looks, standing rules, and a list where every automatic change is kept or taken back.
 - **Agents:** an MCP server, plans to approve, notes drawn on the picture, and a change history with the time and maker of every edit.
-- **Brand kit:** your business name and phone number, added as a title near the bottom of the picture.
+- **Brand kits:** one for each client, with a logo, colors, caption style, the speaker's name and an end slide; seven templates; covers in five designs.
 - **Out:** video at 30 or 60 frames a second, the soundtrack alone as WAV, the titles as SRT, a PNG of the current frame at full size, and project backups.
 
 </details>

@@ -578,7 +578,7 @@ test('a logo that was chosen in another tab is known here too, and stays', async
   await expect.poll(() => page.evaluate(() => state.brand.logoKey)).toBe(key);
   await shelf(page, 'brand');
   await page.locator('#btnApplyBrandKit').click();
-  expect(await other.evaluate(() => JSON.parse(localStorage.getItem('novacut_brand')).logoKey)).toBe(key);
+  expect(await other.evaluate(() => JSON.parse(localStorage.getItem('novacut_brands')).list[0].logoKey)).toBe(key);
 });
 
 test('the first own picture is seen even if the playhead was further on', async ({ page }) => {

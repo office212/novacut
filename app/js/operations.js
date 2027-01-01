@@ -137,6 +137,7 @@ function runWhole(p, step, i, count) {
   const before = beforeStep(p);
   const done = runStep(p, step, i, count);
   afterStep(p, before);
+  keepBrandTogether(p);
   return done;
 }
 

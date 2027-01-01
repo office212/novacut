@@ -11,6 +11,8 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
   };
 }
 
+/** How to scroll somewhere: gliding, or at once for whoever asked their device for less motion. */
+const glide = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
 // Escapes user text before it goes into an HTML template.
 function esc(value) {

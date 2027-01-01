@@ -44,7 +44,7 @@ function projectSummary(p) {
     clips: list('clips', main.concat(inOrder(p.clips.filter(c => c.pip))), c => ({
       id: c.id, type: c.type, name: short(c.name), ...(c.pip ? { pip: true } : { index: main.indexOf(c) }), ...span(c),
       ...(playsFile(c, 'clip') ? { srcStartMs: c.srcStartMs || 0 } : {}), ...(mediaKeyOf(c) ? { mediaKey: mediaKeyOf(c) } : {}),
-      ...unusual(c, { speed: 1, volume: 1, muted: false, filter: 'none', transitionIn: 'none', splitMode: 'none', reversed: false, freezeFrame: false, chromaKey: false }),
+      ...unusual(c, { speed: 1, volume: 1, muted: false, filter: 'none', transitionIn: 'none', splitMode: 'none', reversed: false, freezeFrame: false, chromaKey: false, back: 'keep' }),
       ...(c.keyframes && c.keyframes.length ? { keyframes: c.keyframes.length } : {})
     })),
     texts: list('texts', inOrder((p.textLayers || []).filter(tl => !tl.caption)), tl => ({ id: tl.id, text: short(tl.text), ...span(tl) })),

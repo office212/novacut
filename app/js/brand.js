@@ -2,15 +2,13 @@
  * BRAND: the logo, a branded opening and ending, and the before and after pair
  ********************************************************************/
 const CARD_MS = 3000; // how long the opening, the ending and each photo of a pair are shown
-const BRAND_WHITE = '#FFFFFF';
-const BRAND_ACCENT = '#FF7A1A';
 
 /** The media key of the logo, or '' if there is none or its file is gone. */
 function brandLogo() {
   return missingMedia.has(state.brand.logoKey) ? '' : state.brand.logoKey;
 }
 
-/** Keeps a picture as the logo of every project. */
+/** Keeps a picture as the logo of the brand kit in use. */
 async function setBrandLogo(file) {
   const key = uid();
   const url = URL.createObjectURL(file);
@@ -19,8 +17,9 @@ async function setBrandLogo(file) {
     // Without its file it would be gone the next time.
     if (kept.imgData) throw new Error('not stored');
     const old = state.brand.logoKey;
-    state.brand.logoKey = key;
+    Object.assign(state.brand, { logoKey: key, logoShape: 0 });
     saveBrand();
+    await measureLogo(state.brand);
     deleteUnusedMediaKey(old);
     showToast(t('logoSaved'));
   } catch (e) {
@@ -29,10 +28,6 @@ async function setBrandLogo(file) {
   } finally {
     URL.revokeObjectURL(url);
   }
-}
-
-function saveBrand() {
-  try { localStorage.setItem('novacut_brand', JSON.stringify(state.brand)); } catch (e) {}
 }
 
 /**
@@ -50,12 +45,9 @@ function logoClip(p, imgKey, shape, startMs, size, bottom) {
 }
 
 /** The name over the beginning of the video, and a dark card with everything at its end. */
-async function addOpeningAndEnding() {
-  const logo = brandLogo();
-  const url = logo && await mediaUrl(logo);
-  const picture = url && await loadElement(new Image(), 'load', url).catch(() => null);
-  const logoShape = picture && Math.max(0.02, Math.min(50, picture.naturalWidth / picture.naturalHeight || 1));
-  if (edit('addBrandCards', picture ? { logoShape } : {})) showToast(t('brandAdded'));
+function addOpeningAndEnding() {
+  const kit = state.brand;
+  withLogo(kit, () => { if (edit('addBrandCards', { brandId: kit.id })) showToast(t('brandAdded')); });
 }
 
 /** Compares two photos and puts them on the timeline one after the other, each with its label. */

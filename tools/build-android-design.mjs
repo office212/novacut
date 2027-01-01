@@ -102,7 +102,11 @@ function writeStudio() {
   // Texts stay keys here, "@demoReel" for example: the app has them in every language.
   const NAMES = { he: new Proxy({}, { get: (_, key) => `@${String(key)}` }) };
   const from = (files, names) => JSON.parse(vm.runInNewContext(`${files.map(f => read(`app/js/${f}.js`)).join('\n')}\n;JSON.stringify({ ${names} })`, { I18N: NAMES }));
-  const { SCALES, KITS, VOICES, MUSIC_TRACKS, MUSIC_CATEGORIES, SFX_LIST } = from(['music'], 'SCALES, KITS, VOICES, MUSIC_TRACKS, MUSIC_CATEGORIES, SFX_LIST');
+  const music = from(['music'], 'SCALES, KITS, VOICES, MUSIC_TRACKS, MUSIC_CATEGORIES, SFX_LIST');
+  const { SCALES, KITS, VOICES, MUSIC_TRACKS, MUSIC_CATEGORIES } = music;
+  // The effects that Synth.java can make.
+  const made = ['whoosh', 'swipe', 'riser', 'impact', 'pop', 'ding', 'sparkle', 'click', 'shutter', 'glitch', 'notify', 'heartbeat'];
+  const SFX_LIST = music.SFX_LIST.filter(fx => made.includes(fx.id)).map(({ id, ms }) => ({ id, ms }));
   const { MAGIC_STYLES, MAGIC_LENGTHS, MAGIC_MOVING } = from(['magic'], 'MAGIC_STYLES, MAGIC_LENGTHS, MAGIC_MOVING');
   const { LOOKS, TRANSITIONS } = from(['render'], 'LOOKS, TRANSITIONS');
   const { MOTION_PRESETS } = from(['motion'], 'MOTION_PRESETS');

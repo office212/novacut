@@ -11,6 +11,7 @@ async function open(page) {
   await expect(page.locator('#viewEditor')).toBeVisible();
   await page.evaluate(() => document.fonts.load(textFont({}, 30), 'אa').then(() => {})); // lines are broken by their width in this font
   await page.evaluate(() => {
+    Object.assign(state.brand, { name: 'Studio', phone: '050-0000000', website: 'example.com' });
     const p = activeProject();
     const clip = (id, type, durationMs, extra) => Object.assign(newMediaClip(type, { name: id }, { durationMs, transitionIn: 'none' }, {}), { id }, extra);
     Object.assign(p, {
@@ -99,6 +100,9 @@ const CASES = {
   addZoom: [{ clipId: 'scene', fromMs: 1000, toMs: 3000, scale: 1.4 }, (p) => {
     expect(byId(p, 'scene').keyframes.map((k) => [k.t, k.scale])).toEqual([[1000, 1], [1300, 1.4], [2700, 1.4], [3000, 1]]);
   }],
+  setLayerPose: [{ layerId: 'title', posX: 0.2, scale: 2, rotation: 15 }, (p) => expect(byId(p, 'title')).toMatchObject({ posX: 0.2, sizeSp: 60, rotation: 15 })],
+  setLayerKeyframe: [{ layerId: 'arrow', offsetMs: 1000, posX: 0.9, ease: 'out' }, (p) => expect(byId(p, 'arrow').keyframes).toEqual([{ t: 1000, posX: 0.9, posY: 0.5, scale: 1, rotation: 0, opacity: 1, ease: 'out' }])],
+  removeLayerKeyframe: [{ layerId: 'title' }, (p) => { expect(byId(p, 'title').keyframes).toBeUndefined(); expect(byId(p, 'title').posX).toBe(0.1); }, [{ operation: 'setLayerKeyframe', args: { layerId: 'title', offsetMs: 0, posX: 0.1 } }, { operation: 'setLayerKeyframe', args: { layerId: 'title', offsetMs: 900, posX: 0.7 } }]],
   addText: [{ text: 'שלום 2027!', startMs: 300 }, (p) => expect(p.textLayers.at(-1)).toMatchObject({ text: 'שלום 2027!', startMs: 300, durationMs: 3000, font: 'sans' })],
   updateText: [{ textId: 'title', text: 'New', color: '#00FF00' }, (p) => expect(byId(p, 'title')).toMatchObject({ text: 'New', color: '#00FF00', sizeSp: 30 })],
   addCaptions: [{ captions: [{ text: 'one', startMs: 2000, durationMs: 300 }, { text: 'שתיים', startMs: 2300, durationMs: 400 }] }, (p) => {
@@ -148,6 +152,23 @@ const CASES = {
   setFormat: [{ format: '16:9' }, (p) => expect([p.outW, p.outH]).toEqual([1920, 1080])],
   renameProject: [{ name: ' שיעור 5 ' }, (p) => expect(p.name).toBe('שיעור 5')],
   removeAsset: [{ mediaKey: 'film' }, (p) => expect(p.clips.map((c) => c.id)).toEqual(['scene', 'photo', 'small'])],
+  followFace: [{ clipId: 'video', shape: 1, points: [{ offsetMs: 0, x: 0.2, y: 0.5 }, { offsetMs: 2000, x: 0.8, y: 0.5 }] }, (p) => {
+    const c = p.clips.find((x) => x.id === 'video');
+    expect(c.fit).toBe('fill');
+    expect(c.keyframes.map((k) => [k.t, Math.sign(k.posX)])).toEqual([[0, 1], [2000, 1], [2700, -1]]);
+  }],
+  setBackground: [{ clipId: 'photo', back: 'color', color: '#112233' }, (p) => expect(p.clips.find((x) => x.id === 'photo')).toMatchObject({ back: 'color', backColor: '#112233' })],
+  useTemplate: [{ template: 'podcast', title: 'על מה מדברים' }, (p) => {
+    expect([p.outW, p.outH, p.template]).toEqual([1080, 1080, 'podcast']);
+    expect(p.textLayers.find((l) => l.part === 'title')).toMatchObject({ text: 'על מה מדברים', startMs: 0, whole: true });
+    expect(p.captionLook).toMatchObject({ animIn: 'none', posY: 0.84 }); // the brand has captions of its own
+    expect(p.clips.find((c) => c.type === 'video' && !c.pip).fit).toBe('blur');
+  }],
+  applyBrand: [{}, (p) => {
+    expect(p.brand).toMatchObject({ main: '#FF7A1A', text: '#FFFFFF', font: 'sans' });
+    expect(byId(p, 'title')).toMatchObject({ color: '#FFFFFF', font: 'sans' });
+    expect(p.captionLook).toMatchObject({ color: '#FFFFFF', stroke: 2.5 });
+  }],
   addBrandCards: [{}, (p) => {
     expect(p.clips.at(-1)).toMatchObject({ type: 'color', startMs: 12000, durationMs: 3000 });
     expect(p.textLayers.filter((l) => l.startMs >= 12000).map((l) => l.startMs)).toEqual([12000, 12200, 12400]);

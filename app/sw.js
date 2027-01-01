@@ -3,7 +3,7 @@
 // browser downloads the new copy in the background and the next visit uses it.
 
 // <generated> by tools/build-sw.mjs (npm run build). Don't edit by hand.
-const CACHE_VERSION = 'novacut-v96.8.0-3a1d09dbc6';
+const CACHE_VERSION = 'novacut-v96.9.0-9a435e1153';
 const PRECACHE = [
   './',
   './css/editor.css',
@@ -33,10 +33,13 @@ const PRECACHE = [
   './js/agent-tools.js',
   './js/audio.js',
   './js/auto.js',
+  './js/brand-kits.js',
   './js/brand.js',
   './js/caption-editor.js',
   './js/caption-words.js',
   './js/captions.js',
+  './js/cover.js',
+  './js/cutout.js',
   './js/cuts.js',
   './js/edit-ops.js',
   './js/export.js',
@@ -61,6 +64,7 @@ const PRECACHE = [
   './js/plans.js',
   './js/platform.js',
   './js/post.js',
+  './js/reframe.js',
   './js/render.js',
   './js/review.js',
   './js/rules.js',
@@ -70,20 +74,25 @@ const PRECACHE = [
   './js/speech-models.js',
   './js/speech-ui.js',
   './js/speech.js',
+  './js/stage.js',
   './js/state.js',
   './js/stock.js',
+  './js/templates.js',
   './js/timeline.js',
   './js/transcript.js',
   './js/translate.js',
   './js/ui.js',
   './js/version.js',
+  './js/vision.js',
   './js/voice-clean.js',
   './js/voice-dsp.js',
   './js/zooms.js',
   './manifest.webmanifest',
   './vendor/capacitor.js',
+  './vendor/face-finder.onnx',
   './vendor/media-engine.js',
   './vendor/speech-engine.js',
+  './vendor/vision-engine.js',
 ];
 // </generated>
 

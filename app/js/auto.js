@@ -38,7 +38,7 @@ function polishSpeech(draft, pace, { voices = {}, captions = true, tidy = true, 
   const house = houseLook();
   const known = new Set(assetsOf(draft.project).map(a => a.mediaKey));
   Object.entries(voices).forEach(([mediaKey, settings]) => { if (known.has(mediaKey) && !(draft.project.voices || {})[mediaKey]) draft.do('cleanVoice', { mediaKey, ...settings }); });
-  if (captions && spokenWords(draft.project).length) draft.do('captionSpeech', { ...CAPTION_LOOKS[how.captions.look], maxWords: how.captions.maxWords, ...(small ? { sizeSp: 26, posY: 0.74 } : {}) });
+  if (captions && spokenWords(draft.project).length) draft.do('captionSpeech', { ...(draft.project.captionLook ? {} : CAPTION_LOOKS[how.captions.look]), maxWords: how.captions.maxWords, ...(small ? { sizeSp: 26, posY: 0.74, ...draft.project.captionLook } : {}) });
   if (house) styleSteps(draft.project, house, { music: false }).forEach(x => draft.do(x.operation, x.args));
   if (!spokenWords(draft.project).length) return;
   findZooms(draft.project, { style: how.zooms }).forEach(z => draft.do('addZoom', zoomSteps([z])[0].args));
@@ -79,6 +79,7 @@ async function autoEdit(p, { kind, pace, listen = null }, now) {
   step('measure');
   await measureLevels(p, { signal, onProgress: done => step('measure', done) }).catch((e) => { if (e.name === 'AbortError') throw e; });
   const voices = await measureVoices(p, now);
+  const following = kind === 'clips' ? [] : await followIfNarrow(p, signal);
   await exportEnds();
   step('edit');
   await document.fonts.load(textFont({}, 30), 'אa').catch(() => {}); // the lines are measured
@@ -92,12 +93,13 @@ async function autoEdit(p, { kind, pace, listen = null }, now) {
     for (const [i, moment] of moments.entries()) {
       if (signal.aborted) throw stopped();
       step('edit', i / moments.length);
-      const made = await makeClip(p, moment, { pace, voices });
+      const made = await makeClip(p, moment, { pace, voices, signal });
       if (!made) break;
       clips.push(made);
     }
     return { clips };
   }
+  following.forEach(x => draft.do(x.operation, x.args));
   polishSpeech(draft, pace, { voices, small: p.outH > p.outW });
   const [best] = findMoments(draft.project, { length: 'short', count: 1 });
   if (best && !p.post) draft.do('setPost', { title: best.title.slice(0, 100), text: postFor(best, spokenWords(draft.project), spokenWords(draft.project)) });
@@ -278,7 +280,7 @@ function openMomentsModal() {
         for (const [i, m] of list.entries()) {
           if (now.signal.aborted) throw stopped();
           now.step('edit', i / list.length);
-          const made = await makeClip(p, m, { format, hookFirst, card: card && m.question ? { text: m.question, from: 'talk' } : null, pace: autoChoice.pace, voices });
+          const made = await makeClip(p, m, { format, hookFirst, card: card && m.question ? { text: m.question, from: 'talk' } : null, pace: autoChoice.pace, voices, signal: now.signal });
           if (!made) break;
           clips.push(made);
         }

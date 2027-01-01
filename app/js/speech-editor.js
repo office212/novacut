@@ -338,7 +338,7 @@ function followSpokenWord() {
   const box = document.getElementById('shelfBody');
   if (state.playing && box.scrollHeight > box.clientHeight) {
     const [inner, outer] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
-    if (inner.top < outer.top + 90 || inner.bottom > outer.bottom - 30) box.scrollBy({ top: inner.top - outer.top - outer.height / 2, behavior: 'smooth' });
+    if (inner.top < outer.top + 90 || inner.bottom > outer.bottom - 30) box.scrollBy({ top: inner.top - outer.top - outer.height / 2, behavior: glide() });
   }
 }
 

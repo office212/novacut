@@ -3,6 +3,34 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [96.9.0] - 2027-01-01
+
+### Added
+- **Web: edit on the picture.** Drag, resize and turn titles, shapes and pictures in picture right on the preview, or with the keyboard. Double-click a title to write in it where it stands.
+- **Web: brand kits, one for each client.** A kit has the names, the logo and its corner, three colors, a typeface, the style of the captions and the end slide. One press gives it all to a video, and titles, captions, question cards and covers that you add later follow it. Change the kit and press again to update the video.
+- **Web: ready templates** for YouTube, a Reel, a Short, TikTok, a podcast clip, a tutorial and a feed post: the shape of the picture, a title in its place, the place, size and style of the captions, and your brand. Start one from the home screen, or give one to the open video from the library.
+- **Web: covers in five designs,** in the colors, letters and logo of your brand. The title is suggested from what is said, the picture is the sharpest one, and you can change all of it: drag the title on the cover, or use the sliders.
+- **Web: follow the speaker.** A wide video becomes 9:16, 4:5 or 1:1 and the frame stays on whoever speaks: still while they are still, gliding when they move, and jumping where the camera was changed. You choose whom to follow and how close. It looks for faces on your device, and the movement is made of ordinary keyframes that you can change.
+- Web: clips from a talk, and the automatic edit of a tall video, follow the speaker.
+- **Web: the background without a green screen.** Blur what is behind a person, put a color or a picture there, or take it away from a picture in picture. A title can stand behind the speaker. The person is found on your device, once for each recording, and the preview and the exported video use the same outline. An export finds what was not found yet.
+- Web: one choice in the format menu sets how all clips fit in the frame. The blurred back now fills the whole frame wherever you move, turn or shrink the picture, draws faster, and is the same in the preview and in an export of any size.
+- Web: on the timeline, a logo or another picture in picture no longer hides the clips under it.
+- Web: the end slide stays last when you add clips, and the logo stays for the whole video.
+- Web: titles and shapes move too. They have keyframes like clips, and every movement between two keyframes has its own easing: even, soft, slow start, slow end, a little too far and back, or a jump.
+- Web: blend modes and opacity for titles, shapes, small pictures and split screens.
+- Web: 17 more sound effects, such as applause, rain, typing and a drum roll, sorted by kind.
+- Web: speeds from 0.1x to 8x. Below 0.25x and above 4x a video is silent, in the preview and in the exported file.
+- Web, for agents: `applyBrand` and the tool `brands`, `useTemplate`, covers with `setPost` and the tool `coverIdeas`, `followFace` and the tool `followSpeaker`, `setBackground` and the tool `cutOutPeople`, `setLayerPose`, `setLayerKeyframe` and `removeLayerKeyframe`.
+
+### Changed
+- Web: a new brand kit is empty. The sample name, phone and website never get into a video.
+
+### Fixed
+- Web: the editor no longer glides to a panel or a caption if your device is set to less motion. It goes there at once.
+- Web: a cut in the middle of a soft movement no longer changes how it looks.
+
 ## [96.8.0] - 2027-01-01
 
 ### Added
@@ -308,7 +336,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.8.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.9.0...HEAD
+[96.9.0]: https://github.com/office212/novacut/compare/v96.8.0...v96.9.0
 [96.8.0]: https://github.com/office212/novacut/compare/v96.7.0...v96.8.0
 [96.7.0]: https://github.com/office212/novacut/compare/v96.6.0...v96.7.0
 [96.6.0]: https://github.com/office212/novacut/compare/v96.5.0...v96.6.0

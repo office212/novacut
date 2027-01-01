@@ -2,7 +2,43 @@
  * 7. REAL-TIME CANVAS VIDEO PREVIEW + TRANSFORM GIZMO + SAFE GRID
  ********************************************************************/
 let chromaScale = 1;
+let personOnly = false; // while the people are drawn again, over what stands behind them
 let exportPictures = null; // clip id -> canvas: the decoded pictures of this frame, during a fast export
+
+// How colors mix with what is under them.
+const BLENDS = { normal: 'source-over', multiply: 'multiply', screen: 'screen', overlay: 'overlay', darken: 'darken', lighten: 'lighten', add: 'lighter', softLight: 'soft-light', hardLight: 'hard-light', difference: 'difference', color: 'color', luminosity: 'luminosity' };
+const BLEND_IDS = Object.keys(BLENDS);
+const sheets = []; // canvases as large as the frame, for what is drawn apart first. One inside another takes the next
+let sheetsInUse = 0;
+
+/** Draws on a canvas of its own, as large as the frame, and then lays that over the frame with finish(ctx, sheet). */
+function onSheet(ctx, draw, finish) {
+  const n = sheetsInUse++;
+  const sheet = sheets[n] || (sheets[n] = document.createElement('canvas'));
+  const { width, height } = ctx.canvas;
+  if (sheet.width !== width || sheet.height !== height) { sheet.width = width; sheet.height = height; }
+  const own = sheet.getContext('2d');
+  own.setTransform(1, 0, 0, 1, 0, 0);
+  own.clearRect(0, 0, width, height);
+  own.setTransform(ctx.getTransform());
+  try {
+    own.save();
+    draw(own);
+    own.restore();
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    finish(ctx, sheet);
+    ctx.restore();
+  } finally {
+    sheetsInUse = n;
+  }
+}
+
+/** Draws something so that its colors mix with what is there. */
+function blended(ctx, blend, draw) {
+  if (!blend || blend === 'normal' || !Object.hasOwn(BLENDS, blend)) { draw(ctx); return; }
+  onSheet(ctx, draw, (out, sheet) => { out.globalCompositeOperation = BLENDS[blend]; out.drawImage(sheet, 0, 0); });
+}
 
 /** Shown instead of a file that is still loading, or that can't be found any more. */
 function drawMissingMedia(ctx, c, W, H) {
@@ -123,38 +159,74 @@ function buildCssFilter(c, forceOriginal = false, px = 1) {
   return parts.join(' ') || 'none';
 }
 
-function drawClipVisual(ctx, c, sourceMs, W, H) {
+const sizeOfMedia = (media) => [media.videoWidth || media.naturalWidth || media.width, media.videoHeight || media.naturalHeight || media.height];
+
+/** The picture of a photo or a video at a moment of its file, with what is taken out of it already gone. Null while it loads. */
+function clipPicture(c, sourceMs, W, H, forceOriginal) {
+  const media = c.type === 'video' ? (exportPictures ? exportPictures.get(c.id) : clipVideo(c, sourceMs)) : clipImage(c);
+  if (!media || forceOriginal) return media || null;
+  if (!c.chromaKey) return personOnly || changesBack(c) ? withoutBack(c, sourceMs, media, W, H, personOnly) : media;
+  const [mw, mh] = sizeOfMedia(media);
+  const k = Math.min(1, Math.max(W / mw, H / mh) * chromaScale); // no larger than it is shown
+  return keyedOut(Math.max(1, Math.round(mw * k)), Math.max(1, Math.round(mh * k)), (ctx, w, h) => ctx.drawImage(media, 0, 0, w, h));
+}
+
+/** Draws something on a canvas of this size and takes what is green out of it. */
+function keyedOut(w, h, draw) {
+  if (!_chromaCanvas) {
+    _chromaCanvas = document.createElement('canvas');
+    _chromaCtx = _chromaCanvas.getContext('2d', { willReadFrequently: true });
+  }
+  if (_chromaCanvas.width !== w || _chromaCanvas.height !== h) { _chromaCanvas.width = w; _chromaCanvas.height = h; }
+  _chromaCtx.clearRect(0, 0, w, h);
+  draw(_chromaCtx, w, h);
+  applyChromaKey(_chromaCanvas, w, h);
+  return _chromaCanvas;
+}
+
+const BACKDROP_PX = 108; // the short side of the blurred copy
+let backdropCanvas = null;
+/**
+ * A picture, large and out of focus, for behind the whole one. It is made small, always at the same size, and then
+ * stretched: this is fast, and the same in the preview and in an export of any size.
+ */
+function backdropOf(media, W, H) {
+  const k = BACKDROP_PX / Math.min(W, H);
+  const [w, h] = [Math.round(W * k), Math.round(H * k)];
+  backdropCanvas = backdropCanvas || document.createElement('canvas');
+  if (backdropCanvas.width !== w || backdropCanvas.height !== h) { backdropCanvas.width = w; backdropCanvas.height = h; }
+  const ctx = backdropCanvas.getContext('2d');
+  const [mw, mh] = sizeOfMedia(media);
+  const cover = Math.max(w / mw, h / mh) * 1.18;
+  ctx.clearRect(0, 0, w, h);
+  ['brightness(62%)', `blur(${(BACKDROP_PX * 0.045).toFixed(2)}px) brightness(62%)`].forEach((filter) => { // the first is for the edges, where a blur lets through
+    ctx.filter = filter;
+    ctx.drawImage(media, (w - mw * cover) / 2, (h - mh * cover) / 2, mw * cover, mh * cover);
+  });
+  ctx.filter = 'none';
+  return backdropCanvas;
+}
+
+/** Whether a clip has that copy of itself behind it, as large as the frame wherever the picture itself is. */
+const hasBackdrop = (c) => c.fit === 'blur' && (c.type === 'image' || c.type === 'video') && !isFreeOverlay(c) && !replacesBack(c);
+
+/** Only the person of a clip, where they are in it, and nothing around them. */
+function drawPersonOnly(ctx, c, localMs, W, H) {
+  personOnly = true;
+  try { drawSingleClipContent(ctx, c, localMs, W, H); } finally { personOnly = false; }
+}
+
+function drawClipVisual(ctx, c, sourceMs, W, H, forceOriginal = false) {
   if (c.type === 'color') {
     ctx.fillStyle = c.src || '#6366F1';
     ctx.fillRect(0, 0, W, H);
   } else if (c.type === 'image' || c.type === 'video') {
-    const isVideo = c.type === 'video';
-    const media = isVideo ? (exportPictures ? exportPictures.get(c.id) : clipVideo(c, sourceMs)) : clipImage(c);
-    if (media) {
-      const mw = media.videoWidth || media.naturalWidth || media.width;
-      const mh = media.videoHeight || media.naturalHeight || media.height;
-      const place = (scale) => ctx.drawImage(media, (W - mw * scale) / 2, (H - mh * scale) / 2, mw * scale, mh * scale);
-      const cover = Math.max(W / mw, H / mh);
-      if (!c.fit || c.fit === 'fill') {
-        place(cover);
-      } else {
-        if (c.fit === 'blur') {
-          // The same picture, large and out of focus, fills what the whole picture leaves empty.
-          const m = ctx.getTransform();
-          const own = ctx.filter && ctx.filter !== 'none' ? ctx.filter + ' ' : '';
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(0, 0, W, H);
-          ctx.clip();
-          ctx.filter = `${own}blur(${(Math.min(W, H) * 0.045 * Math.hypot(m.a, m.b)).toFixed(2)}px) brightness(62%)`;
-          place(cover * 1.18);
-          ctx.restore();
-        }
-        place(Math.min(W / mw, H / mh));
-      }
-    } else {
-      drawMissingMedia(ctx, c, W, H);
-    }
+    const media = clipPicture(c, sourceMs, W, H, forceOriginal);
+    if (!media) { if (!personOnly) drawMissingMedia(ctx, c, W, H); return; }
+    const [mw, mh] = sizeOfMedia(media);
+    const scale = (!c.fit || c.fit === 'fill' ? Math.max : Math.min)(W / mw, H / mh);
+    if (c.fit === 'blur' && isFreeOverlay(c) && !personOnly) ctx.drawImage(backdropOf(media, W, H), 0, 0, W, H);
+    ctx.drawImage(media, (W - mw * scale) / 2, (H - mh * scale) / 2, mw * scale, mh * scale);
   } else {
     drawProceduralScene(ctx, c.scenePreset || 'neonCity', sourceMs, W, H);
   }
@@ -164,9 +236,15 @@ function drawSingleClipContent(ctx, c, localMs, W, H, forceOriginal = false) {
   ctx.save();
   const m = ctx.getTransform();
   const pose = clipPose(c, localMs);
-  ctx.filter = buildCssFilter(c, forceOriginal, Math.hypot(m.a, m.b));
+  const sourceMs = clipSourceMs(c, localMs);
   // Multiply: a transition may already be fading this clip in.
   ctx.globalAlpha *= pose.opacity;
+  if (replacesBack(c) && !personOnly && !forceOriginal && !isFreeOverlay(c) && (c.chromaKey || isCutOutNow(c))) drawNewBack(ctx, c, W, H);
+  ctx.filter = personOnly ? 'none' : buildCssFilter(c, forceOriginal, Math.hypot(m.a, m.b));
+  if (hasBackdrop(c) && !personOnly) {
+    const media = clipPicture(c, sourceMs, W, H, true);
+    if (media) ctx.drawImage(backdropOf(media, W, H), 0, 0, W, H);
+  }
 
   const cx = W / 2 + pose.posX * (W / 2);
   const cy = H / 2 + pose.posY * (H / 2);
@@ -180,29 +258,14 @@ function drawSingleClipContent(ctx, c, localMs, W, H, forceOriginal = false) {
   ctx.scale(pose.scale, pose.scale);
   ctx.translate(-W / 2, -H / 2);
 
-  const sourceMs = clipSourceMs(c, localMs);
-
-  if (c.chromaKey && !forceOriginal) {
-    const cw = Math.max(1, Math.round(W * chromaScale));
-    const ch = Math.max(1, Math.round(H * chromaScale));
-    if (!_chromaCanvas) {
-      _chromaCanvas = document.createElement('canvas');
-      _chromaCtx = _chromaCanvas.getContext('2d', { willReadFrequently: true });
-    }
-    if (_chromaCanvas.width !== cw || _chromaCanvas.height !== ch) {
-      _chromaCanvas.width = cw;
-      _chromaCanvas.height = ch;
-    }
-    _chromaCtx.clearRect(0, 0, cw, ch);
-    drawClipVisual(_chromaCtx, c, sourceMs, cw, ch);
-    applyChromaKey(_chromaCanvas, cw, ch);
-    ctx.drawImage(_chromaCanvas, 0, 0, W, H);
+  if (c.chromaKey && !forceOriginal && c.type !== 'image' && c.type !== 'video') {
+    ctx.drawImage(keyedOut(Math.max(1, Math.round(W * chromaScale)), Math.max(1, Math.round(H * chromaScale)), (own, w, h) => drawClipVisual(own, c, sourceMs, w, h)), 0, 0, W, H);
   } else {
-    drawClipVisual(ctx, c, sourceMs, W, H);
+    drawClipVisual(ctx, c, sourceMs, W, H, forceOriginal);
   }
   ctx.restore();
 
-  if (forceOriginal || isFreeOverlay(c)) return; // those two would cover the whole frame, not only the clip
+  if (forceOriginal || personOnly || isFreeOverlay(c)) return; // those two would cover the whole frame, not only the clip
   const dark = Math.max(c.filter === 'vignette' || c.filter === 'noir' ? 0.78 : c.filter === 'cinema' ? 0.45 : 0, c.vignette || 0);
   if (dark > 0) {
     const rad = Math.max(W, H) * 0.65;
@@ -289,31 +352,6 @@ function drawTransition(ctx, tr, k, drawOut, drawIn, W, H) {
     ctx.translate((Math.sin(k * 30) * (1 - k)) * 22, 0);
   }
   drawIn();
-  ctx.restore();
-}
-
-function drawTransformGizmo(ctx, x, y, w, h) {
-  ctx.save();
-  ctx.strokeStyle = '#FF6B35';
-  ctx.lineWidth = 2;
-  ctx.setLineDash([5, 4]);
-  ctx.strokeRect(x, y, w, h);
-  ctx.setLineDash([]);
-
-  // 4 Corner Resize Handles
-  const corners = [
-    [x, y], [x + w, y],
-    [x, y + h], [x + w, y + h]
-  ];
-  ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = '#FF7A1A';
-  ctx.lineWidth = 2;
-  corners.forEach(([cx, cy]) => {
-    ctx.beginPath();
-    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  });
   ctx.restore();
 }
 
@@ -443,7 +481,6 @@ function wordPlaces(ctx, line, direction) {
   return places;
 }
 
-/** One title, at a moment inside it: its entrance, its exit, and its style. */
 // A card says whose question it is, and never a name.
 const CARD_WORDS = {
   viewer: { he: 'שאלת צופה', en: 'Viewer question', es: 'Pregunta de un espectador', fr: 'Question d’un spectateur', de: 'Frage aus dem Publikum' },
@@ -470,18 +507,20 @@ function drawQuestionCard(ctx, tl, box) {
   ctx.roundRect(-w / 2, top, w, h, box.fontPx * 0.55);
   ctx.fill();
   ctx.shadowColor = 'transparent';
-  ctx.fillStyle = '#FF7A1A';
+  const accent = /^#[0-9a-f]{6}$/i.test(tl.accent || '') ? tl.accent : '#FF7A1A';
+  ctx.fillStyle = accent;
   const x = rtl ? w / 2 - pad - labelW : -w / 2 + pad;
   ctx.beginPath();
   ctx.roundRect(x, top + pad * 0.6, labelW, small * 1.7, small * 0.85);
   ctx.fill();
-  ctx.fillStyle = '#1A0E02';
+  ctx.fillStyle = accent === '#FF7A1A' ? '#1A0E02' : inkOn(accent);
   ctx.direction = rtl ? 'rtl' : 'ltr';
   ctx.fillText(label, x + labelW / 2, top + pad * 0.6 + small * 0.9);
   ctx.font = font;
 }
 
-function drawTextLayer(ctx, tl, localMs, W, H, selected) {
+/** One title, at a moment inside it: its place, its entrance, its exit, and its style. */
+function drawTextLayer(ctx, tl, localMs, W, H) {
   let alpha = 1, dy = 0, scale = 1;
   let shownText = tl.text;
   const animIn = tl.animIn || 'none';
@@ -509,11 +548,14 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
   const box = measureTextLayer(ctx, tl, H, shownText);
   const { fontPx, lines, lineH } = box;
   const m = ctx.getTransform();
-  const px = Math.hypot(m.a, m.b); // shadows are measured in canvas pixels
+  const pose = clipPose(tl, localMs);
+  const px = Math.hypot(m.a, m.b) * pose.scale; // shadows are measured in canvas pixels
   ctx.save();
-  ctx.translate((tl.posX || 0.5) * W, (tl.posY || 0.5) * H + dy);
-  ctx.scale(scale, scale);
-  ctx.globalAlpha = alpha;
+  ctx.translate(pose.posX * W, pose.posY * H);
+  if (pose.rotation) ctx.rotate((pose.rotation * Math.PI) / 180);
+  ctx.translate(0, dy);
+  ctx.scale(scale * pose.scale, scale * pose.scale);
+  ctx.globalAlpha = alpha * pose.opacity;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
@@ -572,9 +614,6 @@ function drawTextLayer(ctx, tl, localMs, W, H, selected) {
   } else {
     drawLines(color);
   }
-  ctx.shadowColor = 'transparent';
-
-  if (selected) drawTransformGizmo(ctx, -box.w / 2 - 18, -box.h / 2 - 8, box.w + 36, box.h + 16);
   ctx.restore();
 }
 
@@ -690,6 +729,83 @@ function drawMosaic(ctx, cx, cy, size) {
   ctx.restore();
 }
 
+/** One shape, at a moment inside it. */
+function drawShape(ctx, s, localMs, W, H) {
+  const pose = clipPose(s, localMs);
+  const cx = pose.posX * W;
+  const cy = pose.posY * H;
+  const sz = (s.size || 0.22) * Math.min(W, H) * pose.scale;
+  if (s.shape === 'pixelate') { drawMosaic(ctx, cx, cy, sz); return; } // it is made of the picture under it, and always upright
+  ctx.save();
+  ctx.globalAlpha *= pose.opacity;
+  ctx.translate(cx, cy);
+  ctx.rotate((pose.rotation * Math.PI) / 180);
+  ctx.strokeStyle = s.color || '#6366F1';
+  ctx.fillStyle = s.color || '#6366F1';
+  ctx.lineWidth = (s.strokeWidth || 5) * pose.scale;
+  ctx.beginPath();
+  if (s.shape === 'circle' || s.shape === 'rect') {
+    if (s.shape === 'circle') ctx.arc(0, 0, sz / 2, 0, Math.PI * 2);
+    else ctx.roundRect(-sz / 2, -sz / 2, sz, sz, 10 * pose.scale);
+    s.filled ? ctx.fill() : ctx.stroke();
+  } else {
+    ctx.moveTo(-sz / 2, 0);
+    ctx.lineTo(sz / 2, 0);
+    ctx.stroke();
+    if (s.shape !== 'line') {
+      ctx.beginPath();
+      ctx.moveTo(sz / 2, 0);
+      ctx.lineTo(sz / 2 - sz * 0.28, -sz * 0.2);
+      ctx.lineTo(sz / 2 - sz * 0.28, sz * 0.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+const PIP_PART = 0.36; // of the frame, that a small picture takes
+const PIP_PAD = 16;
+
+/** The middle of a small picture in its corner, from the middle of the frame, as a pose has it. */
+function cornerPlace(corner, W, H) {
+  const x = 1 - PIP_PART - (2 * PIP_PAD) / W;
+  const y = 1 - PIP_PART - (2 * PIP_PAD) / H;
+  return { posX: corner === 1 || corner === 3 ? -x : x, posY: corner === 2 || corner === 3 ? -y : y };
+}
+
+/** Whether a small picture is a window with a place of its own: its pose moves the window, and not what is in it. */
+const isWindow = (c) => !!c.pip && c.pipCorner === 5;
+
+/** A small picture in a window with a white edge, in a corner or wherever it was put. */
+function drawWindow(ctx, c, localMs, W, H) {
+  const pose = isWindow(c) ? clipPose(c, localMs) : { ...cornerPlace(c.pipCorner || 0, W, H), scale: 1, rotation: 0, opacity: 1 };
+  const pw = W * PIP_PART;
+  const ph = H * PIP_PART;
+  ctx.save();
+  ctx.translate(W / 2 + pose.posX * (W / 2), H / 2 + pose.posY * (H / 2));
+  if (pose.rotation) ctx.rotate((pose.rotation * Math.PI) / 180);
+  ctx.scale(pose.scale, pose.scale);
+  ctx.translate(-pw / 2, -ph / 2);
+  ctx.globalAlpha *= pose.opacity;
+  const edge = () => { ctx.beginPath(); ctx.roundRect(0, 0, pw, ph, 10); };
+  ctx.save();
+  edge();
+  ctx.clip();
+  drawSingleClipContent(ctx, isWindow(c) ? Object.assign({}, c, { keyframes: undefined, posX: 0, posY: 0, scale: 1, rotation: 0, opacity: 1 }) : c, localMs, pw, ph);
+  ctx.restore();
+  if ((!c.blend || c.blend === 'normal') && !(c.back === 'none' && isCutOutNow(c))) {
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2.5;
+    edge();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** The texts that are seen at a moment. One that is being typed on the picture is not drawn under it. */
+const textsAt = (p, timeMs, clean) => (p.textLayers || []).filter(tl => tl.text && timeMs >= tl.startMs && timeMs < tl.startMs + tl.durationMs && (clean || tl.id !== state.typingOn));
+
 function renderPreviewFrame(opts) {
   opts = opts || {};
   const canvas = opts.canvas || document.getElementById('previewCanvas');
@@ -717,6 +833,8 @@ function renderPreviewFrame(opts) {
   ctx.fillRect(0, 0, W, H);
 
   const timeMs = opts.timeMs !== undefined ? opts.timeMs : state.timeMs;
+
+  let behindDrawn = false;
 
   // 1. Main Video Track + Transitions
   if (!state.trackMuted.video) {
@@ -762,6 +880,10 @@ function renderPreviewFrame(opts) {
       }
     }
 
+    // Titles behind the speaker.
+    const behind = state.trackMuted.text || !active ? [] : textsAt(p, timeMs, clean).filter(tl => tl.behind);
+    if (behind.length) behindDrawn = drawBehindPeople(ctx, { active, prev }, timeMs, W, H, own => behind.forEach(tl => blended(own, tl.blend, c2 => drawTextLayer(c2, tl, timeMs - tl.startMs, W, H))));
+
     // 2. PIP & Split-Screen Overlays
     overlayClipsAt(p, timeMs).forEach(c => {
       const localMs = timeMs - c.startMs;
@@ -773,89 +895,29 @@ function renderPreviewFrame(opts) {
         else if (c.splitMode === 'top') ctx.rect(0, 0, W, H / 2);
         else if (c.splitMode === 'bottom') ctx.rect(0, H / 2, W, H / 2);
         ctx.clip();
-        drawSingleClipContent(ctx, c, localMs, W, H);
+        blended(ctx, c.blend, c2 => drawSingleClipContent(c2, c, localMs, W, H));
         ctx.restore();
       } else if (c.pip) {
-        if (isFreeOverlay(c)) {
-          drawSingleClipContent(ctx, c, localMs, W, H);
-          return;
-        }
-        const pw = W * 0.36;
-        const ph = H * 0.36;
-        const pad = 16;
-        let dx = W - pw - pad, dy = H - ph - pad;
-        if (c.pipCorner === 1) { dx = pad; dy = H - ph - pad; }
-        else if (c.pipCorner === 2) { dx = W - pw - pad; dy = pad; }
-        else if (c.pipCorner === 3) { dx = pad; dy = pad; }
-        ctx.save();
-        ctx.translate(dx, dy);
-        ctx.beginPath();
-        ctx.roundRect(0, 0, pw, ph, 10);
-        ctx.clip();
-        drawSingleClipContent(ctx, c, localMs, pw, ph);
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(0, 0, pw, ph);
-        ctx.restore();
+        blended(ctx, c.blend, c2 => (isFreeOverlay(c) ? drawSingleClipContent(c2, c, localMs, W, H) : drawWindow(c2, c, localMs, W, H)));
       }
     });
   }
 
   // 3. Vector Shape Overlays
   if (!state.trackMuted.shape) {
-    (p.shapes || []).forEach(s => {
-      if (timeMs < s.startMs || timeMs >= s.startMs + s.durationMs) return;
-      const cx = (s.posX || 0.5) * W;
-      const cy = (s.posY || 0.5) * H;
-      const sz = (s.size || 0.22) * Math.min(W, H);
-      if (s.shape === 'pixelate') drawMosaic(ctx, cx, cy, sz);
-      ctx.save();
-      ctx.translate(cx, cy);
-      if (s.shape !== 'pixelate') ctx.rotate(((s.rotation || 0) * Math.PI) / 180);
-      ctx.strokeStyle = s.color || '#6366F1';
-      ctx.fillStyle = s.color || '#6366F1';
-      ctx.lineWidth = s.strokeWidth || 5;
-      if (s.shape === 'pixelate') {
-        // Drawn above: it is made of the picture under it.
-      } else if (s.shape === 'circle') {
-        ctx.beginPath();
-        ctx.arc(0, 0, sz / 2, 0, Math.PI * 2);
-        s.filled ? ctx.fill() : ctx.stroke();
-      } else if (s.shape === 'rect') {
-        ctx.beginPath();
-        ctx.roundRect(-sz / 2, -sz / 2, sz, sz, 10);
-        s.filled ? ctx.fill() : ctx.stroke();
-      } else if (s.shape === 'line') {
-        ctx.beginPath();
-        ctx.moveTo(-sz / 2, 0);
-        ctx.lineTo(sz / 2, 0);
-        ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(-sz / 2, 0);
-        ctx.lineTo(sz / 2, 0);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(sz / 2, 0);
-        ctx.lineTo(sz / 2 - sz * 0.28, -sz * 0.2);
-        ctx.lineTo(sz / 2 - sz * 0.28, sz * 0.2);
-        ctx.closePath();
-        ctx.fill();
-      }
-      if (!clean && state.selectedType === 'shape' && state.selectedId === s.id) {
-        drawTransformGizmo(ctx, -sz / 2 - 8, -sz / 2 - 8, sz + 16, sz + 16);
-      }
-      ctx.restore();
+    (p.shapes || []).forEach((s) => {
+      if (timeMs >= s.startMs && timeMs < s.startMs + s.durationMs) blended(ctx, s.shape === 'pixelate' ? 'normal' : s.blend, c2 => drawShape(c2, s, timeMs - s.startMs, W, H));
     });
   }
 
-  // 4. Text Layers + Transform Gizmo
+  // 4. Texts
   if (!state.trackMuted.text) {
-    (p.textLayers || []).forEach(tl => {
-      if (!tl.text || timeMs < tl.startMs || timeMs >= tl.startMs + tl.durationMs) return;
-      drawTextLayer(ctx, tl, timeMs - tl.startMs, W, H, !clean && state.selectedType === 'text' && state.selectedId === tl.id);
+    textsAt(p, timeMs, clean).forEach((tl) => {
+      if (tl.behind && behindDrawn) return;
+      blended(ctx, tl.blend, c2 => drawTextLayer(c2, tl, timeMs - tl.startMs, W, H));
     });
   }
+  if (!clean) drawStageBox(ctx, p, timeMs, W, H);
 
   // 5. Smart Magnetic Center Alignment Guides (Cyan/Coral Crosshairs)
   if (!clean && (state.snapGuideX || state.snapGuideY)) {

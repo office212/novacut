@@ -62,6 +62,8 @@
         <button id="btnHeroNewProject" class="btn primary large"><i data-icon="plus"></i><span id="lblNewProjectBtn"></span></button>
       </div>
       <div id="formatGrid" class="format-grid"></div>
+      <h3 id="lblTemplates" class="home-sub"></h3>
+      <div id="templateGrid" class="template-row" role="group" aria-labelledby="lblTemplates"></div>
     </section>
 
     <section aria-labelledby="lblRecentProjects">
@@ -115,7 +117,8 @@
         </div>
       </div>
       <div class="stage">
-        <canvas id="previewCanvas" width="360" height="640" role="img"></canvas>
+        <canvas id="previewCanvas" width="360" height="640" role="application" tabindex="0" aria-describedby="stageKeys"></canvas>
+        <p id="stageKeys" class="sr-only"></p>
         <button id="btnPreviewPlayOverlay" class="play-overlay"><i data-icon="play"></i></button>
         <div id="onCanvasTip" class="canvas-tip truncate-1"></div>
         <div id="vuMeter" class="vu" role="img"><span><span id="vuBarL"></span></span><span><span id="vuBarR"></span></span></div>
@@ -208,6 +211,7 @@
   <script src="js/home.js"></script>
   <script src="js/shelf.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/stage.js"></script>
   <script src="js/timeline.js"></script>
   <script src="js/inspector.js"></script>
   <script src="js/actions.js"></script>
@@ -218,11 +222,16 @@
   <script src="js/captions.js"></script>
   <script src="js/speech-cloud.js"></script>
   <script src="js/speech-ui.js"></script>
+  <script src="js/brand-kits.js"></script>
   <script src="js/brand.js"></script>
+  <script src="js/templates.js"></script>
   <script src="js/magic.js"></script>
   <script src="js/modals.js"></script>
   <script src="js/export.js"></script>
   <script src="js/fast-export.js"></script>
+  <script src="js/vision.js"></script>
+  <script src="js/cutout.js"></script>
+  <script src="js/reframe.js"></script>
   <script src="js/voice-dsp.js"></script>
   <script src="js/voice-clean.js"></script>
   <script src="js/operations.js"></script>
@@ -230,6 +239,7 @@
   <script src="js/rules.js"></script>
   <script src="js/plans.js"></script>
   <script src="js/moments.js"></script>
+  <script src="js/cover.js"></script>
   <script src="js/post.js"></script>
   <script src="js/auto.js"></script>
   <script src="js/looks.js"></script>

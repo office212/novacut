@@ -217,6 +217,51 @@ function addSegmented(parent, choices, current, onPick) {
   return row;
 }
 
+/** A list to pick one thing from, for what has too many choices for buttons. */
+function addSelect(parent, id, label, choices, current, onPick) {
+  const field = document.createElement('div');
+  field.className = 'field';
+  field.innerHTML = `<label for="${id}"></label><select id="${id}" class="input"></select>`;
+  field.firstChild.textContent = label;
+  const select = field.lastChild;
+  choices.forEach(([value, name]) => select.add(new Option(name, value, false, value === current)));
+  select.addEventListener('change', () => onPick(select.value));
+  parent.appendChild(field);
+  return select;
+}
+
+const addBlend = (body, item, update) => addSelect(body, 'pickBlend', t('blendLabel'), BLEND_IDS.map(id => [id, t('blend_' + id)]), item.blend || 'normal', blend => update({ blend }));
+
+/** Keyframes at the playhead, and how it moves from there to the next one: for a clip, a title or a shape. */
+function addKeyframeRow(body, item) {
+  const clip = !isLayer(item);
+  const target = clip ? { clipId: item.id } : { layerId: item.id };
+  const [set, remove] = clip ? ['setKeyframe', 'removeKeyframe'] : ['setLayerKeyframe', 'removeLayerKeyframe'];
+  const now = clipLocalMs(item);
+  const keys = item.keyframes || [];
+  const here = keyframeNear(item, now);
+  addSectionLabel(body, t('motionLabel'));
+  const row = document.createElement('div');
+  row.className = 'btn-row';
+  const keyBtn = makeButton(`btn ${here ? 'active' : ''}`, icon('diamond') + t(here ? 'removeKeyframe' : 'addKeyframe'), () => edit(here ? remove : set, { ...target, offsetMs: now }));
+  keyBtn.dataset.key = '';
+  const go = (key, name, label) => {
+    const b = makeButton('btn icon-only', icon(name), () => { pausePlayback(); state.timeMs = Math.min(item.startMs + key.t, item.startMs + item.durationMs - 1); refreshEditorUI(); });
+    b.disabled = !key;
+    b.title = t(label);
+    b.setAttribute('aria-label', t(label));
+    return b;
+  };
+  row.append(go(keys.filter(k => k.t < now - KEY_NEAR_MS).at(-1), 'chevron-left', 'keyBefore'), keyBtn, go(keys.find(k => k.t > now + KEY_NEAR_MS), 'chevron-right', 'keyAfter'));
+  row.classList.add('key-row');
+  body.appendChild(row);
+  const from = here || keys.filter(k => k.t <= now).at(-1) || keys[0];
+  if (keys.length > 1 && from !== keys.at(-1)) {
+    addSelect(body, 'pickEase', t('easeLabel'), EASE_IDS.map(id => [id, t('ease_' + id)]), from.ease || item.keyEase || 'linear', ease => edit(set, { ...target, offsetMs: from.t, ease }));
+  }
+  hint(body, keys.length ? t(clip ? 'keyframeCount' : 'layerKeyCount').replace('{n}', keys.length) : t(clip ? 'keyframeHint' : 'layerKeyHint'));
+}
+
 /** Tiles that show the clip under the playhead in every look. */
 function addLookTiles(parent, c, onPick) {
   return addClipTiles(parent, c, 'look', LOOK_IDS.map(id => ({ id, name: t('filter_' + id), on: (c.filter || 'none') === id, change: { filter: id } })), onPick);
@@ -376,28 +421,14 @@ function renderClipInspectorTab(body, c, p) {
     body.appendChild(row);
 
     const pose = clipPose(c, clipLocalMs(c));
+    const far = clipReach(activeProject(), c, pose.scale);
+    const reach = { x: Math.ceil(Math.max(far.x, Math.abs(pose.posX)) * 100), y: Math.ceil(Math.max(far.y, Math.abs(pose.posY)) * 100) };
     addSliderControl(body, t('zoomScale'), c.pip ? 10 : 50, 250, 5, Math.round(pose.scale * 100), 100, '%', (v, how) => setPose({ scale: v / 100 }, how));
-    addSliderControl(body, t('posX'), -100, 100, 1, Math.round(pose.posX * 100), 0, '', (v, how) => setPose({ posX: v / 100 }, how));
-    addSliderControl(body, t('posY'), -100, 100, 1, Math.round(pose.posY * 100), 0, '', (v, how) => setPose({ posY: v / 100 }, how));
+    addSliderControl(body, t('posX'), -reach.x, reach.x, 1, Math.round(pose.posX * 100), 0, '', (v, how) => setPose({ posX: v / 100 }, how));
+    addSliderControl(body, t('posY'), -reach.y, reach.y, 1, Math.round(pose.posY * 100), 0, '', (v, how) => setPose({ posY: v / 100 }, how));
     addSliderControl(body, t('rotation'), -180, 180, 1, Math.round(pose.rotation > 180 ? pose.rotation - 360 : pose.rotation), 0, '°', (v, how) => setPose({ rotation: v }, how));
 
-    // Keyframes
-    addSectionLabel(body, t('motionLabel'));
-    const here = keyframeNear(c, clipLocalMs(c));
-    const count = (c.keyframes || []).length;
-    const keyRow = document.createElement('div');
-    keyRow.className = 'btn-row';
-    const keyBtn = makeButton(`btn ${here ? 'active' : ''}`, icon('diamond') + t(here ? 'removeKeyframe' : 'addKeyframe'), () => edit(here ? 'removeKeyframe' : 'setKeyframe', { clipId: c.id, offsetMs: clipLocalMs(c) }));
-    keyBtn.dataset.key = '';
-    const easeBtn = setOn(makeButton('btn', icon('spline') + t('smoothMotion'), () => update({ keyEase: c.keyEase === 'smooth' ? 'linear' : 'smooth' })), c.keyEase === 'smooth');
-    easeBtn.dataset.ease = '';
-    easeBtn.disabled = !count;
-    keyRow.append(keyBtn, easeBtn);
-    body.appendChild(keyRow);
-    const hint = document.createElement('p');
-    hint.className = 'hint';
-    hint.textContent = count ? t('keyframeCount').replace('{n}', count) : t('keyframeHint');
-    body.appendChild(hint);
+    addKeyframeRow(body, c);
 
     const presets = document.createElement('div');
     presets.className = 'btn-row three stacked';
@@ -445,7 +476,7 @@ function renderClipInspectorTab(body, c, p) {
       if (edit('setTransitionForAll', { transitionIn: c.transitionIn || 'none', transitionMs })) showToast(t('applyTransitionAll') + ' ✓');
     }));
   } else if (tab === 'speed') {
-    const speeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0];
+    const speeds = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
     const grid = document.createElement('div');
     grid.className = 'btn-row four';
     grid.dir = 'ltr';
@@ -454,6 +485,7 @@ function renderClipInspectorTab(body, c, p) {
       grid.appendChild(setOn(b, Math.abs((c.speed || 1) - sp) < 0.02));
     });
     body.appendChild(grid);
+    if (c.type === 'video' && tooFastToHear(c)) hint(body, t('speedSilent'));
   } else if (tab === 'effects') {
     const fxRow = document.createElement('div');
     fxRow.className = 'stack';
@@ -467,6 +499,7 @@ function renderClipInspectorTab(body, c, p) {
       fxRow.appendChild(makeSwitch(tg.icon, tg.label, c[tg.key], () => update({ [tg.key]: !c[tg.key] })));
     });
     body.appendChild(fxRow);
+    if (c.type === 'image' || c.type === 'video') addBackground(body, c);
 
     if (c.pip) {
       addSectionLabel(body, t('pipCornerLabel'));
@@ -478,7 +511,9 @@ function renderClipInspectorTab(body, c, p) {
         corners.appendChild(b);
       });
       body.appendChild(corners);
+      hint(body, t('pipDragHint'));
     }
+    if (c.pip || (c.splitMode && c.splitMode !== 'none')) addBlend(body, c, update);
 
     addSectionLabel(body, t('splitScreen'));
     addSegmented(body, ['none', 'left', 'right', 'top', 'bottom'].map(sm => [sm, t('choice_' + sm)]), c.splitMode || 'none', (splitMode) => update({ splitMode }));
@@ -486,6 +521,29 @@ function renderClipInspectorTab(body, c, p) {
 }
 
 /** Swatches of ready colors and one for any color. `none` adds a swatch for no color at all. */
+/** What is behind the person in a clip. */
+function addBackground(body, c) {
+  const set = (fields, how) => { edit('setBackground', { clipId: c.id, ...fields }, how); cutOutSoon(); };
+  const pick = () => pickFiles('image/*', false, async ([file]) => {
+    const url = URL.createObjectURL(file);
+    const key = uid();
+    try { await keepImage(key, file, url); } catch (e) { showToast(`${t('imageLoadFailed')}: ${file.name}`); return; } finally { URL.revokeObjectURL(url); }
+    set({ back: 'image', mediaKey: key });
+  });
+  const back = c.back || 'keep';
+  addSectionLabel(body, t('behindPerson'));
+  const over = c.pip || (c.splitMode && c.splitMode !== 'none');
+  addSegmented(body, BACK_IDS.filter(x => x !== 'none' || over || back === 'none').map(x => [x, t('back_' + x)]), back, (x) => (x === 'image' && !c.backKey ? pick() : set({ back: x }))).id = 'backChoices';
+  if (back === 'color') addColorRow(body, ['#101827', '#FFFFFF', '#F4EFE6', '#6366F1', '#10B981', '#FF6B35'], c.backColor, color => set({ back, color }));
+  if (back === 'blur') addSliderControl(body, t('blurAmount'), 5, 100, 5, Math.round((c.backBlur ?? 0.5) * 100), 50, '%', (v, how) => set({ back, blur: v / 100 }, how));
+  if (back === 'image') {
+    const other = makeButton('btn block', `${icon('image')}${t('backOther')}`, pick);
+    other.id = 'btnBackPicture';
+    body.appendChild(other);
+  }
+  if (back !== 'keep' && !c.chromaKey) addCutoutState(body, [c]);
+}
+
 function addColorRow(parent, colors, current, onPick, none) {
   const row = document.createElement('div');
   row.className = 'swatches';
@@ -538,6 +596,14 @@ function renderTextInspector(body, tl) {
   addSectionLabel(body, t('textStyleLabel'));
   addSegmented(body, ['none', 'shadow', 'glow'].map(f => [f, t('fx_' + f)]), tl.fx || 'none', (f) => update({ fx: f }));
   addSliderControl(body, t('outline'), 0, 6, 0.5, tl.stroke || 0, 0, '', (v, how) => update({ stroke: v }, how));
+  const pose = basePose(tl);
+  if (!tl.under) addSliderControl(body, t('rotation'), -180, 180, 1, Math.round(pose.rotation > 180 ? pose.rotation - 360 : pose.rotation), 0, '°', (v, how) => update({ rotation: v }, how));
+  addSliderControl(body, t('opacity'), 0, 100, 2, Math.round(pose.opacity * 100), 100, '%', (v, how) => update({ opacity: v / 100 }, how));
+  addBlend(body, tl, update);
+  const behind = makeSwitch('layers', t('behindSpeaker'), tl.behind, () => { update({ behind: !tl.behind }); cutOutSoon(); });
+  behind.id = 'btnBehind';
+  body.appendChild(behind);
+  if (tl.behind) addCutoutState(body, clipsToCutOut(activeProject()).filter(c => c.startMs < tl.startMs + tl.durationMs && c.startMs + c.durationMs > tl.startMs));
 
   addSectionLabel(body, t('animInLabel'));
   const aGrid = document.createElement('div');
@@ -563,6 +629,7 @@ function renderTextInspector(body, tl) {
   }
   if (tl.under) return; // it is always right below its caption
   body.appendChild(makeButton('btn block', icon('crosshair') + t('centerLayer'), () => update({ posX: 0.5, posY: 0.5 })));
+  addKeyframeRow(body, tl);
 }
 
 function renderShapeInspector(body, s) {
@@ -578,7 +645,10 @@ function renderShapeInspector(body, s) {
 
   addSliderControl(body, t('shapeSize'), 10, 65, 1, Math.round((s.size || 0.25) * 100), 25, '%', (v, how) => update({ size: v / 100 }, how));
 
-  if (s.shape === 'pixelate') return; // it is always upright and has no color of its own
+  if (s.shape === 'pixelate') { // it is always upright and has no color of its own
+    addKeyframeRow(body, s);
+    return;
+  }
   addSliderControl(body, t('rotation'), 0, 360, 5, Math.round(s.rotation || 0), 0, '°', (v, how) => update({ rotation: v }, how));
   addSliderControl(body, t('strokeWidth'), 1, 16, 1, s.strokeWidth || 5, 5, '', (v, how) => update({ strokeWidth: v }, how));
   if (s.shape === 'circle' || s.shape === 'rect') {
@@ -586,6 +656,9 @@ function renderShapeInspector(body, s) {
   }
 
   addColorRow(body, ['#6366F1', '#FF6B35', '#EF4444', '#10B981', '#FFD60A', '#FFFFFF'], s.color, (color) => update({ color }));
+  addSliderControl(body, t('opacity'), 0, 100, 2, Math.round((s.opacity ?? 1) * 100), 100, '%', (v, how) => update({ opacity: v / 100 }, how));
+  addBlend(body, s, update);
+  addKeyframeRow(body, s);
 }
 
 function renderAudioInspector(body, a) {

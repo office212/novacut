@@ -251,7 +251,7 @@ function markCurrentCaption() {
   row.setAttribute('aria-current', 'true');
   // Only inside the panel: on a phone the whole page would jump.
   const box = document.getElementById('shelfBody');
-  if (state.playing && box.scrollHeight > box.clientHeight && !typingIn('.caption-list')) box.scrollTo({ top: row.offsetTop - box.offsetTop - box.clientHeight / 2, behavior: 'smooth' });
+  if (state.playing && box.scrollHeight > box.clientHeight && !typingIn('.caption-list')) box.scrollTo({ top: row.offsetTop - box.offsetTop - box.clientHeight / 2, behavior: glide() });
 }
 
 editListeners.add(() => { if (state.view === 'editor') updateCaptionList(); });

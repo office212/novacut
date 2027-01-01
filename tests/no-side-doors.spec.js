@@ -45,7 +45,7 @@ async function open(page) {
     const buffer = new AudioBuffer({ length: 9 * 8000, sampleRate: 8000 });
     buffer.getChannelData(0).fill(0.5, 2 * 8000, 7 * 8000);
     uploadedAudioBuffers.speech = buffer;
-    state.brand = { ...state.brand, name: 'מותג', phone: '050-0000000', website: 'example.com' };
+    Object.assign(state.brand, { name: 'מותג', phone: '050-0000000', website: 'example.com' });
     state.timeMs = 1200;
     clearUndo();
     saveProjects();
@@ -126,6 +126,7 @@ test('everything the library adds is an operation that can be undone', async ({ 
   const found = await page.evaluate(() => ['media', 'text', 'text/captions', 'text/speech', 'stickers', 'audio/music', 'audio/sfx', 'filters', 'brand'].map((shelf) => ({
     shelf, ...window.tryAll(() => {
       musicCat = 'all';
+      sfxCat = 'all';
       captionList = null;
       leaveSpeechPanel();
       soundTab = shelf.split('/')[1] || 'music';

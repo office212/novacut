@@ -75,8 +75,11 @@ function stopAllVideoAudio() {
   clipVideos.forEach((entry) => { if (entry.el) silenceVideo(entry.el); });
 }
 
+/** A clip that goes faster or slower than a browser can play aloud is silent, in the preview and in the exported video. */
+const tooFastToHear = (item) => item.speed > 4 || item.speed < 0.25;
+
 function clipVolume(item, fallback) {
-  return item.muted ? 0 : (item.volume !== undefined ? item.volume : fallback);
+  return item.muted || tooFastToHear(item) ? 0 : (item.volume !== undefined ? item.volume : fallback);
 }
 
 const DUCK_LEVEL = 0.25;  // how much of the music is left while someone speaks
@@ -140,7 +143,7 @@ function syncVideoAudio(p, timeMs) {
     }
     const localMs = timeMs - c.startMs;
     const targetSec = clipSourceMs(c, localMs) / 1000;
-    vid.playbackRate = Math.max(0.25, Math.min(4, c.speed || 1));
+    vid.playbackRate = Math.max(SPEEDS.min, Math.min(SPEEDS.max, c.speed || 1));
     const sourceEnded = localMs * (c.speed || 1) + (c.srcStartMs || 0) >= sourceLengthMs(c) - 20;
     if (sourceEnded) {
       if (!vid.paused) vid.pause();

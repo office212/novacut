@@ -46,11 +46,12 @@ function redrawWhenIdle() {
 /** Is this media used by a project, or could undo/redo bring it back? */
 function isMediaKeyUsed(key) {
   if (!key) return false;
+  if (key.startsWith(CUTOUT_KEY)) return isMediaKeyUsed(key.slice(CUTOUT_KEY.length)); // the outlines of a recording stay with it
   const inProject = (state.projects || []).some(proj =>
-    (proj.clips || []).some(c => c.imgKey === key || c.mediaKey === key) ||
+    (proj.clips || []).some(c => c.imgKey === key || c.mediaKey === key || c.backKey === key) ||
     (proj.audioTracks || []).some(a => a.mediaKey === key) || (proj.notes || []).some(n => n.voiceKey === key)
   );
-  return inProject || state.brand.logoKey === key || reviewNeeds(key) || state.undoStack.concat(state.redoStack).some(step => step.json.includes(`"${key}"`));
+  return inProject || state.brands.some(kit => kit.logoKey === key) || reviewNeeds(key) || state.undoStack.concat(state.redoStack).some(step => step.json.includes(`"${key}"`));
 }
 
 function deleteUnusedMediaKey(key) {
@@ -66,6 +67,10 @@ function deleteUnusedMediaKey(key) {
   sessionBlobs.delete(key);
   sessionAssets.delete(key);
   MediaDB.del(key);
+  if (key.startsWith(CUTOUT_KEY)) return;
+  forgetCutout(key);
+  sessionBlobs.delete(CUTOUT_KEY + key);
+  MediaDB.del(CUTOUT_KEY + key);
 }
 
 /**
@@ -223,10 +228,15 @@ function prepareUpcomingVideos(p, timeMs) {
   });
 }
 
+/** The photos that stand behind somebody, as clips. */
+const picturesBehind = (p) => (p.clips || []).filter(c => c.back === 'image' && c.backKey).map(c => ({ type: 'image', imgKey: c.backKey }));
+/** What has to be loaded before a frame is drawn from decoded pictures: the photos. */
+const stillMediaOf = (p) => (p.clips || []).filter(c => c.type !== 'video').concat(picturesBehind(p));
+
 /** Waits until every file of the project is loaded, so an export never records a half-loaded frame. */
 async function loadProjectMedia(p, timeoutMs = 15000) {
   const loaded = () => {
-    const clipsReady = (p.clips || []).filter((c, i, all) => c.type !== 'video' || all.length <= VIDEOS_KEPT || i < VIDEOS_KEPT / 2).every((c) => { // the players of the rest come while it plays
+    const clipsReady = (p.clips || []).concat(picturesBehind(p)).filter((c, i, all) => c.type !== 'video' || all.length <= VIDEOS_KEPT || i < VIDEOS_KEPT / 2).every((c) => { // the players of the rest come while it plays
       const key = mediaKeyOf(c);
       if (!key || missingMedia.has(key)) return true;
       if (c.type === 'video') return videoReady(videoEntry(c)) && !videoEntry(c).el.seeking;

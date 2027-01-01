@@ -69,9 +69,10 @@ function underNote(p, n) {
   const out = [];
   (p.textLayers || []).filter(tl => tl.text && seen(tl)).forEach((tl) => {
     const m = measureTextLayer(ctx, tl, size.h);
-    if (touches(tl.posX ?? 0.5, tl.posY ?? 0.5, m.w / size.w, m.h / size.h)) out.push({ id: tl.id, kind: tl.caption ? 'caption' : 'text', text: tl.text.slice(0, 80) });
+    const at = clipPose(tl, atMs - tl.startMs);
+    if (touches(at.posX, at.posY, m.w * at.scale / size.w, m.h * at.scale / size.h)) out.push({ id: tl.id, kind: tl.caption ? 'caption' : 'text', text: tl.text.slice(0, 80) });
   });
-  (p.shapes || []).filter(seen).forEach((s) => { const k = (s.size || 0.22) * Math.min(size.w, size.h); if (touches(s.posX || 0.5, s.posY || 0.5, k / size.w, k / size.h)) out.push({ id: s.id, kind: 'shape', shape: s.shape }); });
+  (p.shapes || []).filter(seen).forEach((s) => { const at = clipPose(s, atMs - s.startMs); const k = (s.size || 0.22) * at.scale * Math.min(size.w, size.h); if (touches(at.posX, at.posY, k / size.w, k / size.h)) out.push({ id: s.id, kind: 'shape', shape: s.shape }); });
   visibleClips(p, atMs).forEach(({ c }) => out.push({ id: c.id, kind: c.pip ? 'overlay' : 'clip', name: String(c.name || '').slice(0, 80) }));
   return out;
 }

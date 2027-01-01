@@ -25,7 +25,7 @@ window.addEventListener('DOMContentLoaded', () => {
     leaveSpeechPanel();
     state.activeShelf = name;
     renderShelf();
-    document.getElementById('shelfPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    document.getElementById('shelfPanel').scrollIntoView({ block: 'start', behavior: glide() });
   };
   document.getElementById('dockBtnMedia').addEventListener('click', () => activateShelf('media'));
   document.getElementById('dockBtnAudio').addEventListener('click', () => activateShelf('audio'));
@@ -171,81 +171,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (file) await importCaptionFile(file).catch(() => showToast(t('notCaptions')));
   });
 
-  // Direct On-Canvas Manipulation + Magnetic Center Snap Guides + Split-Compare Drag
-  const prevCanvas = document.getElementById('previewCanvas');
-  let previewDrag = null;
-  prevCanvas.addEventListener('pointerdown', (e) => {
-    const p = activeProject();
-    if (!p) return;
-    const r = prevCanvas.getBoundingClientRect();
-    const vx = (e.clientX - r.left) / r.width;
-    const vy = (e.clientY - r.top) / r.height;
-
-    if (state.splitCompareMode && Math.abs(vx - state.splitCompareRatio) < 0.08) {
-      previewDrag = { mode: 'split-curtain' };
-      return;
-    }
-
-    for (let i = (p.textLayers || []).length - 1; i >= 0; i--) {
-      const tl = p.textLayers[i];
-      if (state.timeMs >= tl.startMs && state.timeMs <= tl.startMs + tl.durationMs) {
-        const size = previewSize(p);
-        const box = measureTextLayer(prevCanvas.getContext('2d'), tl, size.h);
-        if (Math.abs(vx - tl.posX) < Math.max(0.1, (box.w / 2 + 18) / size.w) && Math.abs(vy - tl.posY) < Math.max(0.06, (box.h / 2 + 10) / size.h)) {
-          state.selectedType = 'text';
-          state.selectedId = tl.id;
-          const main = tl.under && p.textLayers.find(x => x.id === tl.under); // a translation moves with its caption
-          previewDrag = { mode: 'layer', operation: 'updateText', target: { textId: main ? main.id : tl.id }, above: main ? tl.posY - main.posY : 0 };
-          refreshEditorUI();
-          return;
-        }
-      }
-    }
-    for (let i = (p.shapes || []).length - 1; i >= 0; i--) {
-      const s = p.shapes[i];
-      if (state.timeMs >= s.startMs && state.timeMs <= s.startMs + s.durationMs) {
-        if (Math.abs(vx - s.posX) < 0.2 && Math.abs(vy - s.posY) < 0.2) {
-          state.selectedType = 'shape';
-          state.selectedId = s.id;
-          previewDrag = { mode: 'layer', operation: 'updateShape', target: { shapeId: s.id } };
-          refreshEditorUI();
-          return;
-        }
-      }
-    }
-    togglePlay();
-  });
-
-  window.addEventListener('pointermove', (e) => {
-    if (!previewDrag) return;
-    const r = prevCanvas.getBoundingClientRect();
-    let vx = Math.max(0.05, Math.min(0.95, (e.clientX - r.left) / r.width));
-    let vy = Math.max(0.05, Math.min(0.95, (e.clientY - r.top) / r.height));
-
-    if (previewDrag.mode === 'split-curtain') {
-      state.splitCompareRatio = vx;
-      renderPreviewFrame();
-      return;
-    }
-
-    // Magnetic Center Snap Guides
-    state.snapGuideX = Math.abs(vx - 0.5) < 0.035;
-    state.snapGuideY = Math.abs(vy - 0.5) < 0.035;
-    if (state.snapGuideX) vx = 0.5;
-    if (state.snapGuideY) vy = 0.5;
-
-    edit(previewDrag.operation, { ...previewDrag.target, posX: vx, posY: Math.max(0.05, vy - (previewDrag.above || 0)) }, { gesture: previewDrag, save: false });
-  });
-
-  window.addEventListener('pointerup', () => {
-    if (previewDrag) {
-      state.snapGuideX = false;
-      state.snapGuideY = false;
-      endGesture();
-      previewDrag = null;
-      renderPreviewFrame();
-    }
-  });
+  initStage(togglePlay);
 
   // Global Pro Keyboard Shortcuts
   window.addEventListener('keydown', (e) => {
@@ -299,14 +225,14 @@ window.addEventListener('DOMContentLoaded', () => {
   new ResizeObserver(() => {
     measurePreview();
     if (state.view === 'editor' && !state.playing) renderPreviewFrame();
-  }).observe(prevCanvas.parentElement);
+  }).observe(document.querySelector('.stage'));
   startAgentLink();
   window.addEventListener('pagehide', endGesture);
   window.addEventListener('storage', (e) => {
     if (e.key === 'novacut_projects_v96' && e.newValue) adoptProjects(e.newValue);
     if (e.key && e.key.startsWith(CHANGES_KEY)) changeLogs.delete(e.key.slice(CHANGES_KEY.length)); // read again when it is needed
-    if (e.key !== 'novacut_brand' || !e.newValue) return;
-    readBrand();
+    if (e.key !== BRANDS_KEY || !e.newValue) return;
+    readBrands();
     if (state.view === 'editor' && state.activeShelf === 'brand') renderShelf();
   });
 

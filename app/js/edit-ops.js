@@ -8,7 +8,7 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_PART_MS = 100; // the shortest a thing on the timeline can be; normalizeProject() keeps to it too
 const CLIP_TYPES = ['scene', 'color', 'image', 'video'];
-const SPEEDS = { min: 0.25, max: 4 };
+const SPEEDS = { min: 0.1, max: 8 };
 
 /** Kinds of arguments. */
 const ARG = {
@@ -31,13 +31,15 @@ const allOptional = (fields) => Object.fromEntries(Object.entries(fields).map(([
 /********************************************************************
  * WHAT CAN BE SET
  ********************************************************************/
+const EASE_ABOUT = 'How it moves from this keyframe to the next: linear is even, smooth starts and ends softly, in starts slowly, out ends slowly, back goes a little too far and returns, hold stays and then jumps';
 const POSE_FIELDS = {
-  posX: ARG.number(-1, 1, 'Moves the picture sideways: 0 is the center, 1 a whole frame to the right'),
-  posY: ARG.number(-1, 1, 'Moves the picture up or down: 0 is the center, 1 a whole frame down'),
+  posX: ARG.number(-8, 8, 'Moves the picture sideways: 0 is the center, 1 half a frame to the right. More than 1 is for a picture that is wider than the frame'),
+  posY: ARG.number(-8, 8, 'Moves the picture up or down: 0 is the center, 1 half a frame down'),
   scale: ARG.number(0.05, 4, 'Size of the picture: 1 is its usual size'),
   rotation: ARG.number(-360, 360, 'Turns the picture, in degrees'),
   opacity: ARG.number(0, 1, '0 cannot be seen, 1 is solid')
 };
+const BLEND_ABOUT = 'How its colors mix with what is under it. normal covers it';
 const CLIP_FIELDS = {
   fit: ARG.choice(['fill', 'blur', 'fit'], 'fill crops the picture to the frame, blur shows all of it on a blurred copy, fit shows all of it with empty edges'),
   flipH: ARG.flag('Mirrors it left to right'),
@@ -59,9 +61,10 @@ const CLIP_FIELDS = {
   freezeFrame: ARG.flag('Holds its first picture, without sound'),
   chromaKey: ARG.flag('Green screen: what is green becomes transparent'),
   pip: ARG.flag('Picture in picture: lies over the main track and does not take a place in it'),
-  pipCorner: ARG.whole(0, 4, 'Corner of a picture in picture: 0 bottom right, 1 bottom left, 2 top right, 3 top left. 4 gives it the whole frame, for a logo'),
+  pipCorner: ARG.whole(0, 5, 'Place of a picture in picture: 0 bottom right, 1 bottom left, 2 top right, 3 top left. 4 gives it the whole frame, for a logo. 5 is a window that is placed, sized and turned with setClipPose'),
   splitMode: ARG.choice(['none', 'left', 'right', 'top', 'bottom'], 'Half of a split screen that it fills'),
-  keyEase: ARG.choice(['linear', 'smooth'], 'How it moves between keyframes')
+  keyEase: ARG.choice(EASE_IDS, 'How it moves between keyframes that do not say it themselves'),
+  blend: ARG.choice(BLEND_IDS, BLEND_ABOUT)
 };
 const TEXT_LOOK_FIELDS = {
   posX: ARG.number(0, 1, 'Center of the text, 0 left to 1 right'),
@@ -74,7 +77,11 @@ const TEXT_LOOK_FIELDS = {
   stroke: ARG.number(0, 6, 'Width of the outline'),
   strokeColor: ARG.color('Color of the outline'),
   animIn: ARG.choice(['none', 'fade', 'slide-up', 'slide-down', 'zoom', 'pop', 'bounce', 'typewriter', 'karaoke'], 'How it comes in. karaoke lights up word by word'),
-  animOut: ARG.choice(['none', 'fade', 'slide-down', 'zoom'], 'How it leaves')
+  animOut: ARG.choice(['none', 'fade', 'slide-down', 'zoom'], 'How it leaves'),
+  rotation: ARG.number(-360, 360, 'Degrees'),
+  opacity: ARG.number(0, 1, '0 cannot be seen, 1 is solid'),
+  blend: ARG.choice(BLEND_IDS, BLEND_ABOUT),
+  behind: ARG.flag('Stands behind the person in the picture, who covers a part of it. The tool cutOutPeople has to look at the recording for that')
 };
 const TEXT_MAX = 5000;
 const TEXT_FIELD = ARG.text(TEXT_MAX, 'The words, in any language. A new line starts a new line on the picture', 0);
@@ -86,7 +93,9 @@ const SHAPE_FIELDS = {
   rotation: ARG.number(-360, 360, 'Degrees'),
   color: ARG.color('Color'),
   strokeWidth: ARG.number(1, 16, 'Width of the line'),
-  filled: ARG.flag('Filled, for a circle or a rectangle')
+  filled: ARG.flag('Filled, for a circle or a rectangle'),
+  opacity: ARG.number(0, 1, '0 cannot be seen, 1 is solid'),
+  blend: ARG.choice(BLEND_IDS, BLEND_ABOUT)
 };
 const SOUND_FIELDS = {
   volume: ARG.number(0, 1.5, 'Loudness, 1 is unchanged'),
@@ -105,7 +114,7 @@ const FIELD_WORDS = {
   reversed: 'reverse', freezeFrame: 'freeze', chromaKey: 'chroma', pip: 'pip', pipCorner: 'pipCornerLabel', splitMode: 'splitScreen', keyEase: 'smoothMotion',
   text: 'textContent', sizeSp: 'textSize', color: ['Color', 'צבע'], bgColor: 'textBgLabel', font: ['Typeface', 'גופן'], fx: 'textStyleLabel', stroke: 'outline',
   strokeColor: ['Outline color', 'צבע קו המתאר'], animIn: 'animInLabel', animOut: 'animOutLabel', shape: ['Shape', 'צורה'], size: 'shapeSize', strokeWidth: 'strokeWidth',
-  filled: 'shapeFilled', fadeInMs: 'fadeIn', fadeOutMs: 'fadeOut', duck: 'duck'
+  filled: 'shapeFilled', blend: 'blendLabel', behind: 'behindSpeaker', fadeInMs: 'fadeIn', fadeOutMs: 'fadeOut', duck: 'duck'
 };
 
 /********************************************************************
@@ -186,6 +195,11 @@ function assetsOf(p) {
     }
     assets.get(mediaKey).usedBy.push(item.id);
   });
+  (p.clips || []).forEach((c) => { // a picture behind somebody
+    if (c.back !== 'image' || !c.backKey) return;
+    if (!assets.has(c.backKey)) assets.set(c.backKey, { mediaKey: c.backKey, kind: 'image', name: (sessionAssets.get(c.backKey) || {}).name || '', durationMs: 0, usedBy: [] });
+    (assets.get(c.backKey).behind = assets.get(c.backKey).behind || []).push(c.id);
+  });
   return [...assets.values()];
 }
 
@@ -208,7 +222,8 @@ const mainEndMs = (p) => mainClips(p).reduce((sum, c) => sum + c.durationMs, 0);
 
 /** Puts a clip in the row of the main track, at the end or as number `index`, or on top of it. */
 function placeClip(p, clip, index) {
-  const next = index === undefined || clip.pip ? null : mainClips(p)[index];
+  const last = mainClips(p).at(-1);
+  const next = clip.pip ? null : index !== undefined ? mainClips(p)[index] : last && last.part === 'brandEnd' ? last : null; // the end slide stays the last one
   if (next) p.clips.splice(p.clips.indexOf(next), 0, clip);
   else p.clips.push(clip);
   relayoutMainClips(p);
@@ -251,6 +266,7 @@ defineOperation('moveItem', {
       return { say: [`Moved ${en} to place ${args.index + 1}`, `העברת ${he} למקום ${args.index + 1}`], result: { startMs: item.startMs } };
     }
     if (args.startMs === undefined || args.index !== undefined) fail('needsStart', 'give the moment it starts as "startMs"', 'צריך לתת את רגע ההתחלה ב־"startMs"', 'startMs');
+    leaveBrand(item);
     item.startMs = args.startMs;
     return { say: [`Moved ${en} to ${moment(args.startMs)}`, `העברת ${he} ל־${moment(args.startMs)}`], result: { startMs: item.startMs } };
   }
@@ -273,8 +289,13 @@ defineOperation('trimItem', {
       fail('tooLong', `${en} can be at most ${Math.floor(longest)} ms long on this side`, `${he} יכול להימשך לכל היותר ${Math.floor(longest)} מילישניות בצד הזה`, 'durationMs');
     }
     if (playsFile(item, type)) trimSource(item, edge, was - durationMs);
+    if (!isMain) leaveBrand(item);
     if (edge === 'start' && !isMain) item.startMs = Math.max(0, item.startMs + was - durationMs);
     if (edge === 'start' && type === 'text' && item.words) item.words = item.words.map(times => times.map(ms => Math.max(0, ms - (was - durationMs)))); // they are said when they were
+    if (edge === 'start' && type !== 'clip' && item.keyframes) { // it moves when it did
+      const gone = was - durationMs;
+      if (gone > 0) sliceKeyframes(item, gone, was); else item.keyframes.forEach((k) => { k.t -= gone; });
+    }
     item.durationMs = durationMs;
     if (isMain) relayoutMainClips(p);
     return {
@@ -335,7 +356,7 @@ defineOperation('duplicateItem', {
   run(p, { itemId }) {
     const { item, type, list } = findItem(p, itemId, 'itemId');
     const copy = Object.assign(JSON.parse(JSON.stringify(item)), { id: uid() });
-    delete copy.under;
+    ['under', 'part', 'afterMs', 'whole'].forEach(key => delete copy[key]);
     if (type === 'clip') {
       if (copy.pip) copy.startMs += item.durationMs;
       list.splice(list.indexOf(item) + 1, 0, copy);
@@ -378,7 +399,7 @@ function cutInTwo(item, type, from, to) {
   const full = item.durationMs || 4000;
   const after = to < full ? JSON.parse(JSON.stringify(item)) : null;
   const part = (x, start, end) => {
-    if (type === 'clip') sliceKeyframes(x, start, end);
+    sliceKeyframes(x, start, end);
     if (type === 'clip' || type === 'audio') { // a scene and built-in music go on from there too
       if (start) trimSource(x, 'start', start);
       if (end < full) trimSource(x, 'end', full - end);
@@ -397,6 +418,10 @@ function cutInTwo(item, type, from, to) {
   }
   if (!from) return [null, after && Object.assign(item, after)]; // the start is gone: it is still the same item
   part(item, 0, from);
+  if (after) { // two of it: each is an item by itself now. Only an end slide goes on, as its first part
+    leaveBrand(item);
+    ['part', 'afterMs', 'whole'].forEach(key => delete after[key]);
+  }
   if (after && type === 'audio') item.fadeOutMs = 0;
   return [item, after];
 }
@@ -545,6 +570,7 @@ defineOperation('addClip', {
     const source = { scene: { scenePreset: scene }, color: { src: color }, image: { imgKey: mediaKey }, video: { mediaKey } }[type];
     if (type === 'image' && asset.imgData) source.imgData = asset.imgData;
     if (type === 'video' && asset.durationMs) source.sourceDurationMs = asset.durationMs;
+    if (own && !fields.pip && !fields.fit && (templateOf(p) || {}).fit === 'blur') fields.fit = 'blur';
     const clip = newMediaClip(type, { name: name || asset.name || (scene && SCENES.find(s => s[0] === scene)[1]) || 'Color' }, { ...source, ...fields });
     if (type === 'video') {
       const longest = maxClipDurationMs(clip);
@@ -568,7 +594,13 @@ defineOperation('updateClip', {
   run(p, args) {
     const c = clipOf(p, args);
     const fields = changesIn(args, 'clipId');
+    const [was, wasWindow] = [c.pipCorner || 0, isWindow(c)];
     Object.assign(c, fields);
+    if (isWindow(c) !== wasWindow) { // the pose of a window is the window's, and everywhere else it is that of the picture in it
+      const { w, h } = previewSize(p);
+      delete c.keyframes;
+      Object.assign(c, { posX: 0, posY: 0, scale: 1, rotation: 0 }, isWindow(c) && was < 4 ? cornerPlace(was, w, h) : {});
+    }
     if (fields.splitMode && fields.splitMode !== 'none') c.pip = false; // it is either half of the screen or a small picture
     relayoutMainClips(p);
     const [en, he] = fieldWords(fields);
@@ -680,7 +712,7 @@ function momentInside(c, offsetMs, argument = 'offsetMs') {
 
 defineOperation('setKeyframe', {
   about: 'Adds a keyframe to a clip, or changes the one that is there. What is not given stays as the clip looks at that moment. Between two keyframes the clip moves from one to the other.',
-  args: { clipId: ARG.id('The clip'), offsetMs: ARG.ms('The moment inside the clip'), ...allOptional(POSE_FIELDS) },
+  args: { clipId: ARG.id('The clip'), offsetMs: ARG.ms('The moment inside the clip'), ...allOptional(POSE_FIELDS), ease: optional(ARG.choice(EASE_IDS, EASE_ABOUT)) },
   run(p, { clipId, offsetMs, ...pose }) {
     const c = clipOf(p, { clipId });
     const key = addKeyframe(c, momentInside(c, offsetMs));
@@ -699,6 +731,68 @@ defineOperation('removeKeyframe', {
     if (!key) fail('notFound', `${nameOf(c)} has no keyframe at ${args.offsetMs} ms`, `ל${nameOf(c)} אין קיפריים ב־${args.offsetMs} מילישניות`, 'offsetMs');
     removeKeyframe(c, key);
     return { say: [`Removed the keyframe at ${moment(key.t)} of ${nameOf(c)}`, `הסרת הקיפריים ב־${moment(key.t)} של ${nameOf(c)}`] };
+  }
+});
+
+/** A title or a shape with keyframes that gets another place, turn or opacity: its whole way goes along. */
+function carryPath(layer, fields) {
+  if (!layer.keyframes) return;
+  const was = basePose(layer);
+  ['posX', 'posY', 'rotation', 'opacity'].filter(key => key in fields).forEach((key) => {
+    layer.keyframes.forEach((k) => { k[key] = key === 'opacity' ? Math.max(0, Math.min(1, k[key] * (was[key] ? fields[key] / was[key] : 1))) : k[key] + fields[key] - was[key]; });
+  });
+}
+
+const LAYER_POSE_FIELDS = {
+  posX: ARG.number(-0.5, 1.5, 'Center, 0 left to 1 right. Outside of that it is past the edge'),
+  posY: ARG.number(-0.5, 1.5, 'Center, 0 top to 1 bottom'),
+  scale: ARG.number(0.05, 10, 'Size, 1 is its usual size'),
+  rotation: ARG.number(-720, 720, 'Degrees'),
+  opacity: ARG.number(0, 1, '0 cannot be seen, 1 is solid')
+};
+const LAYER_ID = ARG.id('A text or a shape');
+
+defineOperation('setLayerPose', {
+  about: 'Sets the place, size, turn and opacity of a text or a shape. If it has keyframes, this changes the one at offsetMs, or adds one there. To move its whole way, use updateText or updateShape.',
+  args: { layerId: LAYER_ID, offsetMs: optional(ARG.ms('For one with keyframes: the moment inside it')), ...allOptional(LAYER_POSE_FIELDS) },
+  run(p, { layerId, offsetMs, ...pose }) {
+    const { item, type } = findItem(p, layerId, 'layerId', ['text', 'shape']);
+    if (item.keyframes) {
+      if (offsetMs === undefined) fail('missingArgument', 'this one moves: say at which moment inside it, as "offsetMs"', 'הפריט הזה זז: צריך לומר באיזה רגע בתוכו, ב־"offsetMs"', 'offsetMs');
+      Object.assign(addKeyframe(item, momentInside(item, offsetMs)), pose);
+    } else {
+      const { scale = 1, ...rest } = pose;
+      Object.assign(item, rest);
+      if (scale !== 1 && type === 'text') item.sizeSp = Math.round(Math.max(8, Math.min(120, (item.sizeSp || 30) * scale)) * 10) / 10;
+      if (scale !== 1 && type === 'shape') item.size = Math.round(Math.max(0.05, Math.min(1, (item.size || 0.22) * scale)) * 1000) / 1000;
+    }
+    const [en, he] = fieldWords(pose);
+    return { say: [`Changed ${nameOf(item)}: ${en}`, `שינוי ${nameOf(item)}: ${he}`] };
+  }
+});
+
+defineOperation('setLayerKeyframe', {
+  about: 'Adds a keyframe to a text or a shape, or changes the one that is there. What is not given stays as it looks at that moment. Between two keyframes it moves from one to the other.',
+  args: { layerId: LAYER_ID, offsetMs: ARG.ms('The moment inside it'), ...allOptional(LAYER_POSE_FIELDS), ease: optional(ARG.choice(EASE_IDS, EASE_ABOUT)) },
+  run(p, { layerId, offsetMs, ...pose }) {
+    const { item } = findItem(p, layerId, 'layerId', ['text', 'shape']);
+    const key = addKeyframe(item, momentInside(item, offsetMs));
+    Object.assign(key, pose);
+    if (item.keyframes.length > KEYFRAMES_MAX) fail('tooMany', `it can have up to ${KEYFRAMES_MAX} keyframes`, `יכולים להיות עד ${KEYFRAMES_MAX} קיפריימים`);
+    return { say: [`Keyframe at ${moment(key.t)} of ${nameOf(item)}`, `קיפריים ב־${moment(key.t)} של ${nameOf(item)}`], result: { offsetMs: key.t, keyframes: item.keyframes.length } };
+  }
+});
+
+defineOperation('removeLayerKeyframe', {
+  about: 'Removes the keyframe of a text or a shape at a moment inside it. Without offsetMs, all of them: it stays where the first one is.',
+  args: { layerId: LAYER_ID, offsetMs: optional(ARG.ms('The moment inside it')) },
+  run(p, { layerId, offsetMs }) {
+    const { item } = findItem(p, layerId, 'layerId', ['text', 'shape']);
+    const key = offsetMs === undefined ? (item.keyframes || [])[0] : keyframeNear(item, offsetMs);
+    if (!key) fail('notFound', `${nameOf(item)} has no keyframe there`, `ל${nameOf(item)} אין שם קיפריים`, 'offsetMs');
+    const last = offsetMs === undefined || item.keyframes.length === 1;
+    if (last) { delete item.keyframes; ['posX', 'posY', 'rotation', 'opacity'].forEach((prop) => { item[prop] = key[prop]; }); } else removeKeyframe(item, key);
+    return { say: [last ? `Removed the keyframes of ${nameOf(item)}` : `Removed the keyframe at ${moment(key.t)} of ${nameOf(item)}`, last ? `הסרת הקיפריימים של ${nameOf(item)}` : `הסרת הקיפריים ב־${moment(key.t)} של ${nameOf(item)}`] };
   }
 });
 
@@ -726,10 +820,108 @@ defineOperation('addZoom', {
     const ease = Math.max(1, easeMs);
     if (toMs - fromMs < ease * 2 + 1) fail('tooShort', `the zoom needs more than ${ease * 2} ms to get there and back`, `הזום צריך יותר מ־${ease * 2} מילישניות כדי להגיע ולחזור`, 'toMs');
     const at = (ms, change) => Object.assign({}, basePose(c), clipPose(c, ms), change, { t: ms });
-    const close = { ...place, scale };
+    // What is in the middle of the frame stays there, also when the clip was moved to follow somebody.
+    const was = clipPose(c, fromMs + ease);
+    const close = { posX: was.posX * scale / was.scale, posY: was.posY * scale / was.scale, ...place, scale };
     const zoom = [at(fromMs), at(fromMs + ease, close), at(toMs - ease, close), at(toMs)];
     c.keyframes = (c.keyframes || []).filter(k => k.t < fromMs || k.t > toMs).concat(zoom).sort((a, b) => a.t - b.t);
     return { say: [`Zoom in ${nameOf(c)}, ${moment(fromMs)} to ${moment(toMs)}`, `זום ב${nameOf(c)}, ${moment(fromMs)} עד ${moment(toMs)}`], result: { keyframes: c.keyframes.length } };
+  }
+});
+
+defineOperation('followFace', {
+  about: 'Moves a clip so that a person in it stays in the frame, with keyframes that can be changed afterwards. `points` say where the person is from each moment on. Between points the picture glides, or jumps where the camera was changed. Zooms that the clip has already stay. The tool followSpeaker finds the points by itself.',
+  args: {
+    clipId: ARG.id('The clip: a photo or a video of the main track'), shape: ARG.number(0.05, 20, 'Width of the picture of the file divided by its height'),
+    points: ARG.list({
+      type: 'object', description: 'Where the person is', properties: {
+        offsetMs: ARG.ms('The moment inside the clip'), x: ARG.number(0, 1, 'The middle of the face, 0 left to 1 right of the whole picture'), y: ARG.number(0, 1, 'And 0 top to 1 bottom'),
+        jump: optional(ARG.flag('The camera was changed here: no glide. False if not given')), glideMs: optional(ARG.whole(1, 10000, `How long it takes to get there. ${GLIDE_MS} if not given`))
+      }
+    }, KEYFRAMES_MAX / 4, 'In the order of time', 1),
+    zoom: optional(ARG.number(1, 3, 'How much closer than filling the frame. 1 if not given'))
+  },
+  run(p, { clipId, shape, points, zoom = 1 }) {
+    const c = clipOf(p, { clipId });
+    if (c.pip || (c.type !== 'image' && c.type !== 'video')) fail('wrongType', `${nameOf(c)} is not a photo or a video of the main track`, `${nameOf(c)} אינו תמונה או וידאו של הרצועה הראשית`, 'clipId');
+    points.forEach(({ offsetMs }, i) => {
+      momentInside(c, offsetMs, 'points');
+      if (i && offsetMs < points[i - 1].offsetMs) fail('badArgument', `"points[${i}]" is before the one before it`, `"points[${i}]" מוקדמת מזו שלפניה`, 'points');
+    });
+    const frame = p.outW / p.outH;
+    const size = frame < shape ? { w: shape / frame, h: 1 } : { w: 1, h: frame / shape }; // of the picture, in frames, when it fills the frame
+    const poseAt = (x, y, scale) => {
+      const move = (at, whole, middle) => { // the middle of the face to this place in the frame, but never so far that an edge shows
+        const most = Math.max(0, whole * scale - 1);
+        return Math.round(Math.max(-most, Math.min(most, ((0.5 - at) * whole * scale + middle - 0.5) * 2)) * 1000) / 1000 + 0;
+      };
+      return { posX: move(x, size.w, 0.5), posY: move(y, size.h, 0.42), scale: Math.round(scale * 1000) / 1000 };
+    };
+    // Zooms that are there go on, each as close as it was.
+    const old = c.keyframes ? c.keyframes.map(k => ({ ...k })) : [];
+    const before = { ...c, keyframes: old.length ? old : undefined };
+    const base = basePose({ ...c, scale: 1 });
+    const closer = (ms) => zoom * (old.length ? clipPose(before, ms).scale / Math.min(...old.map(k => k.scale)) : 1);
+    const marks = []; // { t, x, y, ease }
+    points.forEach((pt, i) => {
+      const last = marks.at(-1);
+      const here = { t: pt.offsetMs, x: pt.x, y: pt.y };
+      if (!i) { marks.push({ ...here, t: 0 }); return; }
+      if (Math.abs(last.x - pt.x) < 0.002 && Math.abs(last.y - pt.y) < 0.002) return;
+      if (pt.jump) { last.ease = 'hold'; marks.push({ ...here, t: Math.max(last.t + 1, pt.offsetMs) }); return; }
+      const nextMs = i + 1 < points.length ? points[i + 1].offsetMs : c.durationMs;
+      const from = Math.max(last.t, pt.offsetMs);
+      const to = Math.min(c.durationMs, Math.max(from + 1, Math.min(nextMs, from + (pt.glideMs || GLIDE_MS))));
+      if (to <= from) return;
+      if (from > last.t) marks.push({ x: last.x, y: last.y, t: from, ease: 'smooth' }); else last.ease = 'smooth';
+      marks.push({ ...here, t: to });
+    });
+    const way = { keyframes: marks.map(m => ({ t: m.t, posX: m.x, posY: m.y, scale: 1, rotation: 0, opacity: 1, ...(m.ease ? { ease: m.ease } : {}) })) };
+    const moments = new Map(way.keyframes.map(k => [k.t, k.ease]));
+    old.forEach((k) => { if (!moments.has(k.t)) moments.set(k.t, k.ease); });
+    const keys = [...moments].sort((a, b) => a[0] - b[0]).slice(0, KEYFRAMES_MAX).map(([ms, ease]) => {
+      const { posX: x, posY: y } = clipPose(way, ms);
+      const was = old.length ? clipPose(before, ms) : base;
+      return { t: ms, ...poseAt(x, y, closer(ms)), rotation: was.rotation, opacity: was.opacity, ...(ease ? { ease } : {}) };
+    });
+    c.fit = 'fill';
+    const { posX, posY, scale } = keys[0];
+    if (keys.every(k => k.posX === posX && k.posY === posY && k.scale === scale && k.rotation === keys[0].rotation && k.opacity === keys[0].opacity)) {
+      delete c.keyframes;
+      Object.assign(c, { posX, posY, scale });
+    } else c.keyframes = keys;
+    return { say: [`${nameOf(c)} follows the speaker`, `${nameOf(c)}: מעקב אחרי הדובר`], result: { keyframes: (c.keyframes || []).length } };
+  }
+});
+
+const BACK_IDS = ['keep', 'blur', 'color', 'image', 'none'];
+const BACK_SAYS = {
+  keep: ['the background as it was filmed', 'הרקע כמו שצולם'], blur: ['a blurred background', 'רקע מטושטש'], color: ['a background of one color', 'רקע בצבע אחד'],
+  image: ['a picture as the background', 'תמונה במקום הרקע'], none: ['no background', 'בלי רקע']
+};
+
+defineOperation('setBackground', {
+  about: 'Chooses what is seen behind the person in a photo or a video, without a green screen. The person is found by the tool cutOutPeople, which has to be used once after this. Where a clip has green screen on, that decides instead.',
+  args: {
+    clipId: ARG.id('The photo or the video'), back: ARG.choice(BACK_IDS, 'keep is what was filmed, blur is the same out of focus, color and image replace it, and none shows what is under a picture in picture'),
+    color: optional(ARG.color('For color')), mediaKey: optional(ARG.id('For image: the key of a photo that was imported')), blur: optional(ARG.number(0.05, 1, 'For blur: how strong. 0.5 if not given'))
+  },
+  run(p, { clipId, back, color, mediaKey, blur }) {
+    const c = clipOf(p, { clipId });
+    if (c.type !== 'image' && c.type !== 'video') fail('wrongType', `${nameOf(c)} is not a photo or a video`, `${nameOf(c)} אינו תמונה או וידאו`, 'clipId');
+    Object.entries({ color: [color, 'color'], mediaKey: [mediaKey, 'image'], blur: [blur, 'blur'] }).forEach(([name, [value, kind]]) => {
+      if (value !== undefined && back !== kind) fail('badArgument', `"${name}" is only for the background "${kind}"`, `"${name}" מתאים רק לרקע "${kind}"`, name);
+    });
+    if (back === 'image') {
+      const key = mediaKey || c.backKey;
+      knownAsset(p, key, 'image');
+      c.backKey = key;
+    }
+    if (back === 'color') c.backColor = color || c.backColor || '#101827';
+    if (back === 'blur') c.backBlur = blur || c.backBlur || 0.5;
+    if (back === 'keep') ['back', 'backKey', 'backColor', 'backBlur'].forEach((key) => { delete c[key]; });
+    else c.back = back;
+    return { say: BACK_SAYS[back].map((words, i) => `${nameOf(c)}: ${words}`), result: { ready: back === 'keep' || isCutOut(c) } };
   }
 });
 
@@ -745,7 +937,7 @@ defineOperation('addText', {
     const layer = Object.assign({
       id: uid(), text: '', startMs: 0, durationMs: 3000, posX: 0.5, posY: 0.5, sizeSp: 32, color: '#FFFFFF', bgColor: 'transparent',
       font: 'sans', animIn: 'none', animOut: 'none'
-    }, args);
+    }, p.brand ? { color: p.brand.text, font: p.brand.font } : {}, args);
     p.textLayers.push(layer);
     return { say: [`Added the text ${nameOf(layer)}`, `הוספת הטקסט ${nameOf(layer)}`], result: { textId: layer.id }, select: ['text', layer.id] };
   }
@@ -758,6 +950,7 @@ defineOperation('updateText', {
     const layer = findItem(p, args.textId, 'textId', ['text']).item;
     const fields = changesIn(args, 'textId');
     if (layer.card && fields.text) noHandles(fields.text);
+    carryPath(layer, fields);
     Object.assign(layer, fields);
     const main = layer.under && 'text' in fields && p.textLayers.find(tl => tl.id === layer.under);
     if (main) Object.assign(layer, { source: printOf(main.text), checked: true }); // somebody looked at it
@@ -797,7 +990,8 @@ defineOperation('addCaptions', {
     }, CAPTIONS_MAX, 'The captions')
   },
   run(p, { captions }) {
-    const layers = captions.map(c => captionLayer(c.startMs, c.durationMs, c.text));
+    const layers = captions.map(c => Object.assign(captionLayer(c.startMs, c.durationMs, c.text), p.captionLook));
+    if (p.captionLook) layers.filter(tl => !linesFit(p, tl, tl.text)).forEach((tl) => { tl.text = breakLines(p, tl, tl.text); }); // larger letters than usual
     p.textLayers.push(...layers);
     const [en, he] = countOf(layers.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
     return { say: [`Added ${en}`, `הוספת ${he}`], result: { captionIds: layers.map(l => l.id) }, ...(layers.length === 1 ? { select: ['text', layers[0].id] } : {}) };
@@ -983,13 +1177,13 @@ defineOperation('setTranscript', {
 defineOperation('captionSpeech', {
   about: 'Makes captions of what is said, from the transcripts, with the time of every word. They take the place of the captions it made before. Hesitations are left out of them, but stay in the transcript.',
   args: {
-    maxLines: optional(ARG.whole(1, 3, 'The most lines in one caption. 2 if not given')), maxWords: optional(ARG.whole(1, 30, 'The most words in one caption, for short ones that change fast')),
+    maxLines: optional(ARG.whole(1, 3, 'The most lines in one caption. 2 if not given')), maxWords: optional(ARG.whole(1, 30, 'The most words in one caption, for short ones that change fast. As in the template of the video if not given, or else 30')),
     hesitations: optional(ARG.flag('Write "um" and the like too. False if not given')), ...allOptional(TEXT_LOOK_FIELDS)
   },
-  run(p, { maxLines = 2, maxWords = 30, hesitations = false, ...style }) {
+  run(p, { maxLines = 2, maxWords = (templateOf(p) || { maxWords: 30 }).maxWords, hesitations = false, ...style }) {
     const spoken = spokenWords(p).filter(w => hesitations || !w.hesitation);
     if (!spoken.length) fail('noTranscript', 'nothing that is heard has a transcript: listen to it first, or give one with setTranscript', 'אין תמלול למה שנשמע בסרטון: צריך קודם להאזין לו, או לתת תמלול עם setTranscript');
-    const look = Object.assign(captionLayer(0, 1000, ''), style);
+    const look = Object.assign(captionLayer(0, 1000, ''), p.captionLook, style);
     const layers = groupIntoCaptions(p, spoken, look, { maxLines, maxWords }).map(c => Object.assign({}, look, c, { id: uid() }));
     layers.forEach((tl) => {
       const first = spoken.find(w => w.startMs === tl.startMs);
@@ -1143,6 +1337,7 @@ defineOperation('updateShape', {
   run(p, args) {
     const shape = findItem(p, args.shapeId, 'shapeId', ['shape']).item;
     const fields = changesIn(args, 'shapeId');
+    carryPath(shape, fields);
     Object.assign(shape, fields);
     const [en, he] = fieldWords(fields);
     return { say: [`Changed a shape: ${en}`, `שינוי צורה: ${he}`] };
@@ -1359,7 +1554,7 @@ defineOperation('addQuestionCard', {
     noHandles(text);
     const layer = {
       id: uid(), text: '', startMs, durationMs: durationMs || Math.max(2500, Math.min(6000, 1200 + wordsIn(text).length * 350)), posX: 0.5, posY, sizeSp: text.length > 90 ? 18 : 23,
-      color: '#131316', bgColor: '#FFFFFF', font: 'sans', animIn: 'pop', animOut: 'fade', card: from
+      color: '#131316', bgColor: '#FFFFFF', font: 'sans', animIn: 'pop', animOut: 'fade', card: from, ...(p.brand ? { accent: p.brand.main, font: p.brand.font } : {})
     };
     layer.text = breakLines(p, layer, text.trim());
     p.textLayers.push(layer);
@@ -1368,12 +1563,17 @@ defineOperation('addQuestionCard', {
 });
 
 defineOperation('setPost', {
-  about: 'Keeps what goes with the video when it is published: a title, the text of the post, and the moment of the cover picture. Nothing is published by this.',
-  args: { title: optional(ARG.text(100, 'The title, also on the cover', 0)), text: optional(ARG.text(5000, 'The text of the post', 0)), coverAtMs: optional(ARG.ms('The moment of the video that the cover shows')) },
+  about: 'Keeps what goes with the video when it is published: a title, the text of the post, and the cover: the moment it shows, its design, and where the title is. Nothing is published by this.',
+  args: { title: optional(ARG.text(100, 'The title, also on the cover', 0)), text: optional(ARG.text(5000, 'The text of the post', 0)), coverAtMs: optional(ARG.ms('The moment of the video that the cover shows')),
+    coverDesign: optional(ARG.choice(COVER_DESIGNS, 'shade is the title over a dark shade, box in a box of the main color, band on a strip of it, side on a panel beside the picture, frame in a frame on a darker picture')),
+    coverY: optional(ARG.number(0, 1, 'The middle of the title, 0 top to 1 bottom')), coverSize: optional(ARG.number(0.5, 1.6, 'The size of the title, 1 is usual')),
+    coverMain: optional(ARG.color('The main color of the cover. That of the brand if not given')), coverInk: optional(ARG.color('The color of the title'))
+  },
   run(p, fields) {
     if (!Object.keys(fields).length) fail('nothingToChange', 'say what to change', 'צריך לומר מה לשנות');
+    ['coverMain', 'coverInk'].forEach((key) => { if (key in fields && !/^#[0-9a-f]{6}$/i.test(fields[key])) fail('badArgument', `"${key}" must be like #RRGGBB`, `"${key}" חייב להיות בצורה #RRGGBB`, key); });
     p.post = cleanPost({ ...p.post, ...fields });
-    const words = [['title', 'title', 'כותרת'], ['text', 'text', 'טקסט'], ['coverAtMs', 'cover', 'תמונת שער']].filter(([key]) => key in fields);
+    const words = [['title', 'title', 'כותרת'], ['text', 'text', 'טקסט'], ['cover', 'cover', 'תמונת שער']].filter(([key]) => Object.keys(fields).some(x => x.startsWith(key)));
     return { say: [`For the post: ${words.map(w => w[1]).join(', ')}`, `לפוסט: ${words.map(w => w[2]).join(', ')}`] };
   }
 });
@@ -1457,8 +1657,12 @@ defineOperation('answerNote', {
  ********************************************************************/
 defineOperation('setFormat', {
   about: 'Changes the shape of the picture: 9:16 for Reels, TikTok and Shorts, 16:9 for YouTube, 1:1 or 4:5 for a feed.',
-  args: { format: ARG.choice(FORMATS.map(([w, h]) => ratioString(w, h)), 'Width to height') },
-  run(p, { format }) {
+  args: {
+    format: ARG.choice(FORMATS.map(([w, h]) => ratioString(w, h)), 'Width to height'),
+    fit: optional({ ...CLIP_FIELDS.fit, description: `How every clip of the main track fits in it from now on. ${CLIP_FIELDS.fit.description}` })
+  },
+  run(p, { format, fit }) {
+    if (fit) mainClips(p).filter(c => c.type === 'image' || c.type === 'video').forEach((c) => { c.fit = fit; });
     [p.outW, p.outH] = FORMATS.find(([w, h]) => ratioString(w, h) === format);
     return { say: [`Format: \u2066${format}\u2069`, `פורמט: \u2066${format}\u2069`] };
   }
@@ -1480,7 +1684,8 @@ defineOperation('removeAsset', {
   run(p, { mediaKey }, call) {
     const asset = assetsOf(p).find(a => a.mediaKey === mediaKey);
     if (!asset) fail('unknownAsset', 'the project does not use a file with this key', 'הפרויקט לא משתמש בקובץ עם המפתח הזה', 'mediaKey');
-    call('deleteItems', { itemIds: asset.usedBy });
+    (asset.behind || []).forEach(clipId => call('setBackground', { clipId, back: 'keep' }));
+    if (asset.usedBy.length) call('deleteItems', { itemIds: asset.usedBy.filter(itemId => findItem(p, itemId)) });
     delete (p.transcripts || {})[mediaKey];
     delete (p.voices || {})[mediaKey];
     delete (p.credits || {})[mediaKey];
@@ -1491,28 +1696,142 @@ defineOperation('removeAsset', {
 /********************************************************************
  * SEVERAL THINGS AT ONCE
  ********************************************************************/
+const BRAND_ID = optional(ARG.id('The brand kit, from the tool brands. The one in use if not given'));
+
+/** The brand kit that is meant, as it is now. */
+function brandKit({ brandId }) {
+  return (brandId ? state.brands.find(x => x.id === brandId) : state.brand) || fail('unknownBrand', `there is no brand kit with the id "${brandId}"`, 'אין ערכת מיתוג כזאת', 'brandId');
+}
+
+const logoOf = (kit) => (kit.logoKey && kit.logoShape && !missingMedia.has(kit.logoKey) ? kit.logoKey : '');
+
+/** The slide that ends a video: the name, a sentence, and how to get in touch. Returns when it starts. */
+function addEndSlide(p, call, kit) {
+  const fields = { type: 'color', color: kit.back, name: (kit.name || 'Brand').slice(0, 200), durationMs: CARD_MS, transitionIn: 'none' };
+  const { startMs: from, clipId } = call('addClip', fields);
+  p.clips.find(c => c.id === clipId).part = 'brandEnd';
+  const light = readable(kit.text, kit.back);
+  const main = readable(kit.main, kit.back);
+  const lines = [
+    [kit.name, 32, light, 'fade'], [kit.ending, 24, light, 'fade'], [kit.phone, 28, main, 'slide-up'], [kit.website, 22, light, 'fade'], [kit.social, 22, light, 'fade']
+  ].filter(x => x[0]);
+  const logo = logoOf(kit);
+  const room = lines.length > 3 ? 0.44 / (lines.length - 1) : 0.13;
+  lines.forEach(([text, sizeSp, color, animIn], i) => {
+    const afterMs = Math.min(i, 4) * 200;
+    const layer = { text, sizeSp, color, animIn, font: kit.font, posY: [0.42, 0.56, 0.68][lines.length > 3 ? 9 : i] ?? Math.round((0.42 + i * room) * 1000) / 1000 };
+    if (!linesFit(p, layer, text)) layer.text = breakLines(p, layer, text);
+    const { textId } = call('addText', { ...layer, startMs: from + afterMs, durationMs: CARD_MS - afterMs });
+    Object.assign(p.textLayers.find(tl => tl.id === textId), { part: 'brandEnd', afterMs });
+  });
+  if (logo) p.clips.push(Object.assign(logoClip(p, logo, kit.logoShape, from, 0.4, 0.36), { part: 'brandEnd', afterMs: 0 }));
+  return from;
+}
+
 defineOperation('addBrandCards', {
-  about: 'Adds the name, the phone and the logo of the brand kit over the beginning, and a dark card with them at the end.',
-  args: { logoShape: optional(ARG.number(0.02, 50, 'Width of the logo divided by its height. Without it, the logo is left out')) },
-  run(p, { logoShape }, call) {
-    const { name, phone, website } = state.brand;
-    const line = (text, startMs, endMs, posY, sizeSp, color, animIn, extra) => text && call('addText', {
-      text, startMs, durationMs: endMs - startMs, posY, sizeSp, color, animIn, ...extra
-    });
-    const over = { fx: 'shadow' }; // to be read over any picture
-    line(name, 0, CARD_MS, 0.48, 34, BRAND_WHITE, 'zoom', over);
-    line(phone, 300, CARD_MS, 0.62, 22, BRAND_ACCENT, 'fade', over);
-    const { startMs: from } = call('addClip', { type: 'color', color: '#0A0A0A', name: (name || 'Brand').slice(0, 200), durationMs: CARD_MS, transitionIn: 'none' });
-    const to = from + CARD_MS;
-    line(name, from, to, 0.42, 32, BRAND_WHITE, 'fade');
-    line(phone, from + 200, to, 0.56, 28, BRAND_ACCENT, 'slide-up');
-    line(website, from + 400, to, 0.68, 22, BRAND_WHITE, 'fade');
-    if (logoShape && brandLogo()) {
-      p.clips.push(logoClip(p, brandLogo(), logoShape, 0, 0.35, 0.42), logoClip(p, brandLogo(), logoShape, from, 0.4, 0.36));
-    }
+  about: 'Adds the name, the phone and the logo of a brand kit over the beginning, and its end slide at the end.',
+  args: { brandId: BRAND_ID },
+  run(p, args, call) {
+    const kit = brandKit(args);
+    const over = { fx: 'shadow', font: kit.font }; // to be read over any picture
+    if (kit.name) call('addText', { text: kit.name, startMs: 0, durationMs: CARD_MS, posY: 0.48, sizeSp: 34, color: kit.text, animIn: 'zoom', ...over });
+    if (kit.phone) call('addText', { text: kit.phone, startMs: 300, durationMs: CARD_MS - 300, posY: 0.62, sizeSp: 22, color: kit.main, animIn: 'fade', ...over });
+    removeBrandParts(p, ['brandEnd']);
+    const from = addEndSlide(p, call, kit);
+    if (logoOf(kit)) p.clips.splice(-1, 0, logoClip(p, kit.logoKey, kit.logoShape, 0, 0.35, 0.42));
     return { say: ['Added a branded opening and ending', 'הוספת פתיח וסיום ממותגים'], result: { endCardStartMs: from } };
   }
 });
+
+function removeBrandParts(p, parts) {
+  const out = (x) => parts.includes(x.part);
+  p.textLayers = p.textLayers.filter(x => !out(x));
+  p.clips = p.clips.filter(x => !out(x));
+  relayoutMainClips(p);
+}
+
+defineOperation('applyBrand', {
+  about: 'Gives the video a brand kit: its colors and letters to the titles and the captions, its logo in its corner for the whole video, the name and the role of the speaker near the beginning, and its end slide. What a kit put there before is replaced, and titles and captions that are added later follow it. Each part can be left out.',
+  args: {
+    brandId: BRAND_ID, titles: optional(ARG.flag('Restyle the titles. True if not given')), captions: optional(ARG.flag('Restyle the captions. True if not given')),
+    logo: optional(ARG.flag('The logo in its corner. True if not given')), speaker: optional(ARG.flag('The name and the role of the speaker. True if not given')),
+    ending: optional(ARG.flag('The end slide. True if not given'))
+  },
+  run(p, { brandId, titles = true, captions = true, logo = true, speaker = true, ending = true }, call) {
+    const kit = brandKit({ brandId });
+    p.brand = cleanProjectBrand(kit);
+    removeBrandParts(p, [...(logo ? ['brandLogo'] : []), ...(speaker ? ['brandName'] : []), ...(ending ? ['brandEnd'] : [])]);
+    keepSomeClip(p);
+    if (titles) p.textLayers.filter(tl => tl.text && !tl.caption && !isBrandPart(tl)).forEach((tl) => { Object.assign(tl, tl.card ? { accent: kit.main, font: kit.font } : inBrand(p.brand, tl)); });
+    if (captions) {
+      const look = brandCaptionLook(kit);
+      p.captionLook = { ...p.captionLook, ...look };
+      if (mainCaptions(p).length) call('setCaptionStyle', look);
+    }
+    if (ending && (kit.name || kit.ending || kit.phone || kit.website || kit.social || logoOf(kit))) addEndSlide(p, call, kit);
+    if (speaker && (kit.speaker || kit.role)) addSpeakerName(p, call, kit);
+    if (logo && logoOf(kit) && kit.logoCorner !== 'none') p.clips.push(cornerLogo(p, kit));
+    keepBrandTogether(p);
+    return { say: [`Gave it the brand ${quoted(kit.name || 'Brand')}`, `מיתוג לפי ${quoted(kit.name || 'הערכה')}`] };
+  }
+});
+
+defineOperation('useTemplate', {
+  about: 'Gives the video a ready template: the shape of the picture, how the clips fit in it, a title in its place, the place and the style of the captions, and the brand kit. Captions and clips that are added later follow it. Another template takes the place of this one.',
+  args: {
+    template: ARG.choice(Object.keys(TEMPLATES), 'What the video is for. podcast is a square clip of a talk, feed a 4:5 post'),
+    title: optional(ARG.text(100, 'The title. Without it, the one that an earlier template put stays')),
+    brandId: BRAND_ID, brand: optional(ARG.flag('Whether to apply the brand kit too. True if not given and somebody filled it in'))
+  },
+  run(p, { template, title, brandId, brand }, call) {
+    const { format, fit, captions, title: look, titleMs } = TEMPLATES[template];
+    const kit = brandKit({ brandId });
+    const old = p.textLayers.find(tl => tl.part === 'title');
+    call('setFormat', { format, fit });
+    p.template = template;
+    const { look: style, ...place } = captions;
+    const words = captionLookArgs({ captionLook: {} }, style);
+    p.captionLook = { ...words, font: 'sans', ...place };
+    if (mainCaptions(p).length) call('setCaptionStyle', { ...p.captionLook, posX: 0.5 });
+    const text = (title || (old ? old.text.replace(/\n/g, ' ') : '')).trim();
+    p.textLayers = p.textLayers.filter(tl => tl.part !== 'title');
+    if (text) {
+      const long = mainEndMs(p);
+      const { textId } = call('addText', { ...fitTitle(p, look, text), startMs: 0, durationMs: Math.max(MIN_PART_MS, titleMs ? Math.min(titleMs, long || titleMs) : long || 3000) });
+      const layer = Object.assign(p.textLayers.find(tl => tl.id === textId), { part: 'title' });
+      if (!titleMs) layer.whole = true;
+    }
+    if (brand === undefined ? brandId || isBrandSet(kit) : brand) call('applyBrand', { brandId: kit.id });
+    else if (p.brand) { // the one before is not wanted here
+      removeBrandParts(p, ['brandLogo', 'brandName', 'brandEnd']);
+      keepSomeClip(p);
+      delete p.brand;
+    }
+    const fitted = p.textLayers.find(tl => tl.part === 'title'); // the letters of a brand may be wider
+    if (fitted) Object.assign(fitted, fitTitle(p, { font: fitted.font, sizeSp: look.sizeSp, stroke: fitted.stroke, bgColor: fitted.bgColor }, text));
+    const [en, he] = { youtube: ['YouTube', 'יוטיוב'], reel: ['Reel', 'רילס'], short: ['Short', 'שורטס'], tiktok: ['TikTok', 'טיקטוק'], podcast: ['podcast clip', 'קטע מפודקאסט'], tutorial: ['tutorial', 'מדריך'], feed: ['feed post', 'פוסט לפיד'] }[template];
+    return { say: [`Template: ${en}`, `תבנית: ${he}`] };
+  }
+});
+
+/** The name of who speaks in a box, and what they do under it. */
+function addSpeakerName(p, call, kit) {
+  const { h: H } = previewSize(p);
+  const ctx = document.getElementById('previewCanvas').getContext('2d');
+  const opening = p.textLayers.find(tl => tl.part === 'title' && !tl.whole); // one after the other
+  const startMs = Math.min(opening ? opening.durationMs + 200 : 600, Math.max(0, mainEndMs(p) - 2500));
+  const caption = p.captionLook && p.captionLook.posY !== undefined ? measureTextLayer(ctx, { ...captionLayer(0, 1000, ''), ...p.captionLook, text: 'א\nא' }, H).h / H / 2 : 0;
+  let posY = caption ? Math.min(0.68, p.captionLook.posY - caption - (kit.speaker && kit.role ? 0.11 : 0.05) * (H > 400 ? 1 : 1.7)) : 0.68; // above the captions
+  [[kit.speaker, 25, { bgColor: kit.main, color: inkOn(kit.main) }], [kit.role, 18, { bgColor: kit.back, color: readable(kit.text, kit.back) }]].forEach(([text, sizeSp, look], i) => {
+    if (!text) return;
+    const layer = { text, sizeSp, font: kit.font, ...look };
+    const half = measureTextLayer(ctx, layer, H).h / H / 2;
+    if (i && kit.speaker) posY += half;
+    const { textId } = call('addText', { ...layer, startMs: startMs + i * 150, durationMs: 4000 - i * 150, posY: Math.round(posY * 1000) / 1000, animIn: 'slide-up', animOut: 'fade' });
+    p.textLayers.find(tl => tl.id === textId).part = 'brandName';
+    posY += half + 0.008;
+  });
+}
 
 defineOperation('addBeforeAfter', {
   about: 'Adds two photos one after the other, each with its label.',
@@ -1528,7 +1847,7 @@ defineOperation('addBeforeAfter', {
       { type: 'image', mediaKey: afterKey, name: t('afterName'), durationMs: CARD_MS, transitionIn: 'fade' }
     ].map(clip => call('addClip', clip));
     clips.forEach(({ startMs }, i) => call('addText', {
-      text: i ? afterLabel : beforeLabel, startMs, durationMs: CARD_MS, posY: 0.12, sizeSp: 30, color: i ? BRAND_ACCENT : BRAND_WHITE, bgColor: '#000000CC'
+      text: i ? afterLabel : beforeLabel, startMs, durationMs: CARD_MS, posY: 0.12, sizeSp: 30, color: i ? (p.brand || BRAND_COLORS).main : '#FFFFFF', bgColor: '#000000CC'
     }));
     return { say: ['Added a before and after pair', 'הוספת זוג לפני ואחרי'], result: { clipIds: clips.map(c => c.clipId) }, select: ['clip', clips[0].clipId] };
   }

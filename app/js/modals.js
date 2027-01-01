@@ -52,7 +52,7 @@ function showToast(msg) {
 const LANGUAGES = { he: 'עברית', en: 'English', es: 'Español', fr: 'Français', de: 'Deutsch' };
 
 /** A dialog with one button per choice. `choices` are { html, on, pick }. */
-function openChoiceModal(title, choices) {
+function openChoiceModal(title, choices, more = null) {
   openModal(title, (body) => {
     const list = document.createElement('div');
     list.className = 'stack';
@@ -62,6 +62,7 @@ function openChoiceModal(title, choices) {
       list.appendChild(setOn(b, on));
     });
     body.appendChild(list);
+    if (more) more(body);
   });
 }
 
@@ -80,6 +81,8 @@ function openLanguageModal() {
 function openRatioModal() {
   const p = activeProject();
   if (!p) return;
+  const own = mainClips(p).filter(c => c.type === 'image' || c.type === 'video');
+  const fits = new Set(own.map(c => c.fit || 'fill'));
   openChoiceModal(t('ratioBtn'), FORMATS.map(([w, h, where]) => ({
     html: `<span class="ratio-slot"><span class="ratio-shape" style="--ratio: ${w} / ${h}"></span></span><b class="mono" dir="ltr">${ratioString(w, h)}</b><small dir="ltr">${where}</small>`,
     on: p.outW === w && p.outH === h,
@@ -87,7 +90,17 @@ function openRatioModal() {
       if (p.outW === w && p.outH === h) return;
       if (edit('setFormat', { format: ratioString(w, h) })) showToast(ratioString(w, h));
     }
-  })));
+  })), own.length ? (body) => {
+    const row = addSegmented(addGroup(body, t('fitAll')), ['fill', 'blur', 'fit'].map(id => [id, t('fit_' + id)]), fits.size === 1 ? [...fits][0] : '', (fit) => {
+      if (!edit('styleClips', { fit })) return;
+      row.querySelectorAll('button').forEach(b => setOn(b, b.dataset.value === fit));
+    });
+    row.id = 'fitAll';
+    hint(body, t('fitAllHint'));
+    const follow = makeButton('btn block', `${icon('crosshair')}${t('reframeTitle')}`, () => openReframeModal());
+    follow.id = 'btnRatioFollow';
+    body.appendChild(follow);
+  } : null);
 }
 
 function openSettingsModal() {
@@ -199,10 +212,10 @@ function openRenameProjectModal(p) {
   document.getElementById('renInput').select();
 }
 
-function createNewProjectWithRatio(w, h) {
+function createNewProjectWithRatio(w, h, name = '') {
   const p = {
     id: uid(),
-    name: `${t('newProjectName')} ${state.projects.length + 1}`,
+    name: name || `${t('newProjectName')} ${state.projects.length + 1}`,
     createdAt: Date.now(),
     outW: w,
     outH: h,

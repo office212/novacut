@@ -135,29 +135,35 @@ const ModelStore = (() => {
   };
 })();
 
-/** The compiled part of the engine. It comes with the editor, and is kept with the models because only they need it. */
-async function speechRuntime() {
-  const address = new URL(`vendor/speech-runtime.wasm?${SPEECH_RUNTIME}`, location.href).href;
+/** A large file that comes with the editor but is not in its offline copy. It is kept from the first time it is needed. */
+async function keptFile(path, version) {
+  const address = new URL(`${path}?${version}`, location.href).href;
   const cache = await caches.open(SPEECH_CACHE);
   let found = await cache.match(address);
   if (!found) {
     const response = await fetch(address).catch(() => null);
     if (!response || !response.ok) throw new SpeechError('speechNoEngine');
-    for (const old of await cache.keys()) if (old.url.includes('/vendor/speech-runtime.wasm?')) await cache.delete(old);
+    for (const old of await cache.keys()) if (old.url.includes(`/${path}?`)) await cache.delete(old);
     await cache.put(address, response.clone());
     found = response;
   }
   return found.arrayBuffer();
 }
 
+/** The compiled part of the engines. */
+const speechRuntime = () => keptFile('vendor/speech-runtime.wasm', SPEECH_RUNTIME);
+
+/** Several threads need memory that they share, which a browser only gives to an isolated page: see sw.js. */
+const engineThreads = () => (window.crossOriginIsolated ? Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1)) : 1);
+
 /********************************************************************
- * THE ENGINE: a worker, so the editor stays smooth
+ * AN ENGINE: a worker, so the editor stays smooth
  ********************************************************************/
-const SpeechEngine = (() => {
+function workerEngine(address) {
   let worker = null; // a promise of it
-  let inUse = null;  // which model it has loaded, and how
   let calls = 0;
   const waiting = new Map();
+  const engine = { loaded: new Set(), stop, run }; // loaded: what it has in memory
 
   function start() {
     worker = worker || new Promise((resolve, reject) => {
@@ -166,7 +172,7 @@ const SpeechEngine = (() => {
         stop(new SpeechError('speechNoEngine', detail));
         reject(new SpeechError('speechNoEngine', detail));
       };
-      try { w = new Worker('vendor/speech-engine.js', { type: 'module' }); } catch (e) { broken(e.message); return; }
+      try { w = new Worker(address, { type: 'module' }); } catch (e) { broken(e.message); return; }
       w.addEventListener('error', e => broken(e.message));
       w.addEventListener('message', ({ data }) => {
         if (data.ready) { resolve(w); return; }
@@ -184,39 +190,34 @@ const SpeechEngine = (() => {
   function stop(reason = stopped()) {
     if (worker) worker.then(w => w.terminate(), () => {});
     worker = null;
-    inUse = null;
+    engine.loaded.clear();
     waiting.forEach(call => call.reject(reason));
     waiting.clear();
   }
 
-  async function run(work, args, signal) {
+  async function run(work, args, signal, transfer = []) {
     if (signal && signal.aborted) throw stopped();
     const w = await start();
     const result = new Promise((resolve, reject) => {
       waiting.set(++calls, { resolve, reject });
-      w.postMessage({ call: calls, work, args });
+      w.postMessage({ call: calls, work, args }, transfer);
     });
     const end = () => stop();
     if (signal) signal.addEventListener('abort', end);
     try { return await result; } finally { if (signal) signal.removeEventListener('abort', end); }
   }
+  return engine;
+}
 
-  return {
-    stop,
-    run,
-    /** Loads a model, if it isn't the one that is loaded. `gpu`: on the graphics card, if it can. */
-    async load(id, { gpu = false, signal } = {}) {
-      const device = gpu && navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null) ? 'webgpu' : 'wasm';
-      const key = `${id} ${device}`;
-      if (inUse === key) return;
-      const { kind, dtype } = SPEECH_MODELS[id];
-      const args = {
-        id, kind, dtype, device, parts: await ModelStore.files(id), runtime: await speechRuntime(),
-        // Several threads need memory that they share, which a browser only gives to an isolated page: see sw.js.
-        threads: window.crossOriginIsolated ? Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 2) - 1)) : 1
-      };
-      await run('load', args, signal);
-      inUse = key;
-    }
-  };
-})();
+const SpeechEngine = Object.assign(workerEngine('vendor/speech-engine.js'), {
+  /** Loads a model, if it isn't the one that is loaded. `gpu`: on the graphics card, if it can. */
+  async load(id, { gpu = false, signal } = {}) {
+    const device = gpu && navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null) ? 'webgpu' : 'wasm';
+    const key = `${id} ${device}`;
+    if (this.loaded.has(key)) return;
+    const { kind, dtype } = SPEECH_MODELS[id];
+    await this.run('load', { id, kind, dtype, device, parts: await ModelStore.files(id), runtime: await speechRuntime(), threads: engineThreads() }, signal);
+    this.loaded.clear();
+    this.loaded.add(key);
+  }
+});

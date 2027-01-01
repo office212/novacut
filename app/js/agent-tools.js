@@ -34,7 +34,7 @@ function spokenLines(words) {
 
 /** One moment of the video as it will be exported, on a canvas whose short side is `shortSide` pixels. Nothing in the editor moves. */
 async function pictureAt(p, timeMs, shortSide) {
-  const still = { clips: (p.clips || []).filter(c => c.type !== 'video'), audioTracks: [] };
+  const still = { clips: stillMediaOf(p), audioTracks: [] };
   await Promise.all([loadProjectMedia(still), loadTitleFonts(p)]);
   const canvas = document.createElement('canvas');
   const scale = exportScale(p, shortSide);
@@ -53,6 +53,7 @@ async function pictureAt(p, timeMs, shortSide) {
       const { value } = await all.next();
       if (value) now.set(c.id, value.canvas);
     }
+    await outlinesReady(p, visibleClips(p, timeMs));
     if (exportInProgress) fail('exporting', 'a video is being exported. Try again when it is done', 'מתבצע ייצוא של וידאו. נסו שוב כשיסתיים');
     exportPictures = now;
     try { renderPreviewFrame({ project: p, canvas, clean: true, scale, timeMs }); } finally { exportPictures = null; }
@@ -127,7 +128,7 @@ const AGENT_TOOLS = {
     }
   },
   makeClip: {
-    about: 'Makes a new project of one part of the open one, which stays as it is: vertical, without pauses and hesitations, with captions, zooms, a cover and the text of a post. Keep the point and its conclusion inside. Start and end between sentences. hookFromMs and hookToMs are a sentence of the part that is strong enough to open with.',
+    about: 'Makes a new project of one part of the open one, which stays as it is: vertical, with the speaker in the frame, without pauses and hesitations, with captions, zooms, a cover and the text of a post. Keep the point and its conclusion inside. Start and end between sentences. hookFromMs and hookToMs are a sentence of the part that is strong enough to open with.',
     args: {
       fromMs: ARG.ms('Where the part starts'), toMs: ARG.ms('Where it ends'), title: ARG.text(100, 'Its title, in the language of the talk, true to what is said'),
       hookFromMs: optional(ARG.ms('Where the sentence to open with starts')), hookToMs: optional(ARG.ms('Where it ends')), post: optional(ARG.text(5000, 'The text of the post')),
@@ -146,6 +147,37 @@ const AGENT_TOOLS = {
       return { ok: true, project: { id: made.id, name: made.name, durationMs: videoDurationMs(made) }, note: 'It is a new project in the list of projects. The open project did not change.' };
     }
   },
+  followSpeaker: {
+    about: 'Changes the shape of the picture and moves every clip so that the speaker stays in it, like a camera operator: still while they are still, gliding when they move, jumping where the camera was changed. It looks for faces on this device, which takes a while for a long recording. It is one change that can be undone, made of ordinary keyframes.',
+    args: {
+      format: optional(ARG.choice(FORMATS.map(([w, h]) => ratioString(w, h)), 'The new shape. As it is if not given')),
+      follow: optional(ARG.choice(['main', 'left', 'right'], 'Whom: the largest face that is there the longest, or the one on the left or on the right. main if not given')),
+      zoom: optional(ARG.number(1, 3, 'How much closer than filling the frame. 1 if not given')), clipIds: optional(ARG.list(ARG.id('A clip'), 2000, 'Only these clips', 1))
+    },
+    async run(how) {
+      if (longWorkNow) fail('busy', 'the editor is listening or looking at a video. Try again when it is done', 'העורך באמצע עבודה אחרת. נסו שוב כשתסתיים');
+      const p = activeProject();
+      if (!followable(p).length) fail('noClips', 'the main track has no photos or videos', 'אין ברצועה הראשית תמונות או סרטונים');
+      try {
+        await loadVision('faces');
+        const { steps, clips, without } = await followSteps(p, how);
+        if (state.projects.find(x => x.id === p.id) !== p || activeProject() !== p) fail('closed', 'another project was opened meanwhile', 'נפתח בינתיים פרויקט אחר');
+        return { ...window.novacut.batch(steps, { en: 'Followed the speaker', he: 'מעקב אחרי הדובר' }), clips, clipsWithoutAFace: without };
+      } finally { VisionEngine.stop(); }
+    }
+  },
+  cutOutPeople: {
+    about: 'Looks at the recordings in which a person has to be told from the background: after setBackground, or for a text that is behind the speaker. It works on this device, about two to five times as long as the video is, and does not change the project. What was looked at before is not looked at again.',
+    args: {},
+    async run() {
+      if (longWorkNow) fail('busy', 'the editor is listening or looking at a video. Try again when it is done', 'העורך באמצע עבודה אחרת. נסו שוב כשתסתיים');
+      const p = activeProject();
+      const clips = await clipsNotCutOut(p);
+      if (clips.length) await runCutOut(p);
+      const left = await clipsNotCutOut(p);
+      return { ok: true, looked: clips.length - left.length, needed: clipsToCutOut(p).length, left: left.map(c => c.id) };
+    }
+  },
   styles: {
     about: 'The looks that the person saved from videos they liked. `steps` give the open project that look, ready for the tool batch. `house` marks their house style: use it unless they say otherwise.', reads: true,
     run() {
@@ -153,16 +185,29 @@ const AGENT_TOOLS = {
       return { ok: true, styles: list.map(x => ({ name: x.name, house: x.id === house, steps: styleSteps(activeProject(), x.look) })) };
     }
   },
+  brands: {
+    about: 'The brand kits of the person, one for each client: names, colors, letters, and what is on the end slide. Give one to the video with applyBrand.', reads: true,
+    run: () => ({ ok: true, inUse: state.brand.id, ofThisVideo: (activeProject().brand || {}).id || null, brands: state.brands.map(({ logoKey, logoShape, logoCorner, logoSize, ...kit }) => ({ ...kit, logo: logoKey ? logoCorner : 'none' })) })
+  },
   measureVoice: { about: 'Listens to a recording and says how to clean its voice: `settings` are the arguments for cleanVoice.', reads: true, args: MEASURE_VOICE, run: (args) => window.novacut.measureVoice(args) },
   findStock: { about: 'Looks for free films and pictures on Wikimedia Commons. The words of the search go there.', reads: true, outside: true, args: FIND_STOCK, run: (args) => window.novacut.findStock(args) },
   getStock: { about: 'Brings a file that findStock found, and answers with `steps` for the tool batch, which lay it over the video with its credit.', outside: true, args: GET_STOCK, run: (args) => window.novacut.getStock(args) },
+  coverIdeas: {
+    about: 'For the cover of the video: the moments with the sharpest pictures, the best first, and titles from what is said in it. `steps` keep the best of them, ready for the tool batch. To see it, call picture with cover.', reads: true,
+    async run() {
+      const p = activeProject();
+      const moments = (await sharpMoments(p)).slice(0, 5);
+      const titles = coverTitles(p);
+      return { ok: true, moments, titles, designs: COVER_DESIGNS, steps: [{ operation: 'setPost', args: { ...(titles[0] ? { title: titles[0] } : {}), coverAtMs: moments[0] || 0 } }] };
+    }
+  },
   picture: {
     about: 'One moment of the video as it will look when exported. Only if the person allowed pictures.', reads: true,
-    args: { atMs: ARG.ms('The moment'), notes: optional(ARG.flag('With the marks of the notes at that moment. False if not given')), size: optional(ARG.whole(120, 1080, 'The short side in pixels. 480 if not given')) },
-    async run({ atMs, notes, size = 480 }) {
+    args: { atMs: ARG.ms('The moment'), cover: optional(ARG.flag('The cover instead, with its title. False if not given')), notes: optional(ARG.flag('With the marks of the notes at that moment. False if not given')), size: optional(ARG.whole(120, 1080, 'The short side in pixels. 480 if not given')) },
+    async run({ atMs, cover, notes, size = 480 }) {
       if (!agentMaySee()) fail('notAllowed', 'the person did not allow pictures of the video. They can, in the editor: the robot button at the top', 'אין הרשאה לראות תמונות מהווידאו');
-      const canvas = await pictureAt(activeProject(), Math.min(atMs, Math.max(0, videoDurationMs(activeProject()) - 1)), size);
-      if (notes) {
+      const canvas = cover ? await coverPicture(activeProject(), cleanPost(activeProject().post), size) : await pictureAt(activeProject(), Math.min(atMs, Math.max(0, videoDurationMs(activeProject()) - 1)), size);
+      if (notes && !cover) {
         const ctx = canvas.getContext('2d');
         const drawn = previewSize(activeProject());
         ctx.setTransform(canvas.width / drawn.w, 0, 0, canvas.height / drawn.h, 0, 0);
