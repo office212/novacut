@@ -31,7 +31,7 @@ writeFileSync(join(stage, 'README.txt'), [
   'To let an AI agent edit with you, see "Work with an AI agent" in the README on GitHub. The program for it is agent/novacut-mcp.mjs.',
   '',
   'Source code, issues and updates: https://github.com/office212/novacut',
-  'License: GPL-3.0, with branding terms for modified versions (see LICENSE and NOTICE). Fonts: SIL Open Font License 1.1 (see fonts/*-OFL.txt). Icons: Lucide, ISC License (see icons/LUCIDE-LICENSE.txt). Video export: Mediabunny, MPL 2.0 (see vendor/MEDIABUNNY-LICENSE.txt). Speech: Transformers.js, Apache 2.0, and ONNX Runtime, MIT (see vendor/SPEECH-LICENSES.txt). Faces and backgrounds: YuNet, MIT, and Robust Video Matting, GPL-3.0 (see vendor/VISION-LICENSES.txt).',
+  'License: GPL-3.0, with branding terms for modified versions (see LICENSE and NOTICE). Fonts: SIL Open Font License 1.1 (see fonts/*-OFL.txt). Icons: Lucide, ISC License (see icons/LUCIDE-LICENSE.txt). Video export: Mediabunny, MPL 2.0 (see vendor/MEDIABUNNY-LICENSE.txt). Speech: Transformers.js, Apache 2.0, and ONNX Runtime, MIT. Voices: phonemizer.js, Apache 2.0, with eSpeak NG, GPL-3.0-or-later (see vendor/SPEECH-LICENSES.txt). Faces and backgrounds: YuNet, MIT, and Robust Video Matting, GPL-3.0 (see vendor/VISION-LICENSES.txt).',
   '',
 ].join('\n'));
 

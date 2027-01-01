@@ -1,10 +1,11 @@
 // Writes app/js/speech-models.js: which models the editor can download, from where, and what their files must be.
 // Usage: node tools/speech-models.mjs <folder>, where <folder>/<repository>/ holds the files listed below.
+// A model that isn't in the folder stays as it is in the file.
 //
 // Each model is pinned to one commit of its repository, and every 32 MB of it has its SHA-256 here. So what the
 // editor runs is what was tested, a download that stops goes on where it was, and a broken part is fetched again.
 import { createHash } from 'node:crypto';
-import { closeSync, openSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,13 +30,25 @@ const MODELS = {
     kind: 'translate', repo: 'Xenova/m2m100_418M', commit: process.env.TRANSLATE, dtype: 'q8', languages: null,
     from: 'M2M100 418M, Meta', license: 'MIT', files: ['config.json', 'generation_config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx'],
   },
+  voice: {
+    kind: 'voice', repo: 'thewh1teagle/piper-he-noa', commit: '23f8e06909e9a1e562a50f99df63e3785451379a', languages: ['he', 'en'],
+    from: 'Piper noa and renikud', license: 'CC-BY-4.0', files: ['he_IL-noa-medium.onnx', 'he_IL-noa-medium.onnx.json', { name: 'model.onnx', repo: 'renikud/renikud', commit: 'a59c632c8cbac0f8c63f298cad77ef3a3a2547c9' }],
+  },
+  tone: {
+    kind: 'tone', repo: 'seasonstudio/openvoice_tone_clone_onnx', commit: 'abb763f5399bed4a70b79f65915259f285b1956b', languages: null,
+    from: 'OpenVoice V2, MyShell and MIT', license: 'MIT', files: ['tone_color_extract_model.onnx', 'tone_clone_model.onnx'],
+  },
 };
 
 const folder = process.argv[2];
+const written = readFileSync(join(root, 'app/js/speech-models.js'), 'utf8');
 const entries = Object.entries(MODELS).map(([id, { files, ...model }]) => {
+  const kept = new RegExp(`^  ${id}: \\{\\n[\\s\\S]*?^  \\}`, 'm').exec(written);
+  if (kept && !existsSync(join(folder, model.repo))) return kept[0];
   if (!/^[0-9a-f]{40}$/.test(model.commit)) throw new Error(`${id}: which commit?`);
-  const described = files.map((name) => {
-    const path = join(folder, model.repo, name);
+  const described = files.map((file) => {
+    const { name, ...elsewhere } = typeof file === 'string' ? { name: file } : file; // a file can come from another repository
+    const path = join(folder, elsewhere.repo || model.repo, name);
     const { size } = statSync(path);
     const fd = openSync(path, 'r');
     const sha256 = [];
@@ -45,7 +58,7 @@ const entries = Object.entries(MODELS).map(([id, { files, ...model }]) => {
       sha256.push(createHash('sha256').update(part).digest('hex'));
     }
     closeSync(fd);
-    return { name, size, sha256 };
+    return { name, ...elsewhere, size, sha256 };
   });
   return `  ${id}: {\n    ${Object.entries(model).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(', ')},\n    files: [\n${described.map(f => `      ${JSON.stringify(f)}`).join(',\n')}\n    ]\n  }`;
 });
