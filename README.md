@@ -38,6 +38,7 @@
 - **ייצוא לקובץ וידאו** ב־720p, ב־1080p או ב־4K, עם הפסקול ובלי סימן מים. אפשר גם לשמור פריים כתמונת PNG, ולגבות פרויקט יחד עם קובצי המדיה שלו.
 - **עריכה יחד עם סוכן AI:** כל עריכה היא פעולה עם שם שגם תוכנה יכולה לבצע. רואים אותה מיד על ציר הזמן, היא נרשמת בהיסטוריית השינויים, ומבטלים אותה בלחיצה אחת.
 - **כתוביות מהדיבור:** העורך מאזין להקלטה וכותב כל מילה ברגע שבו היא נאמרת, בעברית, באנגלית ובעוד שפות. ההאזנה נעשית במכשיר. יש רשימת שמות ומונחים שנכתבים תמיד כמו שאתם כותבים, הגהה שמראה מה היא מציעה לתקן, ותרגום קטן מתחת לכתוביות.
+- **עריכה לפי הטקסט:** מסמנים מילים במה שנאמר וחותכים, והסרטון נסגר על הרווח. הפסקות, גמגומים ומילים כפולות נמצאים לבד ומוצגים לפני שחותכים. יש גם ניקוי קול, זומים על מה שמודגש, חיתוכים לפי הקצב ותמונות וסרטונים חופשיים עם קרדיט.
 - **הסרטונים נשארים במכשיר:** אין שרת, והעורך נפתח בלי אף בקשה לאתר אחר. מודל דיבור או תרגום יורד פעם אחת, רק אם מבקשים. רק מי שבוחר לחבר שירות ענן עם מפתח משלו שולח את הקול החוצה, והעורך אומר את זה לפני כן.
 - **פועל גם בלי אינטרנט** אחרי הביקור הראשון, ואפשר להתקין אותו כאפליקציה.
 - **חמש שפות,** ובהן עברית מלאה מימין לשמאל, בערכת נושא כהה או בהירה.
@@ -104,6 +105,32 @@ Press *Text → Captions from speech*, say which language is spoken, and the edi
 </p>
 
 How well does it hear? On the two short recordings in the tests, it got 4 of 33 Hebrew words wrong and 2 of 49 English ones. A poor recording, or several people at once, will be worse. English goes about as fast as the recording plays, or faster with the small model. **Hebrew takes about two to three times the length of the recording** on an ordinary computer. You can go on editing meanwhile, and what was heard is kept if you stop.
+
+## Cut a talk by its words
+
+Press *Text → Edit by text*. What was said stands beside the picture as text. Mark words and cut them, and the video closes over the gap with its captions and sounds.
+
+<picture>
+  <img src="docs/assets/edit-by-text-hebrew.webp" alt="The editor in Hebrew. The spoken text stands beside the picture with four words marked, hesitations underlined and the length of each pause in a small box. A button says how many seconds the cut takes out" width="100%">
+</picture>
+
+- **Pauses, hesitations and repeated words** are found for you. Each is listed and shown in red on the timeline. Listen to how it would sound, untick what should stay, and cut the rest in one step.
+- **Clean voice** takes out noise and hum, brings quiet sentences nearer to loud ones and sets the loudness for the web, a podcast or television. Before and after are compared by ear first, and the recording itself never changes.
+- **Zooms on what is stressed** follow the force of the voice, never a steady rhythm. They become keyframes that you can move.
+- **Cuts on the beat** make each clip a little longer or shorter, so that it changes with the music. Clips with speech are left as they are.
+- **Free photos and videos** from [Wikimedia Commons](https://commons.wikimedia.org) can cover a part of the talk. Who made them is kept, and can be copied into your description.
+
+<p align="center">
+  <img src="docs/assets/pauses-hebrew.webp" alt="The list of pauses in Hebrew, each with a tick box, its time, its length and the words around it" width="24%">
+  &nbsp;
+  <img src="docs/assets/clean-voice.webp" alt="The dialog Clean voice: a slider for noise, a choice of loudness, a table of loudness and noise before and after, and two buttons to hear each" width="30%">
+  &nbsp;
+  <img src="docs/assets/free-footage.webp" alt="A search for a market in Jerusalem: photos in two columns, each with its title, who made it and its license" width="30%">
+</p>
+
+<p align="center"><sub>Photos by Radosław Botev (CC BY 3.0 PL), Gary Bembridge (CC BY 2.0), Winifred (CC BY-SA 4.0), Zeev Barkan and Bukvoed (CC BY 4.0), from Wikimedia Commons.</sub></p>
+
+On a real Hebrew recording with added hiss and hum, the noise went from 22 to 43 dB below the voice, and the loudness came within 0.4 of what was asked for. A room with an echo, or people talking in the background, is another matter: that stays.
 
 ## Inside the editor
 
@@ -242,6 +269,8 @@ The release page lists the SHA-256 checksum of each download and the fingerprint
 NovaCut has no server, so there is nowhere to upload to. Opening the editor loads nothing from any other site, and an [automated test](tests/smoke.spec.js) keeps it that way. 
 
 **What is downloaded, and only when you ask for it:** a speech model (80 to 763 MB) or a translation model (640 MB), from huggingface.co. It is checked against its known fingerprint, stays in the browser, and works without a connection. The download tells that site your network address, as any download does, and nothing about your video. If your browser has a translator of its own, the browser may fetch the languages it needs.
+
+**Searching for free footage** sends the words of your search to Wikimedia Commons, and brings the pictures it finds from there. It happens only when you press *Search*.
 
 **The one way for sound to leave:** in *Captions from speech* you can name a cloud speech service, with your own key. It is never chosen by itself. The dialog says that the sound leaves the device and where it goes, and you press a button that says so. The key is kept on this device only if you ask, and never in a project or a backup.
 

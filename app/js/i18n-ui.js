@@ -443,7 +443,7 @@ const I18N_UI = {
   beatNear: ['הקרובה ביותר', 'Nearest', 'El más cercano', 'Le plus proche', 'Nächster'],
   beatSpeech: ['לשנות גם קליפים שמדברים בהם', 'Also change clips with speech', 'Cambiar también clips con voz', 'Modifier aussi les clips parlés', 'Auch Clips mit Sprache ändern'],
   beatTotal: ['אורך הסרטון: {was} ← {now}', 'Length of the video: {was} → {now}', 'Duración del video: {was} → {now}', 'Durée de la vidéo : {was} → {now}', 'Länge des Videos: {was} → {now}'],
-  beatGo: ['לשנות {n} קליפים', 'Change {n} clips', 'Cambiar {n} clips', 'Modifier {n} clips', '{n} Clips ändern'],
+  beatGo: ['לשנות את הקליפים · {n}', 'Change the clips · {n}', 'Cambiar los clips · {n}', 'Modifier les clips · {n}', 'Clips ändern · {n}'],
   beatDone: ['החיתוכים על הקצב. אפשר לבטל.', 'The cuts are on the beat. Undo brings them back.', 'Los cortes van al ritmo. Se puede deshacer.', 'Les coupes sont sur le rythme. Annulable.', 'Die Schnitte liegen auf dem Beat. Rückgängig möglich.'],
   beatNone: ['לא נמצא קצב בצליל הזה.', 'No beat was found in this sound.', 'No se encontró ritmo en este sonido.', 'Aucun rythme trouvé dans ce son.', 'In diesem Ton wurde kein Beat gefunden.'],
   voiceTitle: ['ניקוי קול', 'Clean voice', 'Limpiar la voz', 'Nettoyer la voix', 'Stimme säubern'],

@@ -26,6 +26,7 @@ async function open(page, { clip = null } = {}) {
         page1(5, 'Unknown.jpg', 'image/jpeg', 'gfdl'), page1(6, 'Drawing.svg', 'image/svg+xml', 'cc0'), page1(7, 'Film.webm', 'video/webm', 'cc-by-3.0'), page1(8, 'Elsewhere.jpg', 'image/jpeg', 'cc0', { url: 'https://example.com/x.jpg', thumburl: 'https://example.com/x.jpg' })];
       const id = url.searchParams.get('pageids');
       if ((url.searchParams.get('gsrsearch') || '').includes('busy')) return route.fulfill({ status: 429, headers, body: '' });
+      if ((url.searchParams.get('gsrsearch') || '').includes('crowded')) return route.fulfill({ headers, json: { error: { code: 'cirrussearch-too-busy-error' } } });
       return route.fulfill({ headers, json: { query: { pages: id ? all.filter((x) => String(x.pageid) === id) : all } } });
     }
     return url.pathname.startsWith('/7/') && clip ? route.fulfill({ headers, contentType: 'video/webm', body: clip }) : route.fulfill({ headers, contentType: 'image/png', body: PNG });
@@ -79,9 +80,12 @@ test('only files that may be used for anything are offered, nothing is asked bef
   // When the site asks to wait, that is what is said.
   await openDialog();
   await page.locator('#btnStock').click();
-  await page.locator('#stockWords').fill('busy');
-  await page.locator('#btnStockSearch').click();
-  await expect(page.locator('#modalBody [role="alert"]')).toContainText('wait');
+  for (const words of ['busy', 'crowded']) {
+    await page.locator('#stockWords').fill(words);
+    await page.locator('#btnStockSearch').click();
+    await expect(page.locator('#modalBody [role="status"]')).toHaveCount(0);
+    await expect(page.locator('#modalBody [role="alert"]')).toContainText('wait');
+  }
 });
 
 test('an agent waits until someone has searched, then lays a film over the talk without its sound', async ({ page, isMobile }) => {

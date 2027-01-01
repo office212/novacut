@@ -31,7 +31,9 @@ async function askCommons(params, signal) {
   const query = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', origin: '*', prop: 'videoinfo', viprop: 'url|size|mime|extmetadata|derivatives', ...params });
   const response = await fetch(`${STOCK_API}?${query}`, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' }).catch((e) => { if (e.name === 'AbortError') throw e; throw new SpeechError('stockOffline'); });
   if (!response.ok) throw new SpeechError(response.status === 429 ? 'stockBusy' : 'stockOffline', response.status);
-  return response.json().catch(() => { throw new SpeechError('stockOffline'); });
+  const answer = await response.json().catch(() => { throw new SpeechError('stockOffline'); });
+  if (answer.error) throw new SpeechError(/busy|ratelimit|maxlag/.test(answer.error.code) ? 'stockBusy' : 'stockOffline', answer.error.code); // it says so with an ordinary status
+  return answer;
 }
 
 /** A page of the answer as { id, kind, title, width, height, durationMs, thumb, file, author, license, … }, or null if it can't be offered. */
@@ -170,7 +172,9 @@ function openStockModal({ words = '', range = null } = {}) {
     form.append(input, go);
     body.appendChild(form);
     const options = document.createElement('div');
+    options.className = 'stack';
     const results = document.createElement('div');
+    results.className = 'stack';
     body.append(options, results);
 
     const look = async (more = false) => {
