@@ -59,6 +59,7 @@ test('the person sees the plan in plain words and approves a part of it, and onl
   await expect(page.locator('.plan-title')).toHaveText(PLAN.title);
   await expect(page.locator('.plan-steps li')).toHaveCount(3);
   await expect(page.locator('#modalBody')).toContainText('1:00');
+  await expect(page.locator('#planNote')).toHaveCSS('direction', 'rtl'); // empty, with a question in Hebrew in it
   const answer = page.evaluate((id) => window.novacut.plan({ plan: id, waitMs: 20000 }), plan.plan);
   await page.locator('#planStep1').uncheck();
   await page.locator('#btnPlanYes').click();

@@ -226,3 +226,10 @@ test('the look of a video is saved and given to another, and the house style goe
   const look = await page.evaluate(async () => { await autoEdit(activeProject(), { kind: 'polish', pace: 'fast' }, { signal: new AbortController().signal, step() {} }); const p = activeProject(); return [p.clips[0].filter, p.textLayers.find((x) => x.caption).color, p.audioTracks.some((a) => a.type === 'music')]; });
   expect(look).toEqual(['cinema', '#22D3EE', false]);
 });
+
+test('before listening, the dialog says in plain words what is downloaded', async ({ page }) => {
+  await open(page, { heard: false });
+  await page.evaluate(() => { Object.assign(activeProject().clips[0], { type: 'image', imgKey: 'x' }); openAutoModal(); });
+  await expect(page.locator('#modalBody')).toContainText('huggingface.co');
+  expect(await page.locator('#modalBody').innerText()).not.toMatch(/<|&lt;|\{/);
+});

@@ -156,7 +156,8 @@ function openAutoModal(problem) {
           const picked = choice.model[choice.language];
           const model = picked === 'cloud' && !serviceProblem() ? 'cloud' : models.includes(picked) ? picked : models[0];
           listen = { language: choice.language, model, gpu: choice.gpu && model === 'hebrew' };
-          hint(body, model === 'cloud' ? t('cloudLeaves') : here && here.has(model) ? t('speechPrivate') : `${t('speechSource').replace('{size}', megabytes(ModelStore.sizeOf(model)))} ${t('speechPrivate')}`);
+          const about = hint(body, model === 'cloud' ? t('cloudLeaves') : t('speechPrivate'));
+          if (model !== 'cloud' && !(here && here.has(model))) about.innerHTML = `${t('speechSource').replace('{size}', megabytes(ModelStore.sizeOf(model)))} ${t('speechPrivate')}`;
         }
       }
       const go = makeButton('btn primary block large', `${icon('wand-sparkles')}<span>${t('autoStart')}</span>`, () => runAutoEdit(p, { kind: chosen, pace: autoChoice.pace, listen }));
