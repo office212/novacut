@@ -130,24 +130,11 @@ function takeBack(projectId, changeId, { step = null, also = [] } = {}) {
     needs.push(made.stuck.id);
   }
   if (needs.length) return { needs: needs.map(id => log.find(c => c.id === id)).filter(Boolean), also: needs };
-  const before = JSON.stringify(p);
   const was = log.find(c => c.id === changeId);
   const what = step === null ? was.summary : was.steps[step].summary;
   const change = { id: uid(), at: Date.now(), source: 'user', summary: { en: `Took back: ${what.en}`, he: `הוחזר: ${what.he}` }, steps: [] };
   change.steps = [{ operation: 'takeBack', summary: change.summary }];
-  restoreProject(p, made.project);
-  if (p === activeProject()) {
-    state.undoStack.push({ json: before, change: change.id });
-    state.redoStack = [];
-    trimUndo();
-    showUndo();
-  }
-  log.push(change);
-  noteForReview(p, before, change, { steps: [], seed: change.id }, keys);
-  saveProjects();
-  saveChanges(projectId);
-  if (p === activeProject()) { showEdit('user', false); renderShelf(); }
-  editListeners.forEach(tell => tell({ projectId, change }));
+  rebuildProject(p, made.project, change, keys);
   return { change };
 }
 

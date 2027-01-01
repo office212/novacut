@@ -78,6 +78,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btnUndo').addEventListener('click', undo);
   document.getElementById('btnReview').addEventListener('click', openReviewModal);
+  document.getElementById('btnPlan').addEventListener('click', openPlanModal);
   document.getElementById('btnRedo').addEventListener('click', redo);
   document.getElementById('btnRatioTop').addEventListener('click', openRatioModal);
 

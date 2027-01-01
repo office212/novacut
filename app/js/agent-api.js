@@ -56,6 +56,7 @@ function projectSummary(p) {
     sounds: list('sounds', inOrder(p.audioTracks || []), a => ({
       id: a.id, type: a.type, name: short(a.name), ...span(a), ...(mediaKeyOf(a) ? { mediaKey: mediaKeyOf(a) } : {}), ...unusual(a, { volume: 1, muted: false, duck: false })
     })),
+    rules: rulesForAgent(),
     markers: list('markers', (p.markers || []).slice().sort((a, b) => a - b), ms => ms),
     playheadMs: Math.round(state.timeMs),
     selected: state.selectedId || null
@@ -64,6 +65,13 @@ function projectSummary(p) {
   return summary;
 }
 
+const PLAN = {
+  title: ARG.text(200, 'What it is about, in a few words, in the language of the person'), about: optional(ARG.text(1000, 'Why, or what it leaves as it is', 0)),
+  steps: ARG.list(ARG.object({
+    text: ARG.text(500, 'What is done, in plain words: no ids, no names of operations'),
+    operations: optional(ARG.list(ARG.object({ operation: ARG.text(60, 'The operation'), args: { type: 'object', properties: {}, anything: true, description: 'Its arguments' } }), 200, 'The operations that do it, in order'))
+  }), PLAN_STEPS_MAX, 'The steps, in order. Each can be approved by itself')
+};
 const FIND_PAUSES = {
   quieterThanDb: optional(ARG.number(-90, 0, 'How loud a pause may be. Chosen to fit the recording if not given')),
   minMs: optional(ARG.ms('The shortest pause to find. 700 if not given')), keepMs: optional(ARG.ms('How much of each pause to leave. 250 if not given'))
@@ -112,8 +120,8 @@ window.novacut = (() => {
     return answer(() => { if (problem) throw problem; return found; })();
   };
   const measure = () => measureLevels(activeProject()).catch((e) => { fail('cannotHear', 'the sound of a file could not be read', 'אי אפשר לקרוא את הצליל של אחד הקבצים'); });
-  const perform = (steps, label) => {
-    const { changed, change, results } = performEdit(steps, { source: 'agent', label });
+  const perform = (steps, label, plan) => {
+    const { changed, change, results } = performEdit(steps, { source: 'agent', label, plan });
     if (change) showToast(`${t('by_agent')}: ${change.summary[state.lang === 'he' ? 'he' : 'en']}`);
     return { changed, results, change };
   };
@@ -189,18 +197,44 @@ window.novacut = (() => {
       const { settings, before, after } = await measureVoice(activeProject(), mediaKey, wanted).catch((e) => fail('cannotHear', 'there is no sound in this file that could be read', 'אין בקובץ הזה צליל שאפשר לקרוא', 'mediaKey'));
       return { settings: { mediaKey, ...settings }, before, after };
     }),
+    /** The standing rules of the person, for everything you do. Edits that break a `checked` one are refused. */
+    rules: answer(() => ({ rules: rulesForAgent() })),
+    /**
+     * Shows the person what you want to do, in plain words and in their language, before a large edit: one that takes
+     * out much, or touches many things. Steps with `operations` are done by the editor as soon as they are approved.
+     */
+    proposePlan: answer((plan = {}) => {
+      checkFields(PLAN, plan);
+      return planForAgent(proposePlan(activeProject(), copy(plan)));
+    }),
+    /** How a plan stands. It answers once the person has decided, or after waitMs at most. */
+    plan: later(async (options = {}) => {
+      checkFields({ plan: ARG.id('The plan'), waitMs: optional(ARG.whole(0, 300000, 'How long to wait for an answer')) }, options);
+      const plan = plans.get(options.plan) || fail('noPlan', 'there is no such plan', 'אין תוכנית כזאת', 'plan');
+      return planForAgent(await waitForPlan(plan, options.waitMs || 0));
+    }),
     run: answer((operation, args = {}) => {
       const { changed, results, change } = perform([{ operation, args }]);
       return { changed, result: results[0], change };
     }),
     /** All of the steps, or none, as one undo step. label: what they do together, { en, he }. */
-    batch: answer((steps, label) => {
+    batch: answer((steps, label, plan = null) => {
       const named = label && [label.en, label.he].every(s => typeof s === 'string' && s.trim());
       if (label && !named) fail('badLabel', 'the label must be { en, he }, both with words', 'השם צריך להיות { en, he }, ושניהם עם מילים');
-      return perform(steps, named ? [label.en.slice(0, 200), label.he.slice(0, 200)] : null);
+      return perform(steps, named ? [label.en.slice(0, 200), label.he.slice(0, 200)] : null, plan);
     }),
-    /** Undo and redo step through the same history as the person's. `change` says what it was and who did it. */
-    undo: answer(() => ({ change: undo() })),
+    /** Undo and redo step through the same history as the person's. What the person did last is theirs to undo. */
+    undo: answer(() => {
+      const last = state.undoStack[state.undoStack.length - 1];
+      const change = last && changesOf(activeProject().id).find(c => c.id === last.change);
+      if (change && change.source === 'user') fail('notYours', 'the last change was made by the person. To take back one of your own, use takeBack', 'השינוי האחרון הוא של האדם');
+      return { change: undo() };
+    }),
+    /** Takes back one change of yours, from changes(), and leaves what came after. `needs` lists later changes that stand on it: nothing was done then. */
+    takeBack: answer((changeId) => {
+      const { change, needs } = takeBack(activeProject().id, changeId);
+      return change ? { change } : { change: null, needs };
+    }),
     redo: answer(() => ({ change: redo() })),
     /** What was done to the project, the last thing first. */
     changes: answer((limit = 20) => ({ changes: changesOf(activeProject().id).slice(-Math.max(1, Math.min(CHANGES_KEPT, Math.round(limit) || 20))).reverse() }))

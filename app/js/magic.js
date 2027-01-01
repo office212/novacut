@@ -236,7 +236,7 @@ function magicEdit(p, style, opts = {}) {
 
   if (music) {
     Object.assign(music, { startMs: 0, durationMs: total, fadeInMs: music.fadeInMs || 300, fadeOutMs: 1200, duck: true });
-  } else {
+  } else if (opts.music !== false) {
     const track = musicTrack(style.genre);
     p.audioTracks = p.audioTracks.filter(a => a.type !== 'music');
     p.audioTracks.push({
@@ -247,7 +247,7 @@ function magicEdit(p, style, opts = {}) {
   if (opts.sfx !== false && style.sfx) {
     const def = SFX_LIST.find(s => s.id === style.sfx);
     const lead = style.sfx === 'impact' ? 0 : Math.round(def.ms * 0.4); // a whoosh starts before the cut it leads to
-    cut.slice(1).filter(c => MAGIC_MOVING.includes(c.transitionIn)).slice(0, 12).forEach((c) => {
+    cut.slice(1).filter(c => MAGIC_MOVING.includes(c.transitionIn)).slice(0, opts.sfxOnce ? 1 : 12).forEach((c) => {
       p.audioTracks.push({ id: uid(), type: 'sfx', sfx: def.id, name: t('sfx_' + def.id), magic: true, startMs: Math.max(0, c.startMs - lead), durationMs: def.ms, volume: 0.5, muted: false });
     });
   }
@@ -279,7 +279,7 @@ async function runMagic(p, style, opts, body) {
       if (!body.isConnected || document.getElementById('modalBackdrop').classList.contains('hidden') || activeProject() !== p) return;
     }
   }
-  const done = edit('magicEdit', { style: style.id, targetMs: opts.targetMs, title: opts.title, sfx: opts.sfx, take: opts.seed }, { source: 'automatic' });
+  const done = edit('magicEdit', { style: style.id, targetMs: opts.targetMs, title: opts.title, sfx: opts.sfx, take: opts.seed, music: !(ruleHolds('noMusicUnderSpeech') && speechSpans(p).length), sfxOnce: ruleHolds('sfxOnce') }, { source: 'automatic' });
   closeModal();
   if (!done) return;
   lastMagic = { projectId: p.id, style: style.id, opts };

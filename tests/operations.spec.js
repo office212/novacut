@@ -173,8 +173,8 @@ test('every operation does what it says, can be undone and redone exactly, and i
     const was = await project(page);
     if (name === 'resetClipAdjustments') await page.evaluate(() => { Object.assign(activeProject().clips[1], { brightness: 0.5, hue: 20, opacity: 0.3 }); });
     const from = await project(page);
-    const done = await one(page, name, args, { source: 'agent' });
-    expect(done, name).toMatchObject({ ok: true, changed: true, change: { source: 'agent', steps: [{ operation: name }] } });
+    const done = await one(page, name, args, { source: 'automatic' }); // an agent needs a plan for the large ones
+    expect(done, name).toMatchObject({ ok: true, changed: true, change: { source: 'automatic', steps: [{ operation: name }] } });
     expect(done.change.summary.en, name).toMatch(/[a-z]/i);
     expect(done.change.summary.he, name).toMatch(/[א-ת]/);
     expect(done.change.summary.en, name).not.toMatch(/undefined|NaN|\[object/);

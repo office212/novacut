@@ -105,6 +105,11 @@ function openSettingsModal() {
       history.id = 'btnChanges';
       addGroup(body, t('changesTitle')).appendChild(history);
     }
+    const helpers = addGroup(body, t('agentGroup'));
+    helpers.classList.add('stack');
+    const rules = makeButton('btn pick-row', `<span>${t('rulesTitle')}</span>${icon('shield-check')}`, openRulesModal);
+    rules.id = 'btnRules';
+    helpers.appendChild(rules);
 
     const facts = (label, rows) => {
       const list = document.createElement('dl');

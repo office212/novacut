@@ -1364,11 +1364,13 @@ defineOperation('magicEdit', {
     targetMs: optional(ARG.ms('The length to aim for. Without it, or with 0, it follows from the clips')),
     title: optional(ARG.flag('Opens with the name of the project, if there is no text yet. True if not given')),
     sfx: optional(ARG.flag('Sounds on the cuts. True if not given')),
-    take: optional(ARG.whole(0, 1000, 'Another number gives another cut'))
+    take: optional(ARG.whole(0, 1000, 'Another number gives another cut')),
+    music: optional(ARG.flag('Puts the track of the style under it, if there is no music yet. True if not given')),
+    sfxOnce: optional(ARG.flag('Uses a sound effect once only. False if not given'))
   },
-  run(p, { style, targetMs = 0, title = true, sfx = true, take = 0 }) {
+  run(p, { style, targetMs = 0, title = true, sfx = true, take = 0, music = true, sfxOnce = false }) {
     if (!p.clips.some(c => !c.magic)) fail('noClips', 'the project has no clips', 'אין קליפים בפרויקט');
-    const count = magicEdit(p, MAGIC_STYLES.find(s => s.id === style), { targetMs, title, sfx, seed: take });
+    const count = magicEdit(p, MAGIC_STYLES.find(s => s.id === style), { targetMs, title, sfx, seed: take, music, sfxOnce });
     const [en, he] = inBoth('magic_' + style);
     return {
       say: [`Magic Edit, ${en}: ${count} clips`, `עריכת קסם, ${he}: ${count} קליפים`],
