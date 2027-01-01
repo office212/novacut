@@ -36,7 +36,8 @@
 - **15 סגנונות צבע, 12 מעברים וקיפריימים,** והשוואת לפני ואחרי, שגוררים גם בזמן הניגון.
 - **עריכה על התמונה עצמה:** גוררים כותרות ומדבקות, עם הצמדה למרכז ורשת שלישים.
 - **ייצוא לקובץ וידאו** ב־720p, ב־1080p או ב־4K, עם הפסקול ובלי סימן מים. אפשר גם לשמור פריים כתמונת PNG, ולגבות פרויקט יחד עם קובצי המדיה שלו.
-- **עריכה יחד עם סוכן AI:** כל עריכה היא פעולה עם שם שגם תוכנה יכולה לבצע. רואים אותה מיד על ציר הזמן, היא נרשמת בהיסטוריית השינויים, ומבטלים אותה בלחיצה אחת.
+- **קליפים משיעור ארוך:** העורך מוצא קטעים שעומדים בפני עצמם, עם הפתיחה, הסיום והסיבה, וכל אחד נהיה פרויקט לאורך עם כתוביות, תמונת שער וטקסט לפוסט. יש גם עריכה אוטומטית בלחיצה אחת, מהירה או רגועה.
+- **עבודה עם סוכן AI, דרך MCP:** הסוכן עורך בעורך הפתוח ורואים כל צעד. לפני שינוי גדול הוא מציג תוכנית ומחכה לאישור. כל מה שעשה מחכה לבדיקה, ואפשר להחזיר כל צעד לבד. יש כללים קבועים שלכם שחלים על כל עריכה אוטומטית, ואפשר לסמן מקום בתמונה ולכתוב שם הערה. [איך מחברים](#work-with-an-ai-agent-mcp).
 - **כתוביות מהדיבור:** העורך מאזין להקלטה וכותב כל מילה ברגע שבו היא נאמרת, בעברית, באנגלית ובעוד שפות. ההאזנה נעשית במכשיר. יש רשימת שמות ומונחים שנכתבים תמיד כמו שאתם כותבים, הגהה שמראה מה היא מציעה לתקן, ותרגום קטן מתחת לכתוביות.
 - **עריכה לפי הטקסט:** מסמנים מילים במה שנאמר וחותכים, והסרטון נסגר על הרווח. הפסקות, גמגומים ומילים כפולות נמצאים לבד ומוצגים לפני שחותכים. יש גם ניקוי קול, זומים על מה שמודגש, חיתוכים לפי הקצב ותמונות וסרטונים חופשיים עם קרדיט.
 - **הסרטונים נשארים במכשיר:** אין שרת, והעורך נפתח בלי אף בקשה לאתר אחר. מודל דיבור או תרגום יורד פעם אחת, רק אם מבקשים. רק מי שבוחר לחבר שירות ענן עם מפתח משלו שולח את הקול החוצה, והעורך אומר את זה לפני כן.
@@ -191,17 +192,80 @@ The video is made in your browser, on your own computer. An [automated test](tes
   <img src="docs/assets/phone-editor.webp" alt="The same project in a phone's browser: the picture, the playback buttons and the timeline on one screen, and the tools in a bar at the bottom" width="20%">
 </p>
 
-## Edit together with an agent
+## Clips from a long talk
 
-Every edit in the browser editor is a named operation with checked arguments: cutting, trimming, captions, keyframes, looks, sound. The buttons and sliders call these operations, and a program can call the very same ones. What it does is on your timeline at once.
+Press *Media → Clips from a talk*. The editor goes through the transcript and lists the parts that stand on their own, each with its title, its strongest sentence, how it ends and why it was picked. Listen, tick the ones you like, and each becomes a vertical project of its own.
 
-<img align="right" src="docs/assets/change-history.webp" alt="The change history: an edit by an AI agent, Made an opening with captions, with the four steps it was made of, above a marker that You added" width="44%">
+<picture>
+  <img src="docs/assets/clip-hebrew.webp" alt="A vertical clip in the editor, in Hebrew: a white card with the question that is asked, a caption half lit word by word, and a button that says one change waits for review" width="100%">
+</picture>
 
-- **You see who did what.** *Settings → Change history* lists every edit with its time and whether it was you, an agent or an automatic tool, in Hebrew or English.
-- **One Undo takes it back,** however many steps it had.
-- **All or nothing.** If one step of several can't be done, none is, and the answer says which one and why.
+- **A finished clip, open for editing.** Pauses and hesitations are out, captions and a few zooms are in, and a cover and the text of a post come with it. The talk itself stays as it was.
+- **It can open on the strongest sentence,** or with a card that shows the question. The card says whether a viewer sent it or it is asked in the talk, and never shows anyone's name.
+- **Automatic edit** does the same for other material in one press, fast or calm: many clips become a story cut to music, a short talk becomes one polished video.
+- **Keep a look you love.** The colors, captions, titles, transition and music of a project can be saved and given to others. One of them can be your house style, which automatic edits use.
 
-An agent that drives your browser reaches it in the editor's page as `window.novacut`:
+<p align="center">
+  <img src="docs/assets/clips-from-a-talk.webp" alt="Clips from a talk, in Hebrew: parts of a class, each with its title, times, opening sentence, ending and the reasons it was picked" width="34%">
+  &nbsp;
+  <img src="docs/assets/automatic-edit-phone.webp" alt="Automatic edit on a phone, in Hebrew: a story, short clips or one polished video, a fast or calm pace, and captions" width="27%">
+</p>
+
+The parts are found by *how* things are said: questions, stress, conclusions and pauses. That is not understanding, so listen before you choose. An agent that reads the transcript can choose by meaning.
+
+## Work with an AI agent (MCP)
+
+An agent can edit in the NovaCut that is open in your browser, and you see every step on the timeline as it happens. Every edit in the editor is a named operation, and your buttons and the agent call the same ones.
+
+<p align="center">
+  <img src="docs/assets/plan-hebrew.webp" alt="The agent suggests a plan, in Hebrew: to cut the opening, to add captions and a title, each step with a tick box and what it does to the length, and buttons to approve, to ask for another plan or to say no" width="33%">
+  &nbsp;
+  <img src="docs/assets/review-hebrew.webp" alt="What was done for you, in Hebrew: one automatic change with buttons to keep it, take it back or show it, and its steps" width="33%">
+  &nbsp;
+  <img src="docs/assets/note-phone.webp" alt="A note on a phone, in Hebrew: a box drawn around the title in the picture, and under it the words The title hides the face, move it up" width="22%">
+</p>
+
+- **No plan, no large edit.** The agent writes in plain words what it wants to do. You approve all of it or a part, ask for another plan, or say no. The editor refuses a large edit without that, and many small ones that add up to one.
+- **Keep or take back, one by one.** Everything that an agent or an automatic tool did waits under *To review*. One step can go while the others stay, and one Undo takes back all of it.
+- **Your standing rules** hold in every automatic edit: no music under what is said, never the same sound effect twice, always Hebrew captions, and rules in your own words. The editor checks the ready-made ones itself. Those in your own words are shown to the agent.
+- **Draw where it should change.** Mark a place in the picture, write or say what is wrong, and send several notes together. The agent can change only what is there, and answers each one.
+
+### Connect it
+
+You need [Node.js](https://nodejs.org) 20.19 or newer, and an AI app that can use local MCP servers.
+
+1. Download [`novacut-mcp.mjs`](https://github.com/office212/novacut/releases/latest/download/novacut-mcp.mjs), and keep it where it won't be moved. It is one file, and it needs nothing else.
+2. Add it to the MCP settings of your AI app, with the full path of the file. In most apps it looks like this:
+
+   ```json
+   {
+     "mcpServers": {
+       "novacut": { "command": "node", "args": ["/full/path/to/novacut-mcp.mjs"] }
+     }
+   }
+   ```
+
+3. Ask the agent for something, such as "look at my video". It answers with a link. Open it in the browser where you edit, and allow the agent.
+
+The program runs on your computer and listens only to your computer. The editor connects with a key that the program made, and only after you said yes. Chrome may ask once whether the page may reach devices on your network: that is this connection. *Settings → Work with an AI agent* shows it and ends it.
+
+**What the agent reads goes where the agent runs.** NovaCut contacts no AI service. The agent can read the transcript, the captions, your notes, the names of your files and, only if you switch it on, single pictures of the video. An agent that is an online service sends those to its company. The recordings themselves are not handed over. If you let it export, the finished file is saved in a folder on your computer.
+
+<details>
+<summary>For developers: every tool, settings, and the same operations inside the page</summary>
+
+<br>
+
+The list of tools with their arguments is in [`mcp/tools.json`](mcp/tools.json), made from the editor itself. Among them: `summary`, `transcript`, `picture`, `proposePlan`, `batch`, `cutWords`, `captionSpeech`, `findMoments`, `makeClip`, `styles`, `notes`, `takeBack` and `exportVideo`. The server speaks MCP 2026-07-28, and older clients that begin with `initialize` too.
+
+| Setting | What it is | Without it |
+| --- | --- | --- |
+| `NOVACUT_PORT` | The port on this computer | 47821 |
+| `NOVACUT_APP` | The address of the editor, for your own copy | the one on this site |
+| `NOVACUT_FOLDER` | Where exported videos go | `NovaCut` in your home folder |
+| `NOVACUT_HOME` | Where the key is kept | `.novacut` in your home folder |
+
+An agent that drives your browser reaches the same operations as `window.novacut`:
 
 ```js
 novacut.operations();                     // every operation, described in JSON Schema
@@ -215,9 +279,13 @@ novacut.transcript();                     // what is said, word by word; novacut
 novacut.changes();                        // what was done, by whom; novacut.undo() and novacut.redo() too
 ```
 
-**An MCP server is not there yet.** For now an agent needs a way to run JavaScript in the page, such as a browser automation tool. NovaCut itself doesn't contact an AI service, unless you connect a speech service of your own. If you let an agent read your project, what it reads goes wherever that agent runs. NovaCut Pro for Android doesn't have this.
+<img src="docs/assets/change-history.webp" alt="The change history: an edit by an AI agent, Made an opening with captions, with the four steps it was made of, above a marker that You added" width="44%">
 
-<br clear="both">
+*Settings → Change history* lists every edit with its time and who made it. If one step of several can't be done, none is, and the answer says which one and why.
+
+</details>
+
+It was tested with a test client that speaks the protocol, in Chromium, and not yet with every AI app or in Safari, which may block the connection. NovaCut Pro for Android doesn't have this.
 
 ## On Android, two apps
 
@@ -243,6 +311,7 @@ novacut.changes();                        // what was done, by whom; novacut.und
 | **Runs in** | A browser | Android 8 or later |
 | **Magic Edit, music library, keyframes, looks, titles** | Yes | The same |
 | **Projects of the other one** | Opens them | Opens them |
+| **Clips from a talk, automatic edit, work with an agent** | Yes | No |
 | **Captions from speech, names, translation** | Yes | No, but it shows captions that were made in NovaCut Web |
 | **Text-to-speech** | No: browsers don't let a page keep the voice | Yes, with the phone's voices |
 | **Video file** | WebM, or MP4 where the browser can make it | MP4 |
@@ -270,6 +339,8 @@ NovaCut has no server, so there is nowhere to upload to. Opening the editor load
 
 **What is downloaded, and only when you ask for it:** a speech model (80 to 763 MB) or a translation model (640 MB), from huggingface.co. It is checked against its known fingerprint, stays in the browser, and works without a connection. The download tells that site your network address, as any download does, and nothing about your video. If your browser has a translator of its own, the browser may fetch the languages it needs.
 
+**An AI agent sees your project only after you connect it and say yes.** What it reads then goes wherever that agent runs. [More about that](#work-with-an-ai-agent-mcp).
+
 **Searching for free footage** sends the words of your search to Wikimedia Commons, and brings the pictures it finds from there. It happens only when you press *Search*.
 
 **The one way for sound to leave:** in *Captions from speech* you can name a cloud speech service, with your own key. It is never chosen by itself. The dialog says that the sound leaves the device and where it goes, and you press a button that says so. The key is kept on this device only if you ask, and never in a project or a backup.
@@ -279,7 +350,7 @@ NovaCut Pro goes further: it has no permission to use the internet at all.
 | What you make | Where it is kept |
 | --- | --- |
 | Imported photos, videos and sounds | Your browser's on-device database (IndexedDB) |
-| Projects with their captions and transcripts, the change history, your list of names, settings | Your browser's local storage |
+| Projects with their captions, transcripts and notes, the change history, your names, rules and saved looks, settings | Your browser's local storage |
 | Speech and translation models | Your browser's cache, until you press *Delete* |
 | Videos, snapshots and backups | Your downloads folder |
 
@@ -296,6 +367,7 @@ One thing is up to your phone: if Android's own backup is switched on, it may in
 - **The built-in music is synthesized,** not recorded: the editor makes every track in your browser. It is free to use anywhere, and it does not sound like a band in a studio. Your own music files work as before.
 - **Transcripts and translations have mistakes.** Read them before you publish, above all names, quotations and numbers.
 - **The browser's storage has room for about seven hours of captioned speech,** over all projects. The editor tells you when it is full.
+- **Clips from a talk are found by how things are said,** not by what they mean. Listen before you publish one. A vertical clip shows the middle of the picture: if the speaker stands at the side, move the picture yourself.
 - **Magic Edit judges pictures, not meaning.** It prefers the sharp, well lit and moving parts of a recording. It does not recognize faces or speech.
 - **It isn't on Google Play.** The Android apps are APK files on the [releases page](https://github.com/office212/novacut/releases).
 - **The automated tests use Chromium,** at desktop and phone size. Firefox and Safari are not covered.
@@ -354,7 +426,8 @@ Plain HTML, CSS and JavaScript, with no framework. [Mediabunny](https://github.c
 - **Captions:** made from speech in 21 languages, with the time of every word; four styles; a list to correct, split, join, search and replace; names and terms with proofreading; a translation below, from the device, from a file or from an agent; the same style for all of them at once.
 - **Sound:** your own files, with their real waveform; a library of 30 tracks and 12 effects that the editor's synthesizer makes itself; voice-over recording; fades; music that goes down while a video speaks; markers on the beats of a song. A meter shows the level while you play.
 - **Backgrounds:** six animated scenes drawn in code.
-- **Change history:** every edit with its time and who made it, and the same operations for an agent through `window.novacut`.
+- **Automatic work:** one-press edit, clips from a talk, question cards, a cover with its post text, saved looks, standing rules, and a list where every automatic change is kept or taken back.
+- **Agents:** an MCP server, plans to approve, notes drawn on the picture, and a change history with the time and maker of every edit.
 - **Brand kit:** your business name and phone number, added as a title near the bottom of the picture.
 - **Out:** video at 30 or 60 frames a second, the soundtrack alone as WAV, the titles as SRT, a PNG of the current frame at full size, and project backups.
 
@@ -451,6 +524,7 @@ flowchart TB
 ```
 android-native/           ← NovaCut Pro for Android (Java, no third-party libraries)
 android-web/              ← Capacitor wrapper that packages app/ as the NovaCut Web APK
+mcp/                      ← the MCP server for AI agents, and its list of tools (generated from app/)
 app/
 ├── index.html            ← the page
 ├── css/                  ← editor.css, and tailwind.css (generated)

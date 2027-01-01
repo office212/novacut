@@ -3,6 +3,27 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Web: work with an AI agent.** NovaCut has an MCP server now, one file that runs on your computer. An agent that is connected edits in the editor that is open in your browser, and you see every step. It can read a summary, the transcript and pictures of the video, edit with the same operations as the buttons, and export. The editor connects only after you said yes, and only to your own computer. The README says how to connect it.
+- Web: plans. Before a large edit an agent has to say in plain words what it wants to do. You approve all of it or a part, ask for another plan or say no. Without that the editor refuses, also when many small edits add up to a large one.
+- Web: a review of everything that was done for you. Each change by an agent or an automatic tool is kept or taken back by itself, and so is each step of it, while your later edits stay.
+- Web: standing rules for automatic edits, such as no music under what is said, never the same sound effect twice, and always Hebrew captions. Write more in your own words. They are under Settings, and an agent gets them.
+- Web: notes on the picture. Draw around a place, write or say what should change, and send several notes together. An agent changes only what you marked, and answers each note.
+- **Web: clips from a talk.** Parts of a long class or talk that stand on their own are found in its transcript, each with a title, its strongest sentence, its ending and the reasons. One press makes each a vertical project with captions, zooms, a cover and the text of a post. The talk itself stays as it was.
+- Web: automatic edit. Choose files, choose fast or calm, and press: many clips become a story, a long talk becomes clips, and a short talk becomes one polished video. All of it can be changed by hand, and taken back step by step.
+- Web: a question card for the beginning of a video. It says that the question is a viewer's, or asked in the talk, and never shows a name.
+- Web: a cover and post text for each project: the sharpest pictures are suggested, with the title on them.
+- Web: saved looks. Keep the colors, captions, titles, transition and music of a video you like, give them to another one, or make them your house style.
+- Web, for agents: `keepRanges`, `styleClips`, `addQuestionCard`, `setPost` and `answerNote`, and the tools `findMoments`, `makeClip`, `styles` and `notes`.
+
+### Changed
+- Web: Magic Edit and the other automatic tools leave out what one of your rules forbids, and wait in the review.
+
+### Fixed
+- Web: the question mark of a Hebrew hint in an empty text field is at the end of the sentence.
+
 ## [96.7.0] - 2027-01-01
 
 ### Added
