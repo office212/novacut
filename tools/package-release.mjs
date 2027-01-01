@@ -16,6 +16,7 @@ rmSync(dist, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
 cpSync(join(root, 'app'), stage, { recursive: true });
 cpSync(join(root, 'LICENSE'), join(stage, 'LICENSE'));
+cpSync(join(root, 'NOTICE'), join(stage, 'NOTICE'));
 writeFileSync(join(stage, 'README.txt'), [
   `NovaCut Pro ${version}`,
   '',
@@ -27,7 +28,7 @@ writeFileSync(join(stage, 'README.txt'), [
   'then open http://localhost:8080',
   '',
   'Source code, issues and updates: https://github.com/office212/novacut',
-  'License: MIT (see LICENSE). Fonts: SIL Open Font License 1.1 (see fonts/*-OFL.txt). Icons: Lucide, ISC License (see icons/LUCIDE-LICENSE.txt). Video export: Mediabunny, MPL 2.0 (see vendor/MEDIABUNNY-LICENSE.txt).',
+  'License: GPL-3.0, with branding terms for modified versions (see LICENSE and NOTICE). Fonts: SIL Open Font License 1.1 (see fonts/*-OFL.txt). Icons: Lucide, ISC License (see icons/LUCIDE-LICENSE.txt). Video export: Mediabunny, MPL 2.0 (see vendor/MEDIABUNNY-LICENSE.txt).',
   '',
 ].join('\n'));
 

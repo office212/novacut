@@ -18,6 +18,7 @@ function refreshEditorUI() {
   document.getElementById('lblRatioBadge').textContent = ratio;
   showUndo();
   document.getElementById('ratioShape').style.setProperty('--ratio', `${p.outW} / ${p.outH}`);
+  document.getElementById('topTitle').textContent = p.name;
   document.getElementById('previewInfoBadge').textContent = `${p.fps || 30} fps`;
   document.getElementById('btnTransportPlay').innerHTML = icon(state.playing ? 'pause' : 'play');
   document.getElementById('btnPreviewPlayOverlay').classList.toggle('hidden', state.playing);
@@ -38,7 +39,14 @@ function renderInspector() {
   // gets shorter or longer. Not every browser takes care of that, so css/editor.css turns it off and it is done here.
   const library = document.getElementById('shelfPanel');
   const before = library.getBoundingClientRect().top;
+  const typing = typingIn('.area-inspector');
+  const cursor = typing && [state.selectedId, typing.selectionStart, typing.selectionEnd];
   keepFocus(document.querySelector('.area-inspector'), fillInspector);
+  const field = cursor && cursor[0] === state.selectedId && document.querySelector('.area-inspector textarea');
+  if (field) { // the same text is still open: go on typing where the cursor was
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(cursor[1], cursor[2]);
+  }
   const moved = library.getBoundingClientRect().top - before;
   if (moved && before < window.innerHeight * 0.6) window.scrollBy(0, moved);
 }
@@ -104,21 +112,24 @@ function fillInspector() {
     iconEl.innerHTML = icon('type');
     titleEl.textContent = t('shelfText');
     showItemLength(sel);
-    renderTextInspector(body, sel, p);
+    renderTextInspector(body, sel);
   } else if (state.selectedType === 'shape') {
     iconEl.innerHTML = icon('shapes');
     titleEl.textContent = t('shelfStickers');
     badgeEl.textContent = t('shape_' + sel.shape);
-    renderShapeInspector(body, sel, p);
+    renderShapeInspector(body, sel);
   } else if (state.selectedType === 'audio') {
     iconEl.innerHTML = icon('music');
     titleEl.textContent = sel.name || t('shelfAudio');
     badgeEl.textContent = `${Math.round(clipVolume(sel, 1) * 100)}%`;
-    renderAudioInspector(body, sel, p);
+    renderAudioInspector(body, sel);
   }
 }
 
-/** A slider with its value beside its name. Once changed, the value is also the button that resets it. */
+/**
+ * A slider with its value beside its name. Once changed, the value is also the button that resets it.
+ * onChange(value, how) does the edit: `how` goes to edit(), and makes one undo step of the whole turn.
+ */
 function addSliderControl(parent, label, min, max, step, value, defaultVal, unit, onChange) {
   const wrap = document.createElement('div');
   wrap.className = 'slider-row';
@@ -144,18 +155,25 @@ function addSliderControl(parent, label, min, max, step, value, defaultVal, unit
     resetBtn.disabled = now === Number(defaultVal);
   };
   paint();
-  let undoArmed = true; // one undo step per slider gesture
+  let turn = null; // what all the steps of one turn of the slider share
+  const change = (v) => {
+    turn = turn || {};
+    onChange(v, { gesture: turn, save: false });
+  };
+  const done = () => {
+    turn = null;
+    endGesture();
+  };
   input.addEventListener('input', () => {
-    if (undoArmed) { pushUndo(); undoArmed = false; }
     paint();
-    onChange(parseFloat(input.value));
+    change(parseFloat(input.value));
   });
-  input.addEventListener('change', () => { undoArmed = true; });
+  input.addEventListener('change', done);
   const reset = () => {
-    pushUndo();
+    done();
     input.value = defaultVal;
-    undoArmed = true;
-    onChange(parseFloat(defaultVal));
+    change(parseFloat(defaultVal));
+    done();
     input.focus(); // the button is about to be switched off
     paint();
     showToast(t('resetDone'));
@@ -193,14 +211,6 @@ function addSegmented(parent, choices, current, onPick) {
   });
   parent.appendChild(row);
   return row;
-}
-
-/** Applies a change as one undo step, saves, and draws everything again. */
-function commitEdit(change) {
-  pushUndo();
-  change();
-  saveProjects();
-  refreshEditorUI();
 }
 
 /** Tiles that show the clip under the playhead in every look. */
@@ -310,35 +320,31 @@ function showItemLength(item) {
 
 function renderClipInspectorTab(body, c, p) {
   const tab = state.activeClipTab;
-  const redraw = () => { saveProjects(); renderPreviewFrame(); };
+  const update = (fields, how) => edit('updateClip', { clipId: c.id, ...fields }, how);
+  const setPose = (pose, how) => edit('setClipPose', { clipId: c.id, offsetMs: clipLocalMs(c), ...pose }, how);
   if (tab === 'trim') {
+    const longestMs = () => Math.floor(c.durationMs + roomToGrow(c, 'clip', 'end'));
     const longest = () => {
-      const s = maxClipDurationMs(c) / 1000;
+      const s = longestMs() / 1000;
       return isFinite(s) ? Math.max(0.5, Math.floor(s * 10) / 10) : Math.max(15, Math.ceil(c.durationMs / 1000));
-    };
-    const changed = () => {
-      relayoutMainClips(p);
-      redraw();
-      renderTimeline();
-      showItemLength(c);
     };
     const file = c.type === 'video' && !c.freezeFrame ? c.sourceDurationMs || 0 : 0;
     let wanted = c.durationMs; // comes back when the start is moved away and back again
     let start = null;
     const max = longest();
-    const length = addSliderControl(body, t('length'), 0.5, max, 0.1, (c.durationMs / 1000).toFixed(1), Math.min(max, c.type === 'video' ? max : 3.5), 's', (v) => {
+    const length = addSliderControl(body, t('length'), 0.5, max, 0.1, (c.durationMs / 1000).toFixed(1), Math.min(max, c.type === 'video' ? max : 3.5), 's', (v, how) => {
       wanted = Math.round(v * 1000);
-      trimSource(c, 'end', c.durationMs - wanted);
-      c.durationMs = wanted;
+      edit('trimItem', { itemId: c.id, edge: 'end', durationMs: Math.min(wanted, longestMs()) }, how);
       if (start) start.show(((c.srcStartMs || 0) / 1000).toFixed(1));
-      changed();
+      showItemLength(c);
     });
-    if (file > 1000) {
-      start = addSliderControl(body, t('startInVideo'), 0, Math.floor((file - 500) / 100) / 10, 0.1, ((c.srcStartMs || 0) / 1000).toFixed(1), 0, 's', (v) => {
-        c.srcStartMs = Math.round(v * 1000);
-        c.durationMs = Math.max(MIN_ITEM_MS, Math.min(wanted, maxClipDurationMs(c)));
+    if (file > MIN_ITEM_MS * 2 * (c.speed || 1)) {
+      start = addSliderControl(body, t('startInVideo'), 0, Math.floor((file - MIN_ITEM_MS * (c.speed || 1)) / 100) / 10, 0.1, ((c.srcStartMs || 0) / 1000).toFixed(1), 0, 's', (v, how) => {
+        const srcStartMs = Math.round(v * 1000);
+        const durationMs = Math.min(wanted, maxClipDurationMs(Object.assign({}, c, { srcStartMs })));
+        edit('setSourceStart', { itemId: c.id, srcStartMs, durationMs }, how);
         length.show((c.durationMs / 1000).toFixed(1), longest());
-        changed();
+        showItemLength(c);
       });
       start.dataset.start = '';
     }
@@ -353,28 +359,23 @@ function renderClipInspectorTab(body, c, p) {
     if (c.type === 'image' || c.type === 'video') {
       addSectionLabel(body, t('fitLabel'));
       addSegmented(body, [['fill', t('fit_fill')], ['blur', t('fit_blur')], ['fit', t('fit_fit')]], c.fit || 'fill',
-        (v) => commitEdit(() => { c.fit = v; }));
+        (fit) => update({ fit }));
     }
     const row = document.createElement('div');
     // Lucide names these icons after the line they flip over, not after the direction of the flip.
     row.className = 'btn-row three stacked';
     row.append(
-      makeButton('btn', icon('rotate-cw') + t('rotate90'), () => commitEdit(() => {
-        const turn = (o) => { o.rotation = ((o.rotation || 0) + 90) % 360; };
-        turn(c);
-        (c.keyframes || []).forEach(turn);
-      })),
-      setOn(makeButton('btn', icon('flip-vertical-2') + t('flipH'), () => commitEdit(() => { c.flipH = !c.flipH; })), c.flipH),
-      setOn(makeButton('btn', icon('flip-horizontal-2') + t('flipV'), () => commitEdit(() => { c.flipV = !c.flipV; })), c.flipV)
+      makeButton('btn', icon('rotate-cw') + t('rotate90'), () => edit('rotateClip', { clipId: c.id, degrees: 90 })),
+      setOn(makeButton('btn', icon('flip-vertical-2') + t('flipH'), () => update({ flipH: !c.flipH })), c.flipH),
+      setOn(makeButton('btn', icon('flip-horizontal-2') + t('flipV'), () => update({ flipV: !c.flipV })), c.flipV)
     );
     body.appendChild(row);
 
     const pose = clipPose(c, clipLocalMs(c));
-    const moved = () => { redraw(); renderTimeline(); };
-    addSliderControl(body, t('zoomScale'), c.pip ? 10 : 50, 250, 5, Math.round(pose.scale * 100), 100, '%', (v) => { setPoseValue(c, 'scale', v / 100); moved(); });
-    addSliderControl(body, t('posX'), -100, 100, 1, Math.round(pose.posX * 100), 0, '', (v) => { setPoseValue(c, 'posX', v / 100); moved(); });
-    addSliderControl(body, t('posY'), -100, 100, 1, Math.round(pose.posY * 100), 0, '', (v) => { setPoseValue(c, 'posY', v / 100); moved(); });
-    addSliderControl(body, t('rotation'), -180, 180, 1, Math.round(pose.rotation > 180 ? pose.rotation - 360 : pose.rotation), 0, '°', (v) => { setPoseValue(c, 'rotation', v); moved(); });
+    addSliderControl(body, t('zoomScale'), c.pip ? 10 : 50, 250, 5, Math.round(pose.scale * 100), 100, '%', (v, how) => setPose({ scale: v / 100 }, how));
+    addSliderControl(body, t('posX'), -100, 100, 1, Math.round(pose.posX * 100), 0, '', (v, how) => setPose({ posX: v / 100 }, how));
+    addSliderControl(body, t('posY'), -100, 100, 1, Math.round(pose.posY * 100), 0, '', (v, how) => setPose({ posY: v / 100 }, how));
+    addSliderControl(body, t('rotation'), -180, 180, 1, Math.round(pose.rotation > 180 ? pose.rotation - 360 : pose.rotation), 0, '°', (v, how) => setPose({ rotation: v }, how));
 
     // Keyframes
     addSectionLabel(body, t('motionLabel'));
@@ -382,11 +383,9 @@ function renderClipInspectorTab(body, c, p) {
     const count = (c.keyframes || []).length;
     const keyRow = document.createElement('div');
     keyRow.className = 'btn-row';
-    const keyBtn = makeButton(`btn ${here ? 'active' : ''}`, icon('diamond') + t(here ? 'removeKeyframe' : 'addKeyframe'), () => commitEdit(() => {
-      if (here) removeKeyframe(c, here); else addKeyframe(c);
-    }));
+    const keyBtn = makeButton(`btn ${here ? 'active' : ''}`, icon('diamond') + t(here ? 'removeKeyframe' : 'addKeyframe'), () => edit(here ? 'removeKeyframe' : 'setKeyframe', { clipId: c.id, offsetMs: clipLocalMs(c) }));
     keyBtn.dataset.key = '';
-    const easeBtn = setOn(makeButton('btn', icon('spline') + t('smoothMotion'), () => commitEdit(() => { c.keyEase = c.keyEase === 'smooth' ? 'linear' : 'smooth'; })), c.keyEase === 'smooth');
+    const easeBtn = setOn(makeButton('btn', icon('spline') + t('smoothMotion'), () => update({ keyEase: c.keyEase === 'smooth' ? 'linear' : 'smooth' })), c.keyEase === 'smooth');
     easeBtn.dataset.ease = '';
     easeBtn.disabled = !count;
     keyRow.append(keyBtn, easeBtn);
@@ -399,38 +398,27 @@ function renderClipInspectorTab(body, c, p) {
     const presets = document.createElement('div');
     presets.className = 'btn-row three stacked';
     [['zoomIn', 'zoom-in'], ['zoomOut', 'zoom-out'], ['panLeft', 'arrow-left'], ['panRight', 'arrow-right'], ['panUp', 'arrow-up'], ['none', 'ban']].forEach(([name, ic]) => {
-      const b = makeButton('btn', icon(ic) + t('motion_' + name), () => commitEdit(() => applyMotionPreset(c, name)));
+      const b = makeButton('btn', icon(ic) + t('motion_' + name), () => edit('applyMotion', { clipId: c.id, motion: name }));
       b.dataset.motion = name;
       presets.appendChild(b);
     });
     body.appendChild(presets);
 
     addSectionLabel(body, t('soundLabel'));
-    addSliderControl(body, t('clipVol'), 0, 150, 5, c.muted ? 0 : Math.round((c.volume !== undefined ? c.volume : 1) * 100), 100, '%', (v) => {
-      c.volume = v / 100;
-      c.muted = (v === 0);
-      saveProjects();
-    });
+    addSliderControl(body, t('clipVol'), 0, 150, 5, c.muted ? 0 : Math.round((c.volume !== undefined ? c.volume : 1) * 100), 100, '%', (v, how) => update({ volume: v / 100, muted: v === 0 }, how));
   } else if (tab === 'filter') {
-    addLookTiles(body, c, (id) => commitEdit(() => { c.filter = id; }));
+    addLookTiles(body, c, (filter) => update({ filter }));
 
     body.appendChild(makeButton('btn block', t('applyAll'), () => {
-      pushUndo();
-      (p.clips || []).forEach(cl => { if (cl === c || !isFreeOverlay(cl)) cl.filter = c.filter; }); // not the logo
-      saveProjects();
-      renderTimeline();
-      showToast(t('applyAll') + ' ✓');
+      if (edit('setLookForAll', { filter: c.filter || 'none' })) showToast(t('applyAll') + ' ✓');
     }));
 
     addSectionLabel(body, t('gradesLabel'));
     addClipTiles(body, c, 'grade', GRADES.map(g => ({ id: g.id, name: t(g.name), on: hasGrade(c, g.change), change: g.change })),
-      (id) => commitEdit(() => { Object.assign(c, GRADES.find(g => g.id === id).change); }));
+      (id) => update(GRADES.find(g => g.id === id).change));
   } else if (tab === 'adjust') {
     const slider = (label, key, min, max, scale, fallback, unit) =>
-      addSliderControl(body, t(label), min, max, key === 'blur' ? 0.5 : 2, Math.round((c[key] !== undefined ? c[key] : fallback) * scale * 10) / 10, fallback * scale, unit, (v) => {
-        c[key] = v / scale;
-        redraw();
-      });
+      addSliderControl(body, t(label), min, max, key === 'blur' ? 0.5 : 2, Math.round((c[key] !== undefined ? c[key] : fallback) * scale * 10) / 10, fallback * scale, unit, (v, how) => update({ [key]: v / scale }, how));
     addSectionLabel(body, t('lightLabel'));
     slider('brightness', 'brightness', -100, 100, 100, 0, '');
     slider('contrast', 'contrast', 0, 200, 100, 1, '%');
@@ -443,28 +431,14 @@ function renderClipInspectorTab(body, c, p) {
     slider('vignetteAmount', 'vignette', 0, 100, 100, 0, '%');
     slider('grainAmount', 'grain', 0, 100, 100, 0, '%');
     const pose = clipPose(c, clipLocalMs(c));
-    addSliderControl(body, t('opacity'), 0, 100, 2, Math.round(pose.opacity * 100), 100, '%', (v) => {
-      setPoseValue(c, 'opacity', v / 100);
-      redraw();
-      renderTimeline();
-    });
-    body.appendChild(makeButton('btn block', icon('rotate-ccw') + t('reset'), () => commitEdit(() => {
-      Object.assign(c, { brightness: 0, contrast: 1, saturation: 1, warmth: 0, hue: 0, blur: 0, vignette: 0, grain: 0, opacity: 1 });
-      (c.keyframes || []).forEach((k) => { k.opacity = 1; });
-    })));
+    addSliderControl(body, t('opacity'), 0, 100, 2, Math.round(pose.opacity * 100), 100, '%', (v, how) => setPose({ opacity: v / 100 }, how));
+    body.appendChild(makeButton('btn block', icon('rotate-ccw') + t('reset'), () => edit('resetClipAdjustments', { clipId: c.id })));
   } else if (tab === 'transition') {
-    addTransitionTiles(body, c.transitionIn || 'none', (tr) => commitEdit(() => { c.transitionIn = tr; }));
-    addSliderControl(body, t('transitionDur'), 200, 1800, 50, c.transitionMs || 600, 600, 'ms', (v) => {
-      c.transitionMs = v;
-      saveProjects();
-    });
+    addTransitionTiles(body, c.transitionIn || 'none', (transitionIn) => update({ transitionIn }));
+    addSliderControl(body, t('transitionDur'), 200, 1800, 50, c.transitionMs || 600, 600, 'ms', (v, how) => update({ transitionMs: v }, how));
     body.appendChild(makeButton('btn block', t('applyTransitionAll'), () => {
-      commitEdit(() => (p.clips || []).forEach((cl) => {
-        if (cl.pip || !(cl.startMs > 0)) return;
-        cl.transitionIn = c.transitionIn || 'none';
-        cl.transitionMs = c.transitionMs || 600;
-      }));
-      showToast(t('applyTransitionAll') + ' ✓');
+      const transitionMs = Math.max(100, Math.min(1800, Math.round(c.transitionMs || 600)));
+      if (edit('setTransitionForAll', { transitionIn: c.transitionIn || 'none', transitionMs })) showToast(t('applyTransitionAll') + ' ✓');
     }));
   } else if (tab === 'speed') {
     const speeds = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0];
@@ -472,19 +446,7 @@ function renderClipInspectorTab(body, c, p) {
     grid.className = 'btn-row four';
     grid.dir = 'ltr';
     speeds.forEach(sp => {
-      const b = makeButton('btn', sp + 'x', () => {
-        pushUndo();
-        const before = c.durationMs;
-        if (c.type === 'video') {
-          // Keep the same part of the file: twice the speed takes half the time.
-          c.durationMs = Math.max(MIN_ITEM_MS, Math.min(Math.round(c.durationMs * (c.speed || 1) / sp), maxClipDurationMs(Object.assign({}, c, { speed: sp }))));
-        }
-        (c.keyframes || []).forEach((k) => { k.t = Math.round(k.t * c.durationMs / before); });
-        c.speed = sp;
-        relayoutMainClips(p);
-        saveProjects();
-        refreshEditorUI();
-      });
+      const b = makeButton('btn', sp + 'x', () => edit('setClipSpeed', { clipId: c.id, speed: sp }));
       grid.appendChild(setOn(b, Math.abs((c.speed || 1) - sp) < 0.02));
     });
     body.appendChild(grid);
@@ -498,10 +460,7 @@ function renderClipInspectorTab(body, c, p) {
       { key: 'chromaKey', icon: 'pipette', label: t('chroma') }
     ];
     toggles.forEach(tg => {
-      fxRow.appendChild(makeSwitch(tg.icon, tg.label, c[tg.key], () => commitEdit(() => {
-        c[tg.key] = !c[tg.key];
-        relayoutMainClips(p);
-      })));
+      fxRow.appendChild(makeSwitch(tg.icon, tg.label, c[tg.key], () => update({ [tg.key]: !c[tg.key] })));
     });
     body.appendChild(fxRow);
 
@@ -510,7 +469,7 @@ function renderClipInspectorTab(body, c, p) {
       const corners = document.createElement('div');
       corners.className = 'corner-pick';
       [3, 2, 1, 0].forEach((corner) => {
-        const b = setOn(makeButton('', '', () => commitEdit(() => { c.pipCorner = corner; })), (c.pipCorner || 0) === corner);
+        const b = setOn(makeButton('', '', () => update({ pipCorner: corner })), (c.pipCorner || 0) === corner);
         b.setAttribute('aria-label', `${t('pipCornerLabel')} ${4 - corner}`);
         corners.appendChild(b);
       });
@@ -518,10 +477,7 @@ function renderClipInspectorTab(body, c, p) {
     }
 
     addSectionLabel(body, t('splitScreen'));
-    addSegmented(body, ['none', 'left', 'right', 'top', 'bottom'].map(sm => [sm, t('choice_' + sm)]), c.splitMode || 'none', (sm) => commitEdit(() => {
-      c.splitMode = sm;
-      if (sm !== 'none') c.pip = false;
-    }));
+    addSegmented(body, ['none', 'left', 'right', 'top', 'bottom'].map(sm => [sm, t('choice_' + sm)]), c.splitMode || 'none', (splitMode) => update({ splitMode }));
   }
 }
 
@@ -549,139 +505,108 @@ function addColorRow(parent, colors, current, onPick, none) {
   parent.appendChild(row);
 }
 
-function renderTextInspector(body, tl, p) {
+function renderTextInspector(body, tl) {
+  const update = (fields, how) => edit('updateText', { textId: tl.id, ...fields }, how);
   const input = document.createElement('textarea');
   input.rows = 2;
+  input.maxLength = TEXT_MAX;
   input.value = tl.text || '';
   input.placeholder = t('textContent');
   input.setAttribute('aria-label', t('textContent'));
   input.className = 'input';
-  let undoSaved = false; // one undo step per edit, not per letter
-  input.addEventListener('focus', () => { undoSaved = false; });
-  input.addEventListener('input', () => {
-    if (!undoSaved) { pushUndo(); undoSaved = true; }
-    tl.text = input.value;
-    saveProjects();
-    renderPreviewFrame();
-    renderTimeline();
+  let typing = {}; // one undo step for all that is typed at once, not for each letter
+  input.addEventListener('input', () => update({ text: input.value }, { gesture: typing }));
+  input.addEventListener('change', () => {
+    typing = {};
+    endGesture();
   });
   body.appendChild(input);
 
-  addSegmented(body, ['sans', 'serif', 'mono', 'display'].map(f => [f, t('font_' + f)]), tl.font || 'sans', (f) => commitEdit(() => { tl.font = f; }));
+  addSegmented(body, ['sans', 'serif', 'mono', 'display'].map(f => [f, t('font_' + f)]), tl.font || 'sans', (f) => update({ font: f }));
 
-  addSliderControl(body, t('textSize'), 14, 96, 1, tl.sizeSp || 32, 32, 'sp', (v) => {
-    tl.sizeSp = v;
-    saveProjects();
-    renderPreviewFrame();
-  });
+  addSliderControl(body, t('textSize'), 14, 96, 1, tl.sizeSp || 32, 32, 'sp', (v, how) => update({ sizeSp: v }, how));
 
   addSectionLabel(body, t('textColorLabel'));
-  addColorRow(body, ['#FFFFFF', '#FFD60A', '#FF6B35', '#6366F1', '#10B981', '#EF4444', '#000000'], tl.color || '#FFFFFF', (col) => commitEdit(() => { tl.color = col; }));
+  addColorRow(body, ['#FFFFFF', '#FFD60A', '#FF6B35', '#6366F1', '#10B981', '#EF4444', '#000000'], tl.color || '#FFFFFF', (col) => update({ color: col }));
   addSectionLabel(body, t('textBgLabel'));
-  addColorRow(body, ['#000000', '#FFFFFF', '#6366F1', '#FF6B35', '#0F172A'], tl.bgColor || 'transparent', (col) => commitEdit(() => { tl.bgColor = col; }), true);
+  addColorRow(body, ['#000000', '#FFFFFF', '#6366F1', '#FF6B35', '#0F172A'], tl.bgColor || 'transparent', (col) => update({ bgColor: col }), true);
 
   addSectionLabel(body, t('textStyleLabel'));
-  addSegmented(body, ['none', 'shadow', 'glow'].map(f => [f, t('fx_' + f)]), tl.fx || 'none', (f) => commitEdit(() => { tl.fx = f; }));
-  addSliderControl(body, t('outline'), 0, 6, 0.5, tl.stroke || 0, 0, '', (v) => {
-    tl.stroke = v;
-    saveProjects();
-    renderPreviewFrame();
-  });
+  addSegmented(body, ['none', 'shadow', 'glow'].map(f => [f, t('fx_' + f)]), tl.fx || 'none', (f) => update({ fx: f }));
+  addSliderControl(body, t('outline'), 0, 6, 0.5, tl.stroke || 0, 0, '', (v, how) => update({ stroke: v }, how));
 
   addSectionLabel(body, t('animInLabel'));
   const aGrid = document.createElement('div');
   aGrid.className = 'btn-row fit';
   ['none', 'fade', 'slide-up', 'slide-down', 'zoom', 'pop', 'bounce', 'typewriter', 'karaoke'].forEach(an => {
-    const b = setOn(makeButton('btn', t('choice_' + an), () => commitEdit(() => { tl.animIn = an; })), (tl.animIn || 'none') === an);
+    const b = setOn(makeButton('btn', t('choice_' + an), () => update({ animIn: an })), (tl.animIn || 'none') === an);
     b.dataset.anim = an;
     aGrid.appendChild(b);
   });
   body.appendChild(aGrid);
   addSectionLabel(body, t('animOutLabel'));
-  addSegmented(body, ['none', 'fade', 'slide-down', 'zoom'].map(an => [an, t('choice_' + an)]), tl.animOut || 'none', (an) => commitEdit(() => { tl.animOut = an; }));
+  addSegmented(body, ['none', 'fade', 'slide-down', 'zoom'].map(an => [an, t('choice_' + an)]), tl.animOut || 'none', (an) => update({ animOut: an }));
 
-  body.appendChild(makeButton('btn block', icon('crosshair') + t('centerLayer'), () => commitEdit(() => { tl.posX = 0.5; tl.posY = 0.5; })));
+  body.appendChild(makeButton('btn block', icon('crosshair') + t('centerLayer'), () => update({ posX: 0.5, posY: 0.5 })));
 }
 
-function renderShapeInspector(body, s, p) {
+function renderShapeInspector(body, s) {
+  const update = (fields, how) => edit('updateShape', { shapeId: s.id, ...fields }, how);
   const kinds = document.createElement('div');
   kinds.className = 'btn-row fill stacked';
   Object.keys(SHAPE_ICONS).forEach((tp) => {
-    const b = setOn(makeButton('btn', icon(SHAPE_ICONS[tp]) + t('shape_' + tp), () => commitEdit(() => { s.shape = tp; })), s.shape === tp);
+    const b = setOn(makeButton('btn', icon(SHAPE_ICONS[tp]) + t('shape_' + tp), () => update({ shape: tp })), s.shape === tp);
     b.dataset.shape = tp;
     kinds.appendChild(b);
   });
   body.appendChild(kinds);
 
-  addSliderControl(body, t('shapeSize'), 10, 65, 1, Math.round((s.size || 0.25) * 100), 25, '%', (v) => {
-    s.size = v / 100;
-    saveProjects();
-    renderPreviewFrame();
-  });
+  addSliderControl(body, t('shapeSize'), 10, 65, 1, Math.round((s.size || 0.25) * 100), 25, '%', (v, how) => update({ size: v / 100 }, how));
 
   if (s.shape === 'pixelate') return; // it is always upright and has no color of its own
-  addSliderControl(body, t('rotation'), 0, 360, 5, Math.round(s.rotation || 0), 0, '°', (v) => {
-    s.rotation = v;
-    saveProjects();
-    renderPreviewFrame();
-  });
-  addSliderControl(body, t('strokeWidth'), 1, 16, 1, s.strokeWidth || 5, 5, '', (v) => {
-    s.strokeWidth = v;
-    saveProjects();
-    renderPreviewFrame();
-  });
+  addSliderControl(body, t('rotation'), 0, 360, 5, Math.round(s.rotation || 0), 0, '°', (v, how) => update({ rotation: v }, how));
+  addSliderControl(body, t('strokeWidth'), 1, 16, 1, s.strokeWidth || 5, 5, '', (v, how) => update({ strokeWidth: v }, how));
   if (s.shape === 'circle' || s.shape === 'rect') {
-    addSegmented(body, [['no', t('shapeOutline')], ['yes', t('shapeFilled')]], s.filled ? 'yes' : 'no', (v) => commitEdit(() => { s.filled = v === 'yes'; }));
+    addSegmented(body, [['no', t('shapeOutline')], ['yes', t('shapeFilled')]], s.filled ? 'yes' : 'no', (v) => update({ filled: v === 'yes' }));
   }
 
-  addColorRow(body, ['#6366F1', '#FF6B35', '#EF4444', '#10B981', '#FFD60A', '#FFFFFF'], s.color, (col) => commitEdit(() => { s.color = col; }));
+  addColorRow(body, ['#6366F1', '#FF6B35', '#EF4444', '#10B981', '#FFD60A', '#FFFFFF'], s.color, (color) => update({ color }));
 }
 
-function renderAudioInspector(body, a, p) {
-  addSliderControl(body, t('clipVol'), 0, 150, 5, a.muted ? 0 : Math.round((a.volume !== undefined ? a.volume : 0.9) * 100), 90, '%', (v) => {
-    a.volume = v / 100;
-    a.muted = (v === 0);
-    saveProjects();
-    renderTimeline();
-  });
+function renderAudioInspector(body, a) {
+  const update = (fields, how) => edit('updateSound', { soundId: a.id, ...fields }, how);
+  addSliderControl(body, t('clipVol'), 0, 150, 5, a.muted ? 0 : Math.round((a.volume !== undefined ? a.volume : 0.9) * 100), 90, '%', (v, how) => update({ volume: v / 100, muted: v === 0 }, how));
   const file = a.type === 'file' ? a.sourceDurationMs || 0 : 0;
   // Stretched on the timeline past the end of its file, a sound repeats: then it keeps its length.
   const repeats = file > 0 && a.durationMs > file - (a.srcStartMs || 0) + 50;
   const longest = () => (file ? Math.max(0.5, Math.floor((file - (a.srcStartMs || 0)) / 100) / 10, repeats ? Math.ceil(a.durationMs / 100) / 10 : 0)
     : Math.max(20, Math.ceil((a.durationMs || 0) / 1000)));
-  const changed = () => { saveProjects(); renderTimeline(); };
   let wanted = a.durationMs || 4000;
-  const length = addSliderControl(body, t('length'), 0.5, longest(), file ? 0.1 : 0.5, (wanted / 1000).toFixed(1), file ? longest() : 5.0, 's', (v) => {
-    a.durationMs = wanted = Math.round(v * 1000);
-    changed();
+  const length = addSliderControl(body, t('length'), 0.5, longest(), file ? 0.1 : 0.5, (wanted / 1000).toFixed(1), file ? longest() : 5.0, 's', (v, how) => {
+    wanted = Math.round(v * 1000);
+    edit('trimItem', { itemId: a.id, edge: 'end', durationMs: wanted }, how);
   });
   if (file > 1000) {
-    addSliderControl(body, t('startInFile'), 0, Math.floor((file - 500) / 100) / 10, 0.1, ((a.srcStartMs || 0) / 1000).toFixed(1), 0, 's', (v) => {
-      a.srcStartMs = Math.round(v * 1000);
-      if (!repeats) a.durationMs = Math.max(MIN_ITEM_MS, Math.min(wanted, file - a.srcStartMs));
+    addSliderControl(body, t('startInFile'), 0, Math.floor((file - 500) / 100) / 10, 0.1, ((a.srcStartMs || 0) / 1000).toFixed(1), 0, 's', (v, how) => {
+      const srcStartMs = Math.round(v * 1000);
+      edit('setSourceStart', { itemId: a.id, srcStartMs, ...(repeats ? {} : { durationMs: Math.max(MIN_ITEM_MS, Math.min(wanted, file - srcStartMs)) }) }, how);
       length.show((a.durationMs / 1000).toFixed(1), longest());
-      changed();
     }).dataset.start = '';
   }
   addSectionLabel(body, t('fadesLabel'));
-  const fade = (label, key) => addSliderControl(body, t(label), 0, 5, 0.1, ((a[key] || 0) / 1000).toFixed(1), 0, 's', (v) => {
-    a[key] = Math.round(v * 1000);
-    saveProjects();
-    renderTimeline();
-  });
+  const fade = (label, key) => addSliderControl(body, t(label), 0, 5, 0.1, ((a[key] || 0) / 1000).toFixed(1), 0, 's', (v, how) => update({ [key]: Math.round(v * 1000) }, how));
   fade('fadeIn', 'fadeInMs');
   fade('fadeOut', 'fadeOutMs');
 
-  const duck = makeSwitch('audio-lines', t('duck'), a.duck, () => commitEdit(() => { a.duck = !a.duck; }));
+  const duck = makeSwitch('audio-lines', t('duck'), a.duck, () => update({ duck: !a.duck }));
   duck.dataset.duck = '';
   duck.title = t('duckHint');
-  const mute = makeSwitch('volume-x', t('mute'), a.muted, () => commitEdit(() => { a.muted = !a.muted; }));
+  const mute = makeSwitch('volume-x', t('mute'), a.muted, () => update({ muted: !a.muted }));
   mute.dataset.mute = '';
   const beats = makeButton('btn block', icon('activity') + t('markBeats'), () => {
     if (!beatsOfTrack(a)) { showToast(t('stillLoading')); return; }
-    let added = 0;
-    commitEdit(() => { added = markBeats(p, a); });
-    showToast(t('beatsMarked').replace('{n}', added));
+    const done = edit('markBeats', { soundId: a.id });
+    if (done) showToast(t('beatsMarked').replace('{n}', done.results[0].added));
   });
   beats.dataset.beats = '';
   const row = document.createElement('div');
@@ -690,14 +615,8 @@ function renderAudioInspector(body, a, p) {
   if (a.type === 'file') {
     const quiet = makeButton('btn block', icon('fold-horizontal') + t('cutSilence'), () => {
       if (!soundBuffer(a)) { showToast(t('stillLoading')); return; }
-      const loud = loudPart(a);
-      if (!loud) { showToast(t('nothingToTrim')); return; }
-      commitEdit(() => {
-        const repeats = a.durationMs > soundBuffer(a).duration * 1000 - (a.srcStartMs || 0) + 100;
-        a.srcStartMs = (a.srcStartMs || 0) + loud.fromMs;
-        if (!repeats) a.durationMs = loud.toMs - loud.fromMs; // a sound that repeats goes on for as long as before
-      });
-      showToast(t('silenceCut'));
+      if (!loudPart(a)) { showToast(t('nothingToTrim')); return; }
+      if (edit('trimSilence', { soundId: a.id })) showToast(t('silenceCut'));
     });
     quiet.dataset.quiet = '';
     row.append(quiet);

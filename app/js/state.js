@@ -26,7 +26,7 @@ const state = {
   snapEnabled: true,
   activeSnapMs: -1,
   trackMuted: { video: false, text: false, shape: false, audio: false },
-  undoStack: [],
+  undoStack: [], // { json: the project before a change, change: its id in the change log }
   redoStack: [],
   brand: {
     name: 'NovaCut Studio',
@@ -199,10 +199,12 @@ function normalizeProject(raw) {
   const number = (v, fallback, min) => (typeof v === 'number' && isFinite(v) ? Math.max(min, v) : fallback);
   const id = (v) => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : uid());
   const items = (list) => (Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object' && !Array.isArray(x)).map((x) => {
-    const item = Object.assign({}, x, {
-      id: id(x.id), startMs: number(x.startMs, 0, 0), durationMs: number(x.durationMs, 4000, 100)
-    });
+    // Times are whole milliseconds. Earlier versions could save parts of one; the start and the end are rounded, so clips still touch.
+    const from = number(x.startMs, 0, 0);
+    const startMs = Math.round(from);
+    const item = Object.assign({}, x, { id: id(x.id), startMs, durationMs: Math.max(100, Math.round(from + number(x.durationMs, 4000, 100)) - startMs) });
     NUMBER_FIELDS.forEach((k) => { if (k in item && !(typeof item[k] === 'number' && isFinite(item[k]))) delete item[k]; });
+    ['srcStartMs', 'sourceDurationMs', 'transitionMs', 'fadeInMs', 'fadeOutMs'].forEach((k) => { if (k in item) item[k] = Math.round(item[k]); });
     TEXT_FIELDS.forEach((k) => { if (k in item && typeof item[k] !== 'string') delete item[k]; });
     if ('imgData' in item && !/^data:image\/[\w+.-]+;base64,/.test(item.imgData)) delete item.imgData;
     if (!(item.speed > 0)) delete item.speed;
@@ -219,7 +221,7 @@ function normalizeProject(raw) {
     name: String(p.name || 'Project').slice(0, 120),
     clips: items(p.clips), textLayers: items(p.textLayers), audioTracks: items(p.audioTracks),
     shapes: items(p.shapes).map(s => Object.assign({ shape: 'arrow' }, s)),
-    markers: (Array.isArray(p.markers) ? p.markers : []).filter(m => typeof m === 'number' && isFinite(m)),
+    markers: (Array.isArray(p.markers) ? p.markers : []).filter(m => typeof m === 'number' && isFinite(m)).map(Math.round),
     outW: number(p.outW, 1080, 16), outH: number(p.outH, 1920, 16), fps: number(p.fps, 30, 1)
   });
 }
@@ -289,63 +291,4 @@ function relayoutMainClips(p) {
       cursor += c.durationMs;
     }
   });
-}
-
-function pushUndo() {
-  const p = activeProject();
-  if (!p) return;
-  state.undoStack.push(JSON.stringify(p));
-  if (state.undoStack.length > 40) state.undoStack.shift();
-  state.redoStack = [];
-  showUndo();
-}
-
-/** Undo and redo are dim while there is nothing to bring back. */
-function showUndo() {
-  document.getElementById('btnUndo').setAttribute('aria-disabled', String(!state.undoStack.length));
-  document.getElementById('btnRedo').setAttribute('aria-disabled', String(!state.redoStack.length));
-}
-
-function undo() {
-  if (state.undoStack.length === 0) {
-    showToast(t('nothingToUndo'));
-    return;
-  }
-  const p = activeProject();
-  const prev = JSON.parse(state.undoStack.pop());
-  if (!p || prev.id !== p.id) {
-    state.undoStack = [];
-    state.redoStack = [];
-    showToast(t('nothingToUndo'));
-    return;
-  }
-  state.redoStack.push(JSON.stringify(p));
-  const idx = state.projects.findIndex(x => x.id === p.id);
-  if (idx >= 0) state.projects[idx] = prev;
-  saveProjects();
-  refreshEditorUI();
-  renderShelf();
-  showToast(t('undone'));
-}
-
-function redo() {
-  if (state.redoStack.length === 0) {
-    showToast(t('nothingToRedo'));
-    return;
-  }
-  const p = activeProject();
-  const next = JSON.parse(state.redoStack.pop());
-  if (!p || next.id !== p.id) {
-    state.undoStack = [];
-    state.redoStack = [];
-    showToast(t('nothingToRedo'));
-    return;
-  }
-  state.undoStack.push(JSON.stringify(p));
-  const idx = state.projects.findIndex(x => x.id === p.id);
-  if (idx >= 0) state.projects[idx] = next;
-  saveProjects();
-  refreshEditorUI();
-  renderShelf();
-  showToast(t('redone'));
 }

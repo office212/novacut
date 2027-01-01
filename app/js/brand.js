@@ -35,13 +35,6 @@ function saveBrand() {
   try { localStorage.setItem('novacut_brand', JSON.stringify(state.brand)); } catch (e) {}
 }
 
-function brandLine(text, startMs, endMs, posY, sizeSp, color, animIn, extra) {
-  return Object.assign({
-    id: uid(), text, startMs, durationMs: endMs - startMs, posX: 0.5, posY, sizeSp, color, bgColor: 'transparent',
-    font: 'sans', animIn, animOut: 'none'
-  }, extra);
-}
-
 /**
  * The logo, right above the name. It has the whole frame (see isFreeOverlay in render.js), of which it takes `size`,
  * or less if it is tall. `bottom` is where it ends, from 0 (top of the frame) to 1. `shape` is its width / height.
@@ -58,30 +51,11 @@ function logoClip(p, imgKey, shape, startMs, size, bottom) {
 
 /** The name over the beginning of the video, and a dark card with everything at its end. */
 async function addOpeningAndEnding() {
-  const { name, phone, website } = state.brand;
   const logo = brandLogo();
   const url = logo && await mediaUrl(logo);
   const picture = url && await loadElement(new Image(), 'load', url).catch(() => null);
-  const p = activeProject();
-  commitEdit(() => {
-    const over = { fx: 'shadow' }; // to be read over any picture
-    p.textLayers.push(brandLine(name, 0, CARD_MS, 0.48, 34, BRAND_WHITE, 'zoom', over));
-    if (phone) p.textLayers.push(brandLine(phone, 300, CARD_MS, 0.62, 22, BRAND_ACCENT, 'fade', over));
-
-    const card = newMediaClip('color', { name }, { src: '#0A0A0A', durationMs: CARD_MS, transitionIn: 'none' });
-    p.clips.push(card);
-    relayoutMainClips(p);
-    const from = card.startMs;
-    const to = from + CARD_MS;
-    p.textLayers.push(brandLine(name, from, to, 0.42, 32, BRAND_WHITE, 'fade'));
-    if (phone) p.textLayers.push(brandLine(phone, from + 200, to, 0.56, 28, BRAND_ACCENT, 'slide-up'));
-    if (website) p.textLayers.push(brandLine(website, from + 400, to, 0.68, 22, BRAND_WHITE, 'fade'));
-    if (picture) {
-      const shape = picture.naturalWidth / picture.naturalHeight || 1;
-      p.clips.push(logoClip(p, logo, shape, 0, 0.35, 0.42), logoClip(p, logo, shape, from, 0.4, 0.36));
-    }
-  });
-  showToast(t('brandAdded'));
+  const logoShape = picture && Math.max(0.02, Math.min(50, picture.naturalWidth / picture.naturalHeight || 1));
+  if (edit('addBrandCards', picture ? { logoShape } : {})) showToast(t('brandAdded'));
 }
 
 /** Compares two photos and puts them on the timeline one after the other, each with its label. */
@@ -147,35 +121,25 @@ function openBeforeAfterModal() {
   });
 }
 
-async function addBeforeAfter(photos, labels) {
+async function addBeforeAfter(photos, [beforeLabel, afterLabel]) {
   const p = activeProject();
-  const clips = [];
-  for (const [i, { file, imgKey, imgData }] of photos.entries()) {
-    let picture = imgData ? { imgKey, imgData } : { imgKey };
-    if (file) {
-      const url = URL.createObjectURL(file);
-      try {
-        picture = await keepImage(uid(), file, url);
-      } catch (e) {
-        showToast(t('imageLoadFailed') + ': ' + file.name);
-        return false;
-      } finally {
-        URL.revokeObjectURL(url);
-      }
+  const keys = [];
+  for (const { file, imgKey } of photos) {
+    if (!file) {
+      keys.push(imgKey);
+      continue;
     }
-    clips.push(newMediaClip('image', { name: t(i ? 'afterName' : 'beforeName') },
-      Object.assign({ durationMs: CARD_MS, transitionIn: i ? 'fade' : 'none' }, picture)));
+    const url = URL.createObjectURL(file);
+    try {
+      keys.push((await keepImage(uid(), file, url)).imgKey);
+    } catch (e) {
+      showToast(t('imageLoadFailed') + ': ' + file.name);
+      return false;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
-  if (activeProject() !== p) return false;
-  commitEdit(() => {
-    dropStarterScene(p);
-    p.clips.push(...clips);
-    relayoutMainClips(p);
-    clips.forEach((c, i) => p.textLayers.push(
-      brandLine(labels[i], c.startMs, c.startMs + CARD_MS, 0.12, 30, i ? BRAND_ACCENT : BRAND_WHITE, 'none', { bgColor: '#000000CC' })));
-    state.selectedType = 'clip';
-    state.selectedId = clips[0].id;
-  });
+  if (activeProject() !== p || !edit('addBeforeAfter', { beforeKey: keys[0], afterKey: keys[1], beforeLabel, afterLabel })) return false;
   showToast(t('beforeAfterAdded'));
   return true;
 }

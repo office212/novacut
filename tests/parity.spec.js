@@ -315,7 +315,7 @@ test('the start inside a recording can be moved, and its length follows', async 
   });
   const start = page.locator('#inspectorBody [data-start] input');
   const length = page.locator('#inspectorBody .slider-row').first().locator('input');
-  await expect(start).toHaveAttribute('max', '9.5');
+  await expect(start).toHaveAttribute('max', '9'); // at twice the speed, half a second of video takes a second of the file
   await expect(length).toHaveAttribute('max', '5');
   const values = async () => { const c = (await project(page)).clips; return [c[0].srcStartMs, c[0].durationMs, c[1].startMs]; };
   await slide(page, start, 6);

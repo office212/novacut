@@ -30,6 +30,8 @@ function clipPose(c, localMs) {
   return pose;
 }
 
+const KEYFRAMES_MAX = 200; // in one clip
+
 /** Time inside the clip that the playhead is at, kept within the clip. */
 function clipLocalMs(c) {
   return Math.max(0, Math.min(c.durationMs, Math.round(state.timeMs - c.startMs)));
@@ -39,9 +41,8 @@ function keyframeNear(c, localMs) {
   return (c.keyframes || []).find(k => Math.abs(k.t - localMs) <= KEY_NEAR_MS) || null;
 }
 
-/** Adds a keyframe at the playhead, holding the clip as it looks there, or returns the one already there. */
-function addKeyframe(c) {
-  const localMs = clipLocalMs(c);
+/** Adds a keyframe at a moment inside the clip, holding it as it looks there, or returns the one already there. */
+function addKeyframe(c, localMs) {
   let key = keyframeNear(c, localMs);
   if (key) return key;
   key = Object.assign({}, clipPose(c, localMs), { t: localMs });
@@ -52,12 +53,6 @@ function addKeyframe(c) {
 function removeKeyframe(c, key) {
   c.keyframes = (c.keyframes || []).filter(k => k !== key);
   if (!c.keyframes.length) delete c.keyframes;
-}
-
-/** Changes one value: on the keyframe at the playhead when the clip moves, on the clip itself when it doesn't. */
-function setPoseValue(c, prop, value) {
-  if (c.keyframes && c.keyframes.length) addKeyframe(c)[prop] = value;
-  else c[prop] = value;
 }
 
 const MOTION_PRESETS = {
@@ -93,7 +88,7 @@ function sliceKeyframes(c, fromMs, toMs) {
 function cleanKeyframes(list) {
   if (!Array.isArray(list)) return undefined;
   const num = (v, fallback) => (typeof v === 'number' && isFinite(v) ? v : fallback);
-  const keys = list.filter(k => k && typeof k === 'object').slice(0, 200).map(k => ({
+  const keys = list.filter(k => k && typeof k === 'object').slice(0, KEYFRAMES_MAX).map(k => ({
     t: Math.max(0, Math.round(num(k.t, 0))), posX: num(k.posX, 0), posY: num(k.posY, 0),
     scale: Math.max(0.05, num(k.scale, 1)), rotation: num(k.rotation, 0), opacity: Math.max(0, Math.min(1, num(k.opacity, 1)))
   })).sort((a, b) => a.t - b.t);

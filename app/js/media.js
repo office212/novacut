@@ -5,6 +5,7 @@ const uploadedImages = {};        // media key -> Image
 const clipVideos = new Map();     // clip id -> { key, el, target }. One player per clip, so two parts of the same file never fight over it.
 const mediaUrls = new Map();      // media key -> Promise of an object URL
 const sessionBlobs = new Map();   // media key -> File imported in this session (works even if saving it failed)
+const sessionAssets = new Map();  // media key -> { kind, name, durationMs } of a file imported in this session, and { imgData } of one the browser wouldn't store
 const missingMedia = new Set();   // media keys we looked for and did not find
 const pendingImages = new Set();
 let _chromaCanvas = null;
@@ -14,8 +15,9 @@ function mediaKeyOf(item) {
   return (item && (item.mediaKey || item.imgKey)) || null;
 }
 
-function registerMedia(key, blob) {
+function registerMedia(key, blob, facts) {
   sessionBlobs.set(key, blob);
+  if (facts) sessionAssets.set(key, facts);
   missingMedia.delete(key);
 }
 
@@ -48,7 +50,7 @@ function isMediaKeyUsed(key) {
     (proj.clips || []).some(c => c.imgKey === key || c.mediaKey === key) ||
     (proj.audioTracks || []).some(a => a.mediaKey === key)
   );
-  return inProject || state.brand.logoKey === key || state.undoStack.concat(state.redoStack).some(json => json.includes(`"${key}"`));
+  return inProject || state.brand.logoKey === key || state.undoStack.concat(state.redoStack).some(step => step.json.includes(`"${key}"`));
 }
 
 function deleteUnusedMediaKey(key) {
@@ -62,6 +64,7 @@ function deleteUnusedMediaKey(key) {
   delete uploadedAudioBuffers[key];
   delete audioPeaks[key];
   sessionBlobs.delete(key);
+  sessionAssets.delete(key);
   MediaDB.del(key);
 }
 
@@ -314,8 +317,10 @@ function pickFiles(accept, multiple, then) {
 /** Opens a picture and keeps its file. Returns the fields with which a clip shows it. */
 async function keepImage(key, file, url) {
   const img = await loadElement(new Image(), 'load', url);
-  registerMedia(key, file);
-  return await saveMediaBlob(key, file) ? { imgKey: key } : { imgKey: key, imgData: imageFallbackData(img) };
+  const facts = { kind: 'image', name: file.name, durationMs: 0 };
+  registerMedia(key, file, facts);
+  if (!await saveMediaBlob(key, file)) facts.imgData = imageFallbackData(img);
+  return facts.imgData ? { imgKey: key, imgData: facts.imgData } : { imgKey: key };
 }
 
 /** The scene a new project starts with, so that there is something to see. */
@@ -330,13 +335,44 @@ function starterScene() {
   };
 }
 
-/** The first own picture takes the place of that scene, unless it was edited or something was added to it. */
+/** The first own picture takes the place of that scene, unless it was edited or something was added to it. Returns whether it did. */
 function dropStarterScene(p) {
-  if (p.clips.length !== 1 || !p.clips[0].starter) return;
+  if (p.clips.length !== 1 || !p.clips[0].starter) return false;
   const plain = (c) => JSON.stringify(Object.assign({}, c, { id: '' }));
-  if (plain(p.clips[0]) !== plain(starterScene())) return;
+  if (plain(p.clips[0]) !== plain(starterScene())) return false;
   p.clips = [];
-  if (p === activeProject()) state.timeMs = 0; // what comes instead can be shorter
+  return true;
+}
+
+/** Opens a file and keeps it. Returns the operation that puts it on the timeline. Throws if it can't be used. */
+async function keepFile(file, kind, placed) {
+  const key = uid();
+  const url = URL.createObjectURL(file);
+  try {
+    if (kind === 'image') {
+      await keepImage(key, file, url);
+      return { operation: 'addClip', args: { type: 'image', mediaKey: key } };
+    }
+    if (kind === 'video') {
+      const vid = document.createElement('video');
+      vid.muted = true;
+      vid.preload = 'auto';
+      await loadElement(vid, 'loadeddata', url);
+      const durationMs = Math.max(500, Math.round(await readVideoDuration(vid) * 1000));
+      vid.removeAttribute('src');
+      registerMedia(key, file, { kind, name: file.name, durationMs });
+      await saveMediaBlob(key, file);
+      return { operation: 'addClip', args: { type: 'video', mediaKey: key } };
+    }
+    ensureAudioCtx();
+    const decoded = await audioCtx.decodeAudioData(await file.arrayBuffer());
+    uploadedAudioBuffers[key] = decoded;
+    registerMedia(key, file, { kind, name: (placed && placed.name) || file.name, durationMs: Math.max(500, Math.round(decoded.duration * 1000)) });
+    await saveMediaBlob(key, file);
+    return { operation: 'addSound', args: { type: 'file', mediaKey: key, ...(placed && placed.voice ? { voice: true } : {}) } }; // music that ducks gets quieter under a voice
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** Adds files to the open project, as one undo step. Returns how many were added. */
@@ -347,61 +383,25 @@ async function importMediaFiles(files, placed) {
   const p = activeProject();
   if (!supported.length || !p) return 0;
 
-  let undoSaved = false;
-  let added = 0;
-  for (const file of supported) {
-    const kind = kindOf(file);
-    const key = uid();
-    const url = URL.createObjectURL(file);
+  // Open the files first: nothing is added to the project unless it can really be used.
+  const steps = [];
+  for (const [i, file] of supported.entries()) {
+    if (supported.length > 1) showToast(`${t('loadingFiles')} \u2066${i + 1} / ${supported.length}\u2069`);
     try {
-      // Open the file first: nothing is added to the project unless it can really be used.
-      let item;
-      if (kind === 'image') {
-        item = newMediaClip('image', file, await keepImage(key, file, url));
-      } else if (kind === 'video') {
-        const vid = document.createElement('video');
-        vid.muted = true;
-        vid.preload = 'auto';
-        await loadElement(vid, 'loadeddata', url);
-        const durMs = Math.max(500, Math.round(await readVideoDuration(vid) * 1000));
-        vid.removeAttribute('src');
-        registerMedia(key, file);
-        await saveMediaBlob(key, file);
-        item = newMediaClip('video', file, { mediaKey: key, durationMs: durMs, sourceDurationMs: durMs });
-      } else {
-        ensureAudioCtx();
-        const decoded = await audioCtx.decodeAudioData(await file.arrayBuffer());
-        uploadedAudioBuffers[key] = decoded;
-        registerMedia(key, file);
-        await saveMediaBlob(key, file);
-        const durMs = Math.max(500, Math.round(decoded.duration * 1000));
-        item = {
-          id: uid(), type: 'file', mediaKey: key, name: (placed && placed.name) || file.name,
-          startMs: placed ? placed.startMs : Math.round(state.timeMs) || 0, srcStartMs: 0, durationMs: durMs, sourceDurationMs: durMs, volume: 0.9, muted: false,
-          ...(placed && placed.voice ? { voice: true } : {}) // music that ducks gets quieter under it
-        };
-      }
-      // Undo or another edit may have replaced the project object while the file was loading.
-      const target = state.projects.find(x => x.id === p.id);
-      if (!target) { deleteUnusedMediaKey(key); return added; }
-      if (!undoSaved && target === activeProject()) { pushUndo(); undoSaved = true; }
-      if (kind !== 'audio') dropStarterScene(target);
-      (kind === 'audio' ? target.audioTracks : target.clips).push(item);
-      added++;
-      relayoutMainClips(target);
-      if (target === activeProject()) {
-        state.selectedType = kind === 'audio' ? 'audio' : 'clip';
-        state.selectedId = item.id;
-      }
-      saveProjects();
-      if (state.view === 'editor') refreshEditorUI();
+      steps.push(await keepFile(file, kindOf(file), placed));
     } catch (e) {
-      delete uploadedAudioBuffers[key];
-      showToast(t(kind === 'image' ? 'imageLoadFailed' : 'mediaLoadFailed') + ': ' + file.name);
-    } finally {
-      URL.revokeObjectURL(url);
+      showToast(t(kindOf(file) === 'image' ? 'imageLoadFailed' : 'mediaLoadFailed') + ': ' + file.name);
     }
   }
-  if (added && added === files.length && !placed) showToast(t('filesAdded').replace('{n}', added));
-  return added;
+  while (exportInProgress) await new Promise(r => setTimeout(r, 200)); // it reads the project: add them when it is done
+  steps.filter(s => s.operation === 'addSound').forEach((s) => { s.args.startMs = placed ? placed.startMs : Math.max(0, Math.round(state.timeMs) || 0); });
+  const added = steps.length && state.projects.some(x => x.id === p.id) ? editTogether(steps, { projectId: p.id, label: steps.length > 1 ? filesAddedWords(steps.length) : null }) : null;
+  if (!added) {
+    steps.forEach(s => deleteUnusedMediaKey(s.args.mediaKey));
+    return 0;
+  }
+  if (steps.length === files.length && !placed) showToast(t('filesAdded').replace('{n}', steps.length));
+  return steps.length;
 }
+
+const filesAddedWords = (n) => [`Added ${n} files`, `הוספת ${n} קבצים`];

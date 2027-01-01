@@ -1,0 +1,1013 @@
+/********************************************************************
+ * THE OPERATIONS: everything that can be done to a project, by a person or by an agent.
+ *
+ * Times are whole milliseconds. `startMs` and `atMs` are moments of the video; `offsetMs` is a moment inside a
+ * clip. Clips of the main track always follow one another without gaps, so they have a place in the row
+ * (`index`) and not a start of their own. Only pictures in picture (`pip`) start where they are told to.
+ ********************************************************************/
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MIN_PART_MS = 100; // the shortest a thing on the timeline can be; normalizeProject() keeps to it too
+const CLIP_TYPES = ['scene', 'color', 'image', 'video'];
+const SPEEDS = { min: 0.25, max: 4 };
+
+/** Kinds of arguments. */
+const ARG = {
+  id: (description) => ({ type: 'string', pattern: '^[\\w-]{1,64}$', title: 'an id', titleHe: 'מזהה', description }),
+  ms: (description, minimum = 0) => ({ type: 'integer', minimum, maximum: DAY_MS, description }),
+  number: (minimum, maximum, description) => ({ type: 'number', minimum, maximum, description }),
+  whole: (minimum, maximum, description) => ({ type: 'integer', minimum, maximum, description }),
+  flag: (description) => ({ type: 'boolean', description }),
+  choice: (values, description) => ({ type: 'string', enum: values, description }),
+  text: (maxLength, description, minLength = 1) => ({ type: 'string', minLength, maxLength, description }),
+  color: (description) => ({
+    type: 'string', pattern: '^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|transparent)$', title: 'a color such as #FF7A1A, or transparent', titleHe: 'צבע כמו ‎#FF7A1A או transparent', description
+  }),
+  list: (items, maxItems, description, minItems = 1) => ({ type: 'array', items, minItems, maxItems, description })
+};
+const optional = (schema) => Object.assign({}, schema, { optional: true });
+const allOptional = (fields) => Object.fromEntries(Object.entries(fields).map(([key, schema]) => [key, optional(schema)]));
+
+/********************************************************************
+ * WHAT CAN BE SET
+ ********************************************************************/
+const POSE_FIELDS = {
+  posX: ARG.number(-1, 1, 'Moves the picture sideways: 0 is the center, 1 a whole frame to the right'),
+  posY: ARG.number(-1, 1, 'Moves the picture up or down: 0 is the center, 1 a whole frame down'),
+  scale: ARG.number(0.05, 4, 'Size of the picture: 1 is its usual size'),
+  rotation: ARG.number(-360, 360, 'Turns the picture, in degrees'),
+  opacity: ARG.number(0, 1, '0 cannot be seen, 1 is solid')
+};
+const CLIP_FIELDS = {
+  fit: ARG.choice(['fill', 'blur', 'fit'], 'fill crops the picture to the frame, blur shows all of it on a blurred copy, fit shows all of it with empty edges'),
+  flipH: ARG.flag('Mirrors it left to right'),
+  flipV: ARG.flag('Mirrors it top to bottom'),
+  filter: ARG.choice(LOOK_IDS, 'The look'),
+  brightness: ARG.number(-1, 1, '0 is unchanged'),
+  contrast: ARG.number(0, 2, '1 is unchanged'),
+  saturation: ARG.number(0, 2, '1 is unchanged, 0 is black and white'),
+  warmth: ARG.number(-1, 1, '0 is unchanged'),
+  hue: ARG.number(-180, 180, 'Degrees, 0 is unchanged'),
+  blur: ARG.number(0, 12, '0 is sharp'),
+  vignette: ARG.number(0, 1, 'Dark edges'),
+  grain: ARG.number(0, 1, 'Film grain'),
+  transitionIn: ARG.choice(TRANSITIONS, 'How the clip comes in over the one before it'),
+  transitionMs: ARG.whole(100, 1800, 'Length of that transition'),
+  volume: ARG.number(0, 1.5, 'Loudness of its own sound, 1 is unchanged'),
+  muted: ARG.flag('Switches its own sound off'),
+  reversed: ARG.flag('Plays it backwards, without sound'),
+  freezeFrame: ARG.flag('Holds its first picture, without sound'),
+  chromaKey: ARG.flag('Green screen: what is green becomes transparent'),
+  pip: ARG.flag('Picture in picture: lies over the main track and does not take a place in it'),
+  pipCorner: ARG.whole(0, 4, 'Corner of a picture in picture: 0 bottom right, 1 bottom left, 2 top right, 3 top left. 4 gives it the whole frame, for a logo'),
+  splitMode: ARG.choice(['none', 'left', 'right', 'top', 'bottom'], 'Half of a split screen that it fills'),
+  keyEase: ARG.choice(['linear', 'smooth'], 'How it moves between keyframes')
+};
+const TEXT_LOOK_FIELDS = {
+  posX: ARG.number(0, 1, 'Center of the text, 0 left to 1 right'),
+  posY: ARG.number(0, 1, 'Center of the text, 0 top to 1 bottom'),
+  sizeSp: ARG.number(8, 120, 'Size of the letters'),
+  color: ARG.color('Color of the letters'),
+  bgColor: ARG.color('Color of the box behind them'),
+  font: ARG.choice(Object.keys(TEXT_FONTS), 'Typeface'),
+  fx: ARG.choice(['none', 'shadow', 'glow'], 'Shadow or glow'),
+  stroke: ARG.number(0, 6, 'Width of the outline'),
+  strokeColor: ARG.color('Color of the outline'),
+  animIn: ARG.choice(['none', 'fade', 'slide-up', 'slide-down', 'zoom', 'pop', 'bounce', 'typewriter', 'karaoke'], 'How it comes in. karaoke lights up word by word'),
+  animOut: ARG.choice(['none', 'fade', 'slide-down', 'zoom'], 'How it leaves')
+};
+const TEXT_MAX = 5000;
+const TEXT_FIELD = ARG.text(TEXT_MAX, 'The words, in any language. A new line starts a new line on the picture', 0);
+const SHAPE_FIELDS = {
+  shape: ARG.choice(Object.keys(SHAPE_ICONS), 'pixelate hides what is under it'),
+  posX: ARG.number(0, 1, 'Center, 0 left to 1 right'),
+  posY: ARG.number(0, 1, 'Center, 0 top to 1 bottom'),
+  size: ARG.number(0.05, 1, 'Part of the short side of the frame'),
+  rotation: ARG.number(-360, 360, 'Degrees'),
+  color: ARG.color('Color'),
+  strokeWidth: ARG.number(1, 16, 'Width of the line'),
+  filled: ARG.flag('Filled, for a circle or a rectangle')
+};
+const SOUND_FIELDS = {
+  volume: ARG.number(0, 1.5, 'Loudness, 1 is unchanged'),
+  muted: ARG.flag('Switches it off'),
+  fadeInMs: ARG.whole(0, 10000, 'Length of the fade at its start'),
+  fadeOutMs: ARG.whole(0, 10000, 'Length of the fade at its end'),
+  duck: ARG.flag('Gets quieter while someone speaks')
+};
+const NAME_FIELD = ARG.text(200, 'Name shown on the timeline');
+
+// What a field is called in summaries: a key of the dictionaries, or [English, Hebrew].
+const FIELD_WORDS = {
+  posX: 'posX', posY: 'posY', scale: 'zoomScale', rotation: 'rotation', opacity: 'opacity', name: ['Name', 'שם'], fit: 'fitLabel', flipH: 'flipH', flipV: 'flipV',
+  filter: 'tabFilter', brightness: 'brightness', contrast: 'contrast', saturation: 'saturation', warmth: 'warmth', hue: 'hue', blur: 'blurAmount',
+  vignette: 'vignetteAmount', grain: 'grainAmount', transitionIn: 'tabTransition', transitionMs: 'transitionDur', volume: 'clipVol', muted: 'mute',
+  reversed: 'reverse', freezeFrame: 'freeze', chromaKey: 'chroma', pip: 'pip', pipCorner: 'pipCornerLabel', splitMode: 'splitScreen', keyEase: 'smoothMotion',
+  text: 'textContent', sizeSp: 'textSize', color: ['Color', 'צבע'], bgColor: 'textBgLabel', font: ['Typeface', 'גופן'], fx: 'textStyleLabel', stroke: 'outline',
+  strokeColor: ['Outline color', 'צבע קו המתאר'], animIn: 'animInLabel', animOut: 'animOutLabel', shape: ['Shape', 'צורה'], size: 'shapeSize', strokeWidth: 'strokeWidth',
+  filled: 'shapeFilled', fadeInMs: 'fadeIn', fadeOutMs: 'fadeOut', duck: 'duck'
+};
+
+/********************************************************************
+ * WORDS FOR SUMMARIES, in English and Hebrew
+ ********************************************************************/
+/** A name inside a sentence. It is kept apart, so a Hebrew name in an English sentence, or the other way round, stays in order. */
+function quoted(name) {
+  const letters = [...String(name || '').replace(/\s+/g, ' ').trim()];
+  return `“\u2068${letters.slice(0, 40).join('')}${letters.length > 40 ? '…' : ''}\u2069”`;
+}
+
+function moment(ms) {
+  return `\u2066${fmtTimeShort(ms)}\u2069`;
+}
+
+/** [English, Hebrew] of a dictionary key. */
+function inBoth(key) {
+  return [I18N.en[key] || key, I18N.he[key] || key];
+}
+
+function fieldWords(args) {
+  const words = Object.keys(args).filter(key => FIELD_WORDS[key]).map(key => (Array.isArray(FIELD_WORDS[key]) ? FIELD_WORDS[key] : inBoth(FIELD_WORDS[key])));
+  return [0, 1].map(i => words.map(w => w[i]).join(', '));
+}
+
+const nameOf = (item) => quoted(item.text || item.name || item.type);
+
+/** [English, Hebrew] name of anything on the timeline. Shapes have none of their own. */
+function namesOf(item) {
+  return item.shape ? inBoth('shape_' + item.shape).map(quoted) : [nameOf(item), nameOf(item)];
+}
+
+function countOf(n, one, many, oneHe, manyHe) {
+  return n === 1 ? [`1 ${one}`, oneHe] : [`${n} ${many}`, `${n} ${manyHe}`];
+}
+
+/********************************************************************
+ * FINDING THINGS
+ ********************************************************************/
+const ITEM_WORDS = { clip: ['clip', 'קליפ'], text: ['text', 'טקסט'], shape: ['shape', 'צורה'], audio: ['sound', 'צליל'] };
+
+/** Something on the timeline by its id: { item, type, list }. `types` are the kinds that will do. */
+function findItem(p, id, argument, types = ['clip', 'text', 'shape', 'audio']) {
+  for (const { type, list } of LANES) {
+    const item = types.includes(type) && (p[list] || []).find(x => x.id === id);
+    if (item) return { item, type, list: p[list] };
+  }
+  const [en, he] = types.length === 1 ? ITEM_WORDS[types[0]] : ['item', 'פריט'];
+  return fail('notFound', `there is no ${en} with the id "${id}"`, `אין ${he} עם המזהה "${id}"`, argument);
+}
+
+const clipOf = (p, args) => findItem(p, args.clipId, 'clipId', ['clip']).item;
+const soundOf = (p, args) => findItem(p, args.soundId, 'soundId', ['audio']).item;
+
+/** The arguments apart from the ids, which must not be all there is. */
+function changesIn(args, ...ids) {
+  const fields = Object.fromEntries(Object.entries(args).filter(([key, v]) => !ids.includes(key) && v !== undefined));
+  if (!Object.keys(fields).length) fail('nothingToChange', 'say what to change', 'צריך לומר מה לשנות');
+  return fields;
+}
+
+/** What is known about an imported file: { kind, name, durationMs, imgData }, or null. */
+function assetOf(p, mediaKey) {
+  return assetsOf(p).find(a => a.mediaKey === mediaKey) || sessionAssets.get(mediaKey) || null;
+}
+
+/** The imported files that a project uses, and what uses each of them. */
+function assetsOf(p) {
+  const assets = new Map();
+  (p.clips || []).concat(p.audioTracks || []).forEach((item) => {
+    const mediaKey = mediaKeyOf(item);
+    if (!mediaKey) return;
+    if (!assets.has(mediaKey)) {
+      assets.set(mediaKey, {
+        mediaKey, kind: item.type === 'file' ? 'audio' : item.type, name: item.name || '', durationMs: item.sourceDurationMs || 0, usedBy: [],
+        ...(item.imgData ? { imgData: item.imgData } : {})
+      });
+    }
+    assets.get(mediaKey).usedBy.push(item.id);
+  });
+  return [...assets.values()];
+}
+
+function knownAsset(p, mediaKey, kind, argument = 'mediaKey') {
+  const asset = mediaKey && assetOf(p, mediaKey);
+  if (!asset) fail('unknownAsset', `"${argument}" must be the key of a file that was imported`, `"${argument}" צריך להיות המפתח של קובץ שיובא`, argument);
+  if (asset.kind !== kind) fail('wrongAsset', `${quoted(asset.name)} is ${asset.kind}, not ${kind}`, `הקובץ ${quoted(asset.name)} אינו מהסוג המתאים`, argument);
+  return asset;
+}
+
+const mainClips = (p) => p.clips.filter(c => !c.pip);
+const mainEndMs = (p) => mainClips(p).reduce((sum, c) => sum + c.durationMs, 0);
+
+/** Puts a clip in the row of the main track, at the end or as number `index`, or on top of it. */
+function placeClip(p, clip, index) {
+  const next = index === undefined || clip.pip ? null : mainClips(p)[index];
+  if (next) p.clips.splice(p.clips.indexOf(next), 0, clip);
+  else p.clips.push(clip);
+  relayoutMainClips(p);
+}
+
+function keepSomeClip(p) {
+  if (!p.clips.length) fail('lastClip', 'at least one clip must stay', 'חייב להישאר לפחות קליפ אחד');
+}
+
+/********************************************************************
+ * ANYTHING ON THE TIMELINE
+ ********************************************************************/
+/** Whether an item shows or plays a file from a moment of it on, so cutting it also moves that moment. */
+function playsFile(item, type) {
+  return type === 'clip' ? item.type === 'video' && !item.freezeFrame : type === 'audio' && item.type === 'file';
+}
+
+/** How much longer an item can get by moving its 'start' or its 'end', before its file runs out. */
+function roomToGrow(item, type, edge) {
+  if (!playsFile(item, type)) return Infinity;
+  const before = (item.srcStartMs || 0) / (item.speed || 1);
+  if (type === 'audio') return edge === 'start' ? before : Infinity; // past its end a sound repeats
+  const after = Math.max(0, maxClipDurationMs(item) - item.durationMs);
+  return (edge === 'start') !== !!item.reversed ? before : after;
+}
+
+defineOperation('moveItem', {
+  about: 'Moves a text, a shape, a sound or a picture in picture to another moment (startMs), or a clip of the main track to another place in the row (index, from 0).',
+  args: { itemId: ARG.id('What to move'), startMs: optional(ARG.ms('Where it starts')), index: optional(ARG.whole(0, 10000, 'Its place among the clips of the main track')) },
+  run(p, args) {
+    const { item, type } = findItem(p, args.itemId, 'itemId');
+    const [en, he] = namesOf(item);
+    if (type === 'clip' && !item.pip) {
+      if (args.index === undefined || args.startMs !== undefined) {
+        fail('needsIndex', 'clips of the main track follow one another: give its place in the row as "index", not "startMs"', 'קליפים בפס הראשי באים זה אחרי זה: צריך לתת את המקום בשורה ב־"index" ולא ב־"startMs"', 'index');
+      }
+      if (args.index >= mainClips(p).length) fail('badIndex', `"index" must be less than ${mainClips(p).length}, the number of clips`, `"index" צריך להיות קטן מ־${mainClips(p).length}, מספר הקליפים`, 'index');
+      p.clips.splice(p.clips.indexOf(item), 1);
+      placeClip(p, item, args.index);
+      return { say: [`Moved ${en} to place ${args.index + 1}`, `העברת ${he} למקום ${args.index + 1}`], result: { startMs: item.startMs } };
+    }
+    if (args.startMs === undefined || args.index !== undefined) fail('needsStart', 'give the moment it starts as "startMs"', 'צריך לתת את רגע ההתחלה ב־"startMs"', 'startMs');
+    item.startMs = args.startMs;
+    return { say: [`Moved ${en} to ${moment(args.startMs)}`, `העברת ${he} ל־${moment(args.startMs)}`], result: { startMs: item.startMs } };
+  }
+});
+
+defineOperation('trimItem', {
+  about: 'Makes something on the timeline shorter or longer by moving its start or its end. A video shows more or less of its file and cannot get longer than that.',
+  args: {
+    itemId: ARG.id('What to trim'), edge: ARG.choice(['start', 'end'], 'The side that moves. The other one keeps its picture and sound'),
+    durationMs: ARG.ms('How long it is afterwards', MIN_PART_MS)
+  },
+  run(p, { itemId, edge, durationMs }) {
+    const { item, type } = findItem(p, itemId, 'itemId');
+    const [en, he] = namesOf(item);
+    const seconds = (durationMs / 1000).toFixed(1);
+    const was = item.durationMs || 4000;
+    const isMain = type === 'clip' && !item.pip;
+    const longest = was + Math.min(roomToGrow(item, type, edge), edge === 'start' && !isMain ? item.startMs : Infinity);
+    if (durationMs > Math.ceil(longest)) {
+      fail('tooLong', `${en} can be at most ${Math.floor(longest)} ms long on this side`, `${he} יכול להימשך לכל היותר ${Math.floor(longest)} מילישניות בצד הזה`, 'durationMs');
+    }
+    if (playsFile(item, type)) trimSource(item, edge, was - durationMs);
+    if (edge === 'start' && !isMain) item.startMs = Math.max(0, item.startMs + was - durationMs);
+    item.durationMs = durationMs;
+    if (isMain) relayoutMainClips(p);
+    return {
+      say: [`Trimmed the ${edge} of ${en}: now ${seconds} s`, `קיצוץ ${edge === 'start' ? 'ההתחלה' : 'הסוף'} של ${he}: עכשיו ${seconds} שניות`],
+      result: { startMs: item.startMs, durationMs }
+    };
+  }
+});
+
+defineOperation('setSourceStart', {
+  about: 'Chooses the moment of its file that a video or an imported sound starts from. It stays where it is on the timeline.',
+  args: {
+    itemId: ARG.id('A video clip or an imported sound'), srcStartMs: ARG.ms('The moment in the file'),
+    durationMs: optional(ARG.ms('How long it is afterwards. Without this, as long as before or as the file allows', MIN_PART_MS))
+  },
+  run(p, { itemId, srcStartMs, durationMs }) {
+    const { item, type } = findItem(p, itemId, 'itemId', ['clip', 'audio']);
+    if (!playsFile(item, type)) fail('noFile', `${nameOf(item)} does not play a file`, `${nameOf(item)} לא מנגן קובץ`, 'itemId');
+    const file = item.sourceDurationMs > 0 ? item.sourceDurationMs : Infinity;
+    if (srcStartMs > file - MIN_PART_MS) fail('pastTheEnd', `the file is ${file} ms long`, `אורך הקובץ ${file} מילישניות`, 'srcStartMs');
+    item.srcStartMs = srcStartMs;
+    if (type === 'clip') {
+      const longest = maxClipDurationMs(item);
+      if (durationMs > longest) fail('tooLong', `from there, the file has only ${longest} ms`, `משם נותרו בקובץ רק ${longest} מילישניות`, 'durationMs');
+      item.durationMs = Math.min(durationMs || item.durationMs, longest);
+      relayoutMainClips(p);
+    } else {
+      item.durationMs = durationMs || item.durationMs;
+    }
+    return { say: [`${nameOf(item)} starts at ${moment(srcStartMs)} of its file`, `${nameOf(item)} מתחיל ב־${moment(srcStartMs)} של הקובץ`], result: { durationMs: item.durationMs } };
+  }
+});
+
+defineOperation('splitItem', {
+  about: 'Cuts a clip or a sound in two at a moment of the video. The cut cannot be seen or heard until one of the parts is changed.',
+  args: { itemId: ARG.id('A clip or a sound'), atMs: ARG.ms('The moment of the video to cut at') },
+  run(p, { itemId, atMs }) {
+    const { item, type, list } = findItem(p, itemId, 'itemId', ['clip', 'audio']);
+    const full = item.durationMs || 4000;
+    const local = atMs - item.startMs;
+    if (local < MIN_PART_MS || local > full - MIN_PART_MS) {
+      fail('outside', `${nameOf(item)} can be split from ${item.startMs + MIN_PART_MS} to ${item.startMs + full - MIN_PART_MS} ms`, `אפשר לפצל את ${nameOf(item)} בין ${item.startMs + MIN_PART_MS} ל־${item.startMs + full - MIN_PART_MS} מילישניות`, 'atMs');
+    }
+    const name = nameOf(item);
+    const [, second] = cutInTwo(item, type, local, local);
+    list.splice(list.indexOf(item) + 1, 0, second);
+    if (type === 'clip') {
+      second.name = (item.name || 'Clip') + ' (2)';
+      relayoutMainClips(p);
+    }
+    return { say: [`Split ${name} at ${moment(atMs)}`, `פיצול ${name} ב־${moment(atMs)}`], result: { itemIds: [item.id, second.id] }, select: [type, second.id] };
+  }
+});
+
+defineOperation('duplicateItem', {
+  about: 'Makes a copy of something on the timeline. A copy of a clip comes right after it.',
+  args: { itemId: ARG.id('What to copy') },
+  run(p, { itemId }) {
+    const { item, type, list } = findItem(p, itemId, 'itemId');
+    const copy = Object.assign(JSON.parse(JSON.stringify(item)), { id: uid() });
+    if (type === 'clip') {
+      if (copy.pip) copy.startMs += item.durationMs;
+      list.splice(list.indexOf(item) + 1, 0, copy);
+      relayoutMainClips(p);
+    } else {
+      copy.startMs += type === 'audio' ? item.durationMs || 3000 : 500;
+      list.push(copy);
+    }
+    const [en, he] = namesOf(item);
+    return { say: [`Duplicated ${en}`, `שכפול ${he}`], result: { itemId: copy.id }, select: [type, copy.id] };
+  }
+});
+
+defineOperation('deleteItems', {
+  about: 'Deletes clips, texts, shapes and sounds. The clips of the main track always close up. With ripple, everything over a deleted clip is cut with it, so captions and sounds after it keep their places in the picture.',
+  args: { itemIds: ARG.list(ARG.id('An id'), 2000, 'What to delete'), ripple: optional(ARG.flag('Also cut that time out of the other tracks. False if not given')) },
+  run(p, { itemIds, ripple = false }) {
+    const found = [...new Set(itemIds)].map(id => findItem(p, id, 'itemIds'));
+    const inRow = ripple ? found.filter(({ item, type }) => type === 'clip' && !item.pip) : [];
+    found.filter(f => !inRow.includes(f)).forEach(({ item, list }) => list.splice(list.indexOf(item), 1));
+    inRow.sort((a, b) => b.item.startMs - a.item.startMs).forEach(({ item }) => cutTime(p, item.startMs, item.startMs + item.durationMs));
+    if (found.some(f => f.type === 'clip')) {
+      keepSomeClip(p);
+      relayoutMainClips(p);
+    }
+    const [en, he] = found.length === 1 ? namesOf(found[0].item) : countOf(found.length, 'item', 'items', 'פריט אחד', 'פריטים');
+    return { say: [`Deleted ${en}${ripple ? ' and closed the gap' : ''}`, `מחיקת ${he}${ripple ? ' וסגירת הרווח' : ''}`], result: { deleted: found.length } };
+  }
+});
+
+/********************************************************************
+ * CUTTING TIME OUT OF THE WHOLE VIDEO
+ ********************************************************************/
+/**
+ * Takes the part between two moments inside an item out of it, in place. Returns what is before it and what is
+ * after it, either of which can be null. With from = to it only splits. What comes after keeps its start: the
+ * caller moves it.
+ */
+function cutInTwo(item, type, from, to) {
+  const full = item.durationMs || 4000;
+  const after = to < full ? JSON.parse(JSON.stringify(item)) : null;
+  const part = (x, start, end) => {
+    if (type === 'clip') sliceKeyframes(x, start, end);
+    if (type === 'clip' || type === 'audio') { // a scene and built-in music go on from there too
+      if (start) trimSource(x, 'start', start);
+      if (end < full) trimSource(x, 'end', full - end);
+    }
+    x.durationMs = end - start;
+    return x;
+  };
+  if (after) {
+    part(after, to, full);
+    after.startMs = item.startMs + to;
+    if (from) {
+      after.id = uid();
+      if (type === 'clip') after.transitionIn = 'none';
+      if (type === 'audio') after.fadeInMs = 0;
+    }
+  }
+  if (!from) return [null, after && Object.assign(item, after)]; // the start is gone: it is still the same item
+  part(item, 0, from);
+  if (after && type === 'audio') item.fadeOutMs = 0;
+  return [item, after];
+}
+
+/** Takes the time between two moments out of one item. Returns what is left of it. */
+function cutItem(item, type, fromMs, toMs) {
+  const start = item.startMs;
+  const length = item.durationMs || 4000;
+  const end = start + length;
+  const gone = toMs - fromMs;
+  if (end <= fromMs) return [item];
+  if (start >= toMs) {
+    item.startMs = start - gone;
+    return [item];
+  }
+  const from = Math.max(0, fromMs - start);
+  const to = Math.min(length, toMs - start);
+  if (from > 0 && to < length && !playsFile(item, type)) {
+    // A title, a photo or music goes on over the cut: it is only shorter.
+    if (item.keyframes) item.keyframes = item.keyframes.filter(k => k.t <= from || k.t >= to).map(k => (k.t >= to ? Object.assign({}, k, { t: k.t - gone }) : k));
+    item.durationMs = length - gone;
+    return [item];
+  }
+  const [before, after] = cutInTwo(item, type, from, to);
+  if (after) after.startMs = fromMs;
+  return [before, after].filter(Boolean);
+}
+
+/**
+ * Takes the time between two moments out of everything: what is inside goes, what comes later moves up, and
+ * what reaches over it gets shorter. Pieces too short to keep go with it. Returns what was really cut.
+ */
+function cutTime(p, fromMs, toMs) {
+  mainClips(p).forEach((c) => {
+    const end = c.startMs + c.durationMs;
+    if (fromMs > c.startMs && fromMs - c.startMs < MIN_PART_MS) fromMs = c.startMs;
+    if (toMs < end && end - toMs < MIN_PART_MS) toMs = end;
+  });
+  LANES.forEach(({ type, list }) => {
+    p[list] = (p[list] || []).flatMap(item => cutItem(item, type, fromMs, toMs)).filter(item => !(item.durationMs < MIN_PART_MS));
+  });
+  p.markers = (p.markers || []).filter(m => m <= fromMs || m >= toMs).map(m => (m >= toMs ? m - (toMs - fromMs) : m));
+  relayoutMainClips(p);
+  return { fromMs, toMs };
+}
+
+defineOperation('cutRange', {
+  about: 'Cuts a stretch of time out of the whole video and closes the gap. Captions, titles, shapes, sounds and markers follow: what is inside goes, what comes later moves up.',
+  args: { fromMs: ARG.ms('Where the cut starts'), toMs: ARG.ms('Where it ends') },
+  run(p, { fromMs, toMs }) {
+    if (toMs <= fromMs) fail('emptyRange', '"toMs" must be after "fromMs"', '"toMs" צריך להיות אחרי "fromMs"', 'toMs');
+    if (fromMs >= projectDurationMs(p)) fail('pastTheEnd', `the video is ${projectDurationMs(p)} ms long`, `אורך הסרטון ${projectDurationMs(p)} מילישניות`, 'fromMs');
+    const cut = cutTime(p, fromMs, Math.min(toMs, projectDurationMs(p)));
+    keepSomeClip(p);
+    return {
+      say: [`Cut ${moment(cut.fromMs)} to ${moment(cut.toMs)} out of the video`, `חיתוך ${moment(cut.fromMs)} עד ${moment(cut.toMs)} מהסרטון`],
+      result: { ...cut, removedMs: cut.toMs - cut.fromMs, durationMs: videoDurationMs(p) }, seekMs: cut.fromMs
+    };
+  }
+});
+
+/********************************************************************
+ * CLIPS
+ ********************************************************************/
+defineOperation('addClip', {
+  about: 'Adds a clip: an animated background (scene), a plain color, or an imported photo or video. It goes to the end of the main track, or to a place in it (index), or over it (pip, with startMs).',
+  args: {
+    type: ARG.choice(CLIP_TYPES, 'What it shows'),
+    scene: optional(ARG.choice(SCENES.map(s => s[0]), 'For a scene: which one')),
+    color: optional(ARG.color('For a color: which one')),
+    mediaKey: optional(ARG.id('For a photo or a video: the key of the file, from the assets of the project')),
+    name: optional(NAME_FIELD),
+    index: optional(ARG.whole(0, 10000, 'Its place among the clips of the main track, from 0')),
+    startMs: optional(ARG.ms('For a picture in picture: where it starts')),
+    durationMs: optional(ARG.ms('3500 if not given, and for a video all of it', MIN_PART_MS)),
+    srcStartMs: optional(ARG.ms('For a video: the moment of the file it starts from')),
+    ...allOptional(POSE_FIELDS), ...allOptional(CLIP_FIELDS)
+  },
+  run(p, { type, scene, color, mediaKey, index, name, ...fields }) {
+    const only = (wanted, argument, value) => {
+      if (wanted && value === undefined) fail('missingArgument', `"${argument}" is missing for this type`, `חסר "${argument}" עבור הסוג הזה`, argument);
+      if (!wanted && value !== undefined) fail('unknownArgument', `"${argument}" does not go with the type ${type}`, `"${argument}" לא מתאים לסוג ${type}`, argument);
+    };
+    const own = type === 'image' || type === 'video';
+    only(type === 'scene', 'scene', scene);
+    only(type === 'color', 'color', color);
+    only(own, 'mediaKey', mediaKey);
+    if (type !== 'video') only(false, 'srcStartMs', fields.srcStartMs);
+    if (!fields.pip && fields.startMs !== undefined) fail('needsIndex', 'only a picture in picture starts at a moment of its own: use "index", or "pip"', 'רק תמונה בתוך תמונה מתחילה ברגע משלה: יש להשתמש ב־"index" או ב־"pip"', 'startMs');
+    if (fields.pip && index !== undefined) fail('needsStart', 'a picture in picture has no place in the row: use "startMs"', 'לתמונה בתוך תמונה אין מקום בשורה: יש להשתמש ב־"startMs"', 'index');
+
+    const asset = own ? knownAsset(p, mediaKey, type) : {};
+    const source = { scene: { scenePreset: scene }, color: { src: color }, image: { imgKey: mediaKey }, video: { mediaKey } }[type];
+    if (type === 'image' && asset.imgData) source.imgData = asset.imgData;
+    if (type === 'video' && asset.durationMs) source.sourceDurationMs = asset.durationMs;
+    const clip = newMediaClip(type, { name: name || asset.name || (scene && SCENES.find(s => s[0] === scene)[1]) || 'Color' }, { ...source, ...fields });
+    if (type === 'video') {
+      const longest = maxClipDurationMs(clip);
+      if (fields.srcStartMs > asset.durationMs - MIN_PART_MS) fail('pastTheEnd', `the file is ${asset.durationMs} ms long`, `אורך הקובץ ${asset.durationMs} מילישניות`, 'srcStartMs');
+      if (fields.durationMs > longest) fail('tooLong', `from there, the file has only ${longest} ms`, `משם נותרו בקובץ רק ${longest} מילישניות`, 'durationMs');
+      if (!fields.durationMs && isFinite(longest)) clip.durationMs = longest;
+    }
+    const first = own && !clip.pip && dropStarterScene(p);
+    placeClip(p, clip, index);
+    return {
+      say: [`Added the clip ${quoted(clip.name)}`, `הוספת הקליפ ${quoted(clip.name)}`],
+      result: { clipId: clip.id, startMs: clip.startMs, durationMs: clip.durationMs }, select: ['clip', clip.id],
+      ...(first ? { seekMs: 0 } : {}) // what comes instead of the scene can be shorter
+    };
+  }
+});
+
+defineOperation('updateClip', {
+  about: 'Changes how a clip looks and sounds. For its size, place, turn and opacity use setClipPose; for its speed, setClipSpeed.',
+  args: { clipId: ARG.id('The clip'), name: optional(NAME_FIELD), ...allOptional(CLIP_FIELDS) },
+  run(p, args) {
+    const c = clipOf(p, args);
+    const fields = changesIn(args, 'clipId');
+    Object.assign(c, fields);
+    if (fields.splitMode && fields.splitMode !== 'none') c.pip = false; // it is either half of the screen or a small picture
+    relayoutMainClips(p);
+    const [en, he] = fieldWords(fields);
+    return { say: [`Changed ${nameOf(c)}: ${en}`, `שינוי ${nameOf(c)}: ${he}`] };
+  }
+});
+
+defineOperation('setClipPose', {
+  about: 'Sets the place, size, turn and opacity of a clip. If the clip has keyframes, this changes the one at offsetMs, or adds one there.',
+  args: { clipId: ARG.id('The clip'), offsetMs: optional(ARG.ms('For a clip with keyframes: the moment inside it')), ...allOptional(POSE_FIELDS) },
+  run(p, args) {
+    const c = clipOf(p, args);
+    const pose = changesIn(args, 'clipId', 'offsetMs');
+    if (c.keyframes && c.keyframes.length) {
+      if (args.offsetMs === undefined) fail('missingArgument', 'this clip moves: say at which moment inside it, as "offsetMs"', 'הקליפ הזה זז: צריך לומר באיזה רגע בתוכו, ב־"offsetMs"', 'offsetMs');
+      Object.assign(addKeyframe(c, momentInside(c, args.offsetMs)), pose);
+    } else {
+      Object.assign(c, pose);
+    }
+    const [en, he] = fieldWords(pose);
+    return { say: [`Changed ${nameOf(c)}: ${en}`, `שינוי ${nameOf(c)}: ${he}`] };
+  }
+});
+
+defineOperation('rotateClip', {
+  about: 'Turns a clip by some degrees from how it is now, with all of its keyframes.',
+  args: { clipId: ARG.id('The clip'), degrees: ARG.number(-360, 360, 'How far, clockwise') },
+  run(p, args) {
+    const c = clipOf(p, args);
+    [c, ...(c.keyframes || [])].forEach((o) => { o.rotation = ((o.rotation || 0) + args.degrees) % 360; });
+    return { say: [`Turned ${nameOf(c)} by \u2066${args.degrees}°\u2069`, `סיבוב ${nameOf(c)} ב־\u2066${args.degrees}°\u2069`] };
+  }
+});
+
+defineOperation('setClipSpeed', {
+  about: 'Plays a clip faster or slower, with its voice at the same pitch. A video keeps the same part of its file, so it gets shorter or longer.',
+  args: { clipId: ARG.id('The clip'), speed: ARG.number(SPEEDS.min, SPEEDS.max, '1 is as it was recorded') },
+  run(p, args) {
+    const c = clipOf(p, args);
+    const before = c.durationMs;
+    if (c.type === 'video') {
+      const wanted = Math.round(c.durationMs * (c.speed || 1) / args.speed);
+      c.durationMs = Math.max(MIN_ITEM_MS, Math.min(wanted, maxClipDurationMs(Object.assign({}, c, { speed: args.speed }))));
+    }
+    (c.keyframes || []).forEach((k) => { k.t = Math.round(k.t * c.durationMs / before); });
+    c.speed = args.speed;
+    relayoutMainClips(p);
+    return { say: [`Speed of ${nameOf(c)}: \u2066${args.speed}x\u2069`, `מהירות ${nameOf(c)}: \u2066${args.speed}x\u2069`], result: { durationMs: c.durationMs } };
+  }
+});
+
+defineOperation('resetClipAdjustments', {
+  about: 'Puts the light, the colors, the finish and the opacity of a clip back to how they were. Its look stays.',
+  args: { clipId: ARG.id('The clip') },
+  run(p, args) {
+    const c = clipOf(p, args);
+    Object.assign(c, { brightness: 0, contrast: 1, saturation: 1, warmth: 0, hue: 0, blur: 0, vignette: 0, grain: 0, opacity: 1 });
+    (c.keyframes || []).forEach((k) => { k.opacity = 1; });
+    return { say: [`Reset the adjustments of ${nameOf(c)}`, `איפוס הכיוונונים של ${nameOf(c)}`] };
+  }
+});
+
+defineOperation('setLookForAll', {
+  about: 'Gives every clip the same look. A logo stays as it is.',
+  args: { filter: CLIP_FIELDS.filter },
+  run(p, { filter }) {
+    p.clips.filter(c => !isFreeOverlay(c)).forEach((c) => { c.filter = filter; });
+    const [en, he] = inBoth('filter_' + filter);
+    return { say: [`Gave every clip the look ${quoted(en)}`, `המראה ${quoted(he)} לכל הקליפים`] };
+  }
+});
+
+defineOperation('setTransitionForAll', {
+  about: 'Puts the same transition on every cut of the main track.',
+  args: { transitionIn: CLIP_FIELDS.transitionIn, transitionMs: optional(CLIP_FIELDS.transitionMs) },
+  run(p, { transitionIn, transitionMs = 600 }) {
+    mainClips(p).filter(c => c.startMs > 0).forEach(c => Object.assign(c, { transitionIn, transitionMs }));
+    const [en, he] = inBoth('choice_' + transitionIn);
+    return { say: [`Put the transition ${quoted(en)} on every cut`, `המעבר ${quoted(he)} בכל החיתוכים`] };
+  }
+});
+
+/********************************************************************
+ * MOVEMENT
+ ********************************************************************/
+function momentInside(c, offsetMs, argument = 'offsetMs') {
+  if (offsetMs > c.durationMs) fail('pastTheEnd', `${nameOf(c)} is ${c.durationMs} ms long`, `האורך של ${nameOf(c)} הוא ${c.durationMs} מילישניות`, argument);
+  return offsetMs;
+}
+
+defineOperation('setKeyframe', {
+  about: 'Adds a keyframe to a clip, or changes the one that is there. What is not given stays as the clip looks at that moment. Between two keyframes the clip moves from one to the other.',
+  args: { clipId: ARG.id('The clip'), offsetMs: ARG.ms('The moment inside the clip'), ...allOptional(POSE_FIELDS) },
+  run(p, { clipId, offsetMs, ...pose }) {
+    const c = clipOf(p, { clipId });
+    const key = addKeyframe(c, momentInside(c, offsetMs));
+    Object.assign(key, pose);
+    if (c.keyframes.length > KEYFRAMES_MAX) fail('tooMany', `a clip can have up to ${KEYFRAMES_MAX} keyframes`, `בקליפ יכולים להיות עד ${KEYFRAMES_MAX} קיפריימים`);
+    return { say: [`Keyframe at ${moment(key.t)} of ${nameOf(c)}`, `קיפריים ב־${moment(key.t)} של ${nameOf(c)}`], result: { offsetMs: key.t, keyframes: c.keyframes.length } };
+  }
+});
+
+defineOperation('removeKeyframe', {
+  about: 'Removes the keyframe of a clip at a moment inside it.',
+  args: { clipId: ARG.id('The clip'), offsetMs: ARG.ms('The moment inside the clip') },
+  run(p, args) {
+    const c = clipOf(p, args);
+    const key = keyframeNear(c, args.offsetMs);
+    if (!key) fail('notFound', `${nameOf(c)} has no keyframe at ${args.offsetMs} ms`, `ל${nameOf(c)} אין קיפריים ב־${args.offsetMs} מילישניות`, 'offsetMs');
+    removeKeyframe(c, key);
+    return { say: [`Removed the keyframe at ${moment(key.t)} of ${nameOf(c)}`, `הסרת הקיפריים ב־${moment(key.t)} של ${nameOf(c)}`] };
+  }
+});
+
+defineOperation('applyMotion', {
+  about: 'Gives a clip a ready-made movement over its whole length, instead of the keyframes it has. none removes them.',
+  args: { clipId: ARG.id('The clip'), motion: ARG.choice([...Object.keys(MOTION_PRESETS), 'none'], 'The movement') },
+  run(p, args) {
+    const c = clipOf(p, args);
+    applyMotionPreset(c, args.motion);
+    const [en, he] = inBoth('motion_' + args.motion);
+    return { say: [`Movement of ${nameOf(c)}: ${en}`, `תנועה ב${nameOf(c)}: ${he}`] };
+  }
+});
+
+defineOperation('addZoom', {
+  about: 'Zooms in on a part of a clip and back out, with keyframes that can be changed afterwards. Keyframes inside that part are replaced.',
+  args: {
+    clipId: ARG.id('The clip'), fromMs: ARG.ms('The moment inside the clip where the zoom starts'), toMs: ARG.ms('Where the picture is back'),
+    scale: ARG.number(1, 4, 'How close: 1.3 is a gentle punch-in'),
+    posX: optional(POSE_FIELDS.posX), posY: optional(POSE_FIELDS.posY), easeMs: optional(ARG.whole(0, 5000, 'How long it takes to get there, and back. 300 if not given'))
+  },
+  run(p, { clipId, fromMs, toMs, scale, easeMs = 300, ...place }) {
+    const c = clipOf(p, { clipId });
+    momentInside(c, toMs, 'toMs');
+    const ease = Math.max(1, easeMs);
+    if (toMs - fromMs < ease * 2 + 1) fail('tooShort', `the zoom needs more than ${ease * 2} ms to get there and back`, `הזום צריך יותר מ־${ease * 2} מילישניות כדי להגיע ולחזור`, 'toMs');
+    const at = (ms, change) => Object.assign({}, basePose(c), clipPose(c, ms), change, { t: ms });
+    const close = { ...place, scale };
+    const zoom = [at(fromMs), at(fromMs + ease, close), at(toMs - ease, close), at(toMs)];
+    c.keyframes = (c.keyframes || []).filter(k => k.t < fromMs || k.t > toMs).concat(zoom).sort((a, b) => a.t - b.t);
+    return { say: [`Zoom in ${nameOf(c)}, ${moment(fromMs)} to ${moment(toMs)}`, `זום ב${nameOf(c)}, ${moment(fromMs)} עד ${moment(toMs)}`], result: { keyframes: c.keyframes.length } };
+  }
+});
+
+/********************************************************************
+ * TEXT AND CAPTIONS
+ ********************************************************************/
+const SPAN_FIELDS = { startMs: ARG.ms('Where it starts'), durationMs: optional(ARG.ms('How long it is shown. 3000 if not given', MIN_PART_MS)) };
+
+defineOperation('addText', {
+  about: 'Puts a title or a sticker on the picture.',
+  args: { text: Object.assign({}, TEXT_FIELD, { minLength: 1 }), ...SPAN_FIELDS, ...allOptional(TEXT_LOOK_FIELDS) },
+  run(p, args) {
+    const layer = Object.assign({
+      id: uid(), text: '', startMs: 0, durationMs: 3000, posX: 0.5, posY: 0.5, sizeSp: 32, color: '#FFFFFF', bgColor: 'transparent',
+      font: 'sans', animIn: 'none', animOut: 'none'
+    }, args);
+    p.textLayers.push(layer);
+    return { say: [`Added the text ${nameOf(layer)}`, `הוספת הטקסט ${nameOf(layer)}`], result: { textId: layer.id }, select: ['text', layer.id] };
+  }
+});
+
+defineOperation('updateText', {
+  about: 'Changes the words or the style of a title or a caption.',
+  args: { textId: ARG.id('The text'), text: optional(TEXT_FIELD), ...allOptional(TEXT_LOOK_FIELDS) },
+  run(p, args) {
+    const layer = findItem(p, args.textId, 'textId', ['text']).item;
+    const fields = changesIn(args, 'textId');
+    Object.assign(layer, fields);
+    const [en, he] = fieldWords(fields);
+    return { say: [`Changed ${nameOf(layer)}: ${en}`, `שינוי ${nameOf(layer)}: ${he}`] };
+  }
+});
+
+/** The captions with these ids, or all of them, in the order they are shown. */
+function captionsOf(p, ids) {
+  const all = (p.textLayers || []).filter(tl => tl.caption);
+  (ids || []).forEach((id) => {
+    if (!all.some(tl => tl.id === id)) fail('notFound', `there is no caption with the id "${id}"`, `אין כתובית עם המזהה "${id}"`, 'captionIds');
+  });
+  return all.filter(tl => !ids || ids.includes(tl.id)).sort((a, b) => a.startMs - b.startMs);
+}
+
+const CUT_OUT = '\uE000'; // stands where a word was taken out of a sentence
+
+/** Joins a sentence again where words were taken out of it: one space, and not two commas in a row. */
+function closeGaps(text) {
+  return text.replace(/[ \t]*([,;:]?)[ \t]*\uE000[ \t\uE000]*([,;:.!?]?)[ \t]*/g, (gap, before, after, at, whole) => {
+    if (at === 0) return '';
+    const sign = /[.!?]/.test(after) ? after : before || after;
+    return sign + (/[ \t]/.test(gap) && at + gap.length < whole.length ? ' ' : '');
+  }).trim();
+}
+
+const CAPTION_IDS = ARG.list(ARG.id('An id'), 5000, 'Which captions');
+
+defineOperation('addCaptions', {
+  about: 'Adds captions, each at its own time. They are texts with a style of their own, at the bottom of the picture.',
+  args: {
+    captions: ARG.list({
+      type: 'object', description: 'A caption', properties: { text: ARG.text(TEXT_MAX, 'The words'), startMs: ARG.ms('Where it starts'), durationMs: ARG.ms('How long it is shown', MIN_PART_MS) }
+    }, 5000, 'The captions')
+  },
+  run(p, { captions }) {
+    const layers = captions.map(c => captionLayer(c.startMs, c.durationMs, c.text));
+    p.textLayers.push(...layers);
+    const [en, he] = countOf(layers.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
+    return { say: [`Added ${en}`, `הוספת ${he}`], result: { captionIds: layers.map(l => l.id) }, ...(layers.length === 1 ? { select: ['text', layers[0].id] } : {}) };
+  }
+});
+
+defineOperation('mergeCaptions', {
+  about: 'Makes one caption of several that follow one another. It has the style of the first and lasts until the end of the last.',
+  args: { captionIds: Object.assign({}, CAPTION_IDS, { minItems: 2, maxItems: 100 }) },
+  run(p, { captionIds }) {
+    const all = captionsOf(p);
+    const some = captionsOf(p, captionIds);
+    if (some.length < 2) fail('tooFew', 'it takes two different captions', 'צריך שתי כתוביות שונות', 'captionIds');
+    if (all.indexOf(some[some.length - 1]) - all.indexOf(some[0]) !== some.length - 1) {
+      fail('notNeighbours', 'there is another caption between them', 'יש ביניהן כתובית אחרת', 'captionIds');
+    }
+    const [first] = some;
+    const endMs = Math.max(...some.map(tl => tl.startMs + tl.durationMs));
+    first.text = some.map(tl => tl.text.trim()).filter(Boolean).join(' ');
+    first.durationMs = endMs - first.startMs;
+    p.textLayers = p.textLayers.filter(tl => tl === first || !some.includes(tl));
+    return { say: [`Merged ${some.length} captions: ${nameOf(first)}`, `מיזוג ${some.length} כתוביות: ${nameOf(first)}`], result: { captionId: first.id }, select: ['text', first.id] };
+  }
+});
+
+defineOperation('replaceInCaptions', {
+  about: 'Replaces a word or a phrase in the captions, in any language. A caption with nothing left in it is removed.',
+  args: {
+    find: ARG.text(200, 'What to look for'), replace: ARG.text(200, 'What to put there', 0),
+    wholeWords: optional(ARG.flag('Only where it is not a part of a longer word. False if not given')),
+    matchCase: optional(ARG.flag('Tell capital letters from small ones. False if not given')),
+    captionIds: optional(CAPTION_IDS)
+  },
+  run(p, { find, replace, wholeWords = false, matchCase = false, captionIds }) {
+    // \b knows only English letters: a word ends where no letter, sign or digit of any language follows.
+    const edge = '[\\p{L}\\p{M}\\p{N}]';
+    const words = find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(wholeWords ? `(?<!${edge})${words}(?!${edge})` : words, matchCase ? 'gu' : 'giu');
+    let replaced = 0;
+    const blank = new Set();
+    captionsOf(p, captionIds).forEach((tl) => {
+      let here = 0;
+      const text = tl.text.replace(pattern, () => { here++; return replace.trim() ? replace : CUT_OUT; });
+      if (!here) return;
+      replaced += here;
+      tl.text = replace.trim() ? text : closeGaps(text);
+      if (!tl.text) blank.add(tl);
+    });
+    p.textLayers = p.textLayers.filter(tl => !blank.has(tl));
+    return {
+      say: [`Replaced ${quoted(find)} with ${quoted(replace)} in the captions, ${countOf(replaced, 'time', 'times')[0]}`, `החלפת ${quoted(find)} ב־${quoted(replace)} בכתוביות, ${replaced === 1 ? 'פעם אחת' : `${replaced} פעמים`}`],
+      result: { replaced, removed: blank.size }
+    };
+  }
+});
+
+defineOperation('setCaptionStyle', {
+  about: 'Changes the style and the place of all captions, or of some.',
+  args: { captionIds: optional(CAPTION_IDS), ...allOptional(TEXT_LOOK_FIELDS) },
+  run(p, args) {
+    const fields = changesIn(args, 'captionIds');
+    const some = captionsOf(p, args.captionIds);
+    if (!some.length) fail('noCaptions', 'the project has no captions', 'אין כתוביות בפרויקט');
+    some.forEach(tl => Object.assign(tl, fields));
+    const [en, he] = fieldWords(fields);
+    const count = countOf(some.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
+    return { say: [`Style of ${count[0]}: ${en}`, `סגנון של ${count[1]}: ${he}`], result: { changed: some.length } };
+  }
+});
+
+/********************************************************************
+ * SHAPES, SOUNDS AND MARKERS
+ ********************************************************************/
+defineOperation('addShape', {
+  about: 'Draws a shape on the picture, or hides a part of it with pixelate.',
+  args: { ...allOptional(SHAPE_FIELDS), shape: SHAPE_FIELDS.shape, ...SPAN_FIELDS },
+  run(p, args) {
+    const shape = Object.assign({
+      id: uid(), shape: 'arrow', startMs: 0, durationMs: 3000, posX: 0.5, posY: 0.5, size: 0.26, rotation: 0, color: '#FF6B35', strokeWidth: 5, filled: false
+    }, args);
+    p.shapes.push(shape);
+    const [en, he] = inBoth('shape_' + shape.shape);
+    return { say: [`Added a shape: ${en}`, `הוספת צורה: ${he}`], result: { shapeId: shape.id }, select: ['shape', shape.id] };
+  }
+});
+
+defineOperation('updateShape', {
+  about: 'Changes the kind, the place, the size, the turn or the color of a shape.',
+  args: { shapeId: ARG.id('The shape'), ...allOptional(SHAPE_FIELDS) },
+  run(p, args) {
+    const shape = findItem(p, args.shapeId, 'shapeId', ['shape']).item;
+    const fields = changesIn(args, 'shapeId');
+    Object.assign(shape, fields);
+    const [en, he] = fieldWords(fields);
+    return { say: [`Changed a shape: ${en}`, `שינוי צורה: ${he}`] };
+  }
+});
+
+defineOperation('addSound', {
+  about: 'Adds a track of the music library, a sound effect, or an imported sound.',
+  args: {
+    type: ARG.choice(['music', 'sfx', 'file'], 'What it is'),
+    track: optional(ARG.choice(MUSIC_TRACKS.map(tr => tr.id), 'For music: which track')),
+    effect: optional(ARG.choice(SFX_LIST.map(fx => fx.id), 'For sfx: which effect')),
+    mediaKey: optional(ARG.id('For a file: its key, from the assets of the project')),
+    name: optional(NAME_FIELD),
+    startMs: optional(ARG.ms('Where it starts. 0 if not given')),
+    durationMs: optional(ARG.ms('Music plays as long as the video if not given, the others once. Longer than it is, a sound repeats', MIN_PART_MS)),
+    voice: optional(ARG.flag('It is someone speaking, so music with duck gets quieter under it')),
+    ...allOptional(SOUND_FIELDS)
+  },
+  run(p, { type, track, effect, mediaKey, startMs = 0, ...fields }) {
+    Object.entries({ track: ['music', track], effect: ['sfx', effect], mediaKey: ['file', mediaKey] }).forEach(([argument, [wanted, value]]) => {
+      if (type === wanted && value === undefined) fail('missingArgument', `"${argument}" is missing for this type`, `חסר "${argument}" עבור הסוג הזה`, argument);
+      if (type !== wanted && value !== undefined) fail('unknownArgument', `"${argument}" does not go with the type ${type}`, `"${argument}" לא מתאים לסוג ${type}`, argument);
+    });
+    const made = {
+      music: () => {
+        const { name, bpm } = musicTrack(track);
+        return { genre: track, name, durationMs: p.clips.length ? videoDurationMs(p) : Math.round(MUSIC_BARS * 4 * 60000 / bpm), volume: 0.85, muted: false, fadeInMs: 0, fadeOutMs: 800 };
+      },
+      sfx: () => ({ sfx: effect, name: t('sfx_' + effect), durationMs: SFX_LIST.find(fx => fx.id === effect).ms, volume: 0.9, muted: false }),
+      file: () => {
+        const { name, durationMs } = knownAsset(p, mediaKey, 'audio');
+        return { mediaKey, name, srcStartMs: 0, durationMs: durationMs || 4000, sourceDurationMs: durationMs, volume: 0.9, muted: false };
+      }
+    }[type]();
+    const sound = { id: uid(), type, startMs, ...made, ...fields };
+    p.audioTracks.push(sound);
+    return { say: [`Added the sound ${nameOf(sound)}`, `הוספת הצליל ${nameOf(sound)}`], result: { soundId: sound.id, durationMs: sound.durationMs }, select: ['audio', sound.id] };
+  }
+});
+
+defineOperation('updateSound', {
+  about: 'Changes the loudness and the fades of a sound.',
+  args: { soundId: ARG.id('The sound'), name: optional(NAME_FIELD), ...allOptional(SOUND_FIELDS) },
+  run(p, args) {
+    const sound = soundOf(p, args);
+    const fields = changesIn(args, 'soundId');
+    Object.assign(sound, fields);
+    const [en, he] = fieldWords(fields);
+    return { say: [`Changed ${nameOf(sound)}: ${en}`, `שינוי ${nameOf(sound)}: ${he}`] };
+  }
+});
+
+/** Sounds are decoded in the background: an operation that has to listen to one may come too early. */
+function notLoaded(sound) {
+  soundBuffer(sound);
+  fail('notReady', `${nameOf(sound)} is still loading. Try again in a moment`, `${nameOf(sound)} עדיין נטען. נסו שוב בעוד רגע`, 'soundId');
+}
+
+defineOperation('trimSilence', {
+  about: 'Cuts the silence off both ends of an imported sound.',
+  args: { soundId: ARG.id('The sound') },
+  run(p, args, call) {
+    const sound = soundOf(p, args);
+    if (sound.type !== 'file') fail('noFile', `${nameOf(sound)} is not an imported sound`, `${nameOf(sound)} הוא לא צליל שיובא`, 'soundId');
+    if (!soundBuffer(sound)) notLoaded(sound);
+    const loud = loudPart(sound);
+    if (!loud) fail('noSilence', 'there is no silence to cut', 'אין שקט לחתוך');
+    const srcStartMs = (sound.srcStartMs || 0) + loud.fromMs;
+    const repeats = sound.durationMs > soundBuffer(sound).duration * 1000 - (sound.srcStartMs || 0) + 100;
+    // A sound that repeats goes on for as long as before.
+    call('setSourceStart', { itemId: sound.id, srcStartMs, ...(repeats ? {} : { durationMs: loud.toMs - loud.fromMs }) });
+    return { say: [`Cut the silence off ${nameOf(sound)}`, `חיתוך השקט מ${nameOf(sound)}`], result: { durationMs: sound.durationMs } };
+  }
+});
+
+defineOperation('markBeats', {
+  about: 'Puts markers on the beats of a sound, so cuts can land on them.',
+  args: { soundId: ARG.id('The sound') },
+  run(p, args) {
+    const sound = soundOf(p, args);
+    const beats = beatsOfTrack(sound);
+    if (!beats) notLoaded(sound);
+    const added = markBeats(p, beats);
+    return { say: [`Marked ${added} beats of ${nameOf(sound)}`, `סימון ${added} פעימות של ${nameOf(sound)}`], result: { added } };
+  }
+});
+
+defineOperation('fitClipsToSound', {
+  about: 'Makes all clips longer or shorter, in proportion, so that the video is as long as its sound.',
+  run(p) {
+    if (!p.clips.length || !p.audioTracks.length) fail('nothingToFit', 'this needs a clip and a sound', 'צריך קליפ וצליל');
+    const soundMs = Math.max(...p.audioTracks.map(a => a.startMs + (a.durationMs || 4000)));
+    const factor = soundMs / videoDurationMs(p);
+    if (soundMs > 1000) p.clips.forEach((c) => { c.durationMs = Math.max(MIN_ITEM_MS, Math.round(c.durationMs * factor)); });
+    relayoutMainClips(p);
+    return { say: ['Fitted the clips to the length of the sound', 'התאמת הקליפים לאורך הצליל'], result: { durationMs: videoDurationMs(p) } };
+  }
+});
+
+defineOperation('addMarker', {
+  about: 'Puts a marker on the timeline. Things that are dragged snap to it.',
+  args: { atMs: ARG.ms('The moment of the video') },
+  run(p, { atMs }) {
+    p.markers = (p.markers || []).concat(atMs);
+    return { say: [`Marker at ${moment(atMs)}`, `סימנייה ב־${moment(atMs)}`] };
+  }
+});
+
+/********************************************************************
+ * THE PROJECT
+ ********************************************************************/
+defineOperation('setFormat', {
+  about: 'Changes the shape of the picture: 9:16 for Reels, TikTok and Shorts, 16:9 for YouTube, 1:1 or 4:5 for a feed.',
+  args: { format: ARG.choice(FORMATS.map(([w, h]) => ratioString(w, h)), 'Width to height') },
+  run(p, { format }) {
+    [p.outW, p.outH] = FORMATS.find(([w, h]) => ratioString(w, h) === format);
+    return { say: [`Format: \u2066${format}\u2069`, `פורמט: \u2066${format}\u2069`] };
+  }
+});
+
+defineOperation('renameProject', {
+  about: 'Gives the project another name.',
+  args: { name: ARG.text(120, 'The name') },
+  run(p, { name }) {
+    if (!name.trim()) fail('badArgument', '"name" must not be empty', 'השם לא יכול להיות ריק', 'name');
+    p.name = name.trim();
+    return { say: [`Renamed the project to ${quoted(p.name)}`, `שם חדש לפרויקט: ${quoted(p.name)}`] };
+  }
+});
+
+defineOperation('removeAsset', {
+  about: 'Removes an imported file from the project, with every clip and sound that uses it.',
+  args: { mediaKey: ARG.id('The key of the file, from the assets of the project') },
+  run(p, { mediaKey }, call) {
+    const asset = assetsOf(p).find(a => a.mediaKey === mediaKey);
+    if (!asset) fail('unknownAsset', 'the project does not use a file with this key', 'הפרויקט לא משתמש בקובץ עם המפתח הזה', 'mediaKey');
+    call('deleteItems', { itemIds: asset.usedBy });
+    return { say: [`Removed the file ${quoted(asset.name)}`, `הסרת הקובץ ${quoted(asset.name)}`], result: { deleted: asset.usedBy.length } };
+  }
+});
+
+/********************************************************************
+ * SEVERAL THINGS AT ONCE
+ ********************************************************************/
+defineOperation('addBrandCards', {
+  about: 'Adds the name, the phone and the logo of the brand kit over the beginning, and a dark card with them at the end.',
+  args: { logoShape: optional(ARG.number(0.02, 50, 'Width of the logo divided by its height. Without it, the logo is left out')) },
+  run(p, { logoShape }, call) {
+    const { name, phone, website } = state.brand;
+    const line = (text, startMs, endMs, posY, sizeSp, color, animIn, extra) => text && call('addText', {
+      text, startMs, durationMs: endMs - startMs, posY, sizeSp, color, animIn, ...extra
+    });
+    const over = { fx: 'shadow' }; // to be read over any picture
+    line(name, 0, CARD_MS, 0.48, 34, BRAND_WHITE, 'zoom', over);
+    line(phone, 300, CARD_MS, 0.62, 22, BRAND_ACCENT, 'fade', over);
+    const { startMs: from } = call('addClip', { type: 'color', color: '#0A0A0A', name: (name || 'Brand').slice(0, 200), durationMs: CARD_MS, transitionIn: 'none' });
+    const to = from + CARD_MS;
+    line(name, from, to, 0.42, 32, BRAND_WHITE, 'fade');
+    line(phone, from + 200, to, 0.56, 28, BRAND_ACCENT, 'slide-up');
+    line(website, from + 400, to, 0.68, 22, BRAND_WHITE, 'fade');
+    if (logoShape && brandLogo()) {
+      p.clips.push(logoClip(p, brandLogo(), logoShape, 0, 0.35, 0.42), logoClip(p, brandLogo(), logoShape, from, 0.4, 0.36));
+    }
+    return { say: ['Added a branded opening and ending', 'הוספת פתיח וסיום ממותגים'], result: { endCardStartMs: from } };
+  }
+});
+
+defineOperation('addBeforeAfter', {
+  about: 'Adds two photos one after the other, each with its label.',
+  args: {
+    beforeKey: ARG.id('The key of the first photo'), afterKey: ARG.id('The key of the second photo'),
+    beforeLabel: optional(ARG.text(60, 'Label of the first')), afterLabel: optional(ARG.text(60, 'Label of the second'))
+  },
+  run(p, { beforeKey, afterKey, beforeLabel = t('beforeLabel'), afterLabel = t('afterLabel') }, call) {
+    knownAsset(p, beforeKey, 'image', 'beforeKey');
+    knownAsset(p, afterKey, 'image', 'afterKey');
+    const clips = [
+      { type: 'image', mediaKey: beforeKey, name: t('beforeName'), durationMs: CARD_MS, transitionIn: 'none' },
+      { type: 'image', mediaKey: afterKey, name: t('afterName'), durationMs: CARD_MS, transitionIn: 'fade' }
+    ].map(clip => call('addClip', clip));
+    clips.forEach(({ startMs }, i) => call('addText', {
+      text: i ? afterLabel : beforeLabel, startMs, durationMs: CARD_MS, posY: 0.12, sizeSp: 30, color: i ? BRAND_ACCENT : BRAND_WHITE, bgColor: '#000000CC'
+    }));
+    return { say: ['Added a before and after pair', 'הוספת זוג לפני ואחרי'], result: { clipIds: clips.map(c => c.clipId) }, select: ['clip', clips[0].clipId] };
+  }
+});
+
+defineOperation('magicEdit', {
+  about: 'Makes a first cut from the photos and videos of the project: parts of each recording, cut on the beat of a track, with movement, transitions, a look, music and a title. It replaces the order and the looks of the clips that are there.',
+  args: {
+    style: ARG.choice(MAGIC_STYLES.map(s => s.id), 'The style'),
+    targetMs: optional(ARG.ms('The length to aim for. Without it, or with 0, it follows from the clips')),
+    title: optional(ARG.flag('Opens with the name of the project, if there is no text yet. True if not given')),
+    sfx: optional(ARG.flag('Sounds on the cuts. True if not given')),
+    take: optional(ARG.whole(0, 1000, 'Another number gives another cut'))
+  },
+  run(p, { style, targetMs = 0, title = true, sfx = true, take = 0 }) {
+    if (!p.clips.some(c => !c.magic)) fail('noClips', 'the project has no clips', 'אין קליפים בפרויקט');
+    const count = magicEdit(p, MAGIC_STYLES.find(s => s.id === style), { targetMs, title, sfx, seed: take });
+    const [en, he] = inBoth('magic_' + style);
+    return {
+      say: [`Magic Edit, ${en}: ${count} clips`, `עריכת קסם, ${he}: ${count} קליפים`],
+      result: { clips: count, durationMs: videoDurationMs(p) }, select: ['clip', p.clips[0].id], seekMs: 0
+    };
+  }
+});

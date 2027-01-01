@@ -134,7 +134,7 @@ function bestParts(scores, sourceMs, lenMs, count, take = 0) {
 }
 
 /**
- * Rebuilds the project in a style. Returns how many clips are in the cut.
+ * Rebuilds the project in a style, for the operation of the same name. Returns how many clips are in the cut.
  * opts: { targetMs: the length to aim for (0 = by the clips), title, sfx, seed: which take, scores: Map }
  */
 function magicEdit(p, style, opts = {}) {
@@ -279,18 +279,13 @@ async function runMagic(p, style, opts, body) {
       if (!body.isConnected || document.getElementById('modalBackdrop').classList.contains('hidden') || activeProject() !== p) return;
     }
   }
-  pushUndo();
-  const count = magicEdit(p, style, opts);
-  lastMagic = { projectId: p.id, style: style.id, opts };
-  state.timeMs = 0;
-  state.selectedType = 'clip';
-  state.selectedId = p.clips[0].id;
-  saveProjects();
+  const done = edit('magicEdit', { style: style.id, targetMs: opts.targetMs, title: opts.title, sfx: opts.sfx, take: opts.seed }, { source: 'automatic' });
   closeModal();
-  refreshEditorUI();
+  if (!done) return;
+  lastMagic = { projectId: p.id, style: style.id, opts };
   renderShelf();
   loadProjectMedia(p);
-  showToast(t('magicDone').replace('{n}', count));
+  showToast(t('magicDone').replace('{n}', done.results[0].clips));
 }
 
 function openMagicModal() {

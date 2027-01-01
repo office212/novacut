@@ -114,14 +114,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnQuickDuplicate').addEventListener('click', duplicateSelectedItem);
   document.getElementById('btnQuickDelete').addEventListener('click', deleteSelectedItem);
   document.getElementById('btnAddMarker').addEventListener('click', () => {
-    const p = activeProject();
-    if (!p) return;
-    pushUndo();
-    p.markers = p.markers || [];
-    p.markers.push(Math.round(state.timeMs));
-    saveProjects();
-    renderTimeline();
-    showToast(t('marker') + ' ✓');
+    if (edit('addMarker', { atMs: Math.round(state.timeMs) })) showToast(t('marker') + ' ✓');
   });
   const snapBtn = setOn(document.getElementById('btnSnapToggle'), state.snapEnabled);
   snapBtn.addEventListener('click', () => {
@@ -192,7 +185,7 @@ window.addEventListener('DOMContentLoaded', () => {
         if (Math.abs(vx - tl.posX) < Math.max(0.1, (box.w / 2 + 18) / size.w) && Math.abs(vy - tl.posY) < Math.max(0.06, (box.h / 2 + 10) / size.h)) {
           state.selectedType = 'text';
           state.selectedId = tl.id;
-          previewDrag = { mode: 'layer', target: tl, undoPushed: false };
+          previewDrag = { mode: 'layer', operation: 'updateText', target: { textId: tl.id } };
           refreshEditorUI();
           return;
         }
@@ -204,7 +197,7 @@ window.addEventListener('DOMContentLoaded', () => {
         if (Math.abs(vx - s.posX) < 0.2 && Math.abs(vy - s.posY) < 0.2) {
           state.selectedType = 'shape';
           state.selectedId = s.id;
-          previewDrag = { mode: 'layer', target: s, undoPushed: false };
+          previewDrag = { mode: 'layer', operation: 'updateShape', target: { shapeId: s.id } };
           refreshEditorUI();
           return;
         }
@@ -231,20 +224,14 @@ window.addEventListener('DOMContentLoaded', () => {
     if (state.snapGuideX) vx = 0.5;
     if (state.snapGuideY) vy = 0.5;
 
-    if (!previewDrag.undoPushed) {
-      pushUndo();
-      previewDrag.undoPushed = true;
-    }
-    previewDrag.target.posX = vx;
-    previewDrag.target.posY = vy;
-    renderPreviewFrame();
+    edit(previewDrag.operation, { ...previewDrag.target, posX: vx, posY: vy }, { gesture: previewDrag, save: false });
   });
 
   window.addEventListener('pointerup', () => {
     if (previewDrag) {
       state.snapGuideX = false;
       state.snapGuideY = false;
-      saveProjects();
+      endGesture();
       previewDrag = null;
       renderPreviewFrame();
     }
@@ -303,8 +290,10 @@ window.addEventListener('DOMContentLoaded', () => {
     measurePreview();
     if (state.view === 'editor' && !state.playing) renderPreviewFrame();
   }).observe(prevCanvas.parentElement);
+  window.addEventListener('pagehide', endGesture);
   window.addEventListener('storage', (e) => {
     if (e.key === 'novacut_projects_v96' && e.newValue) adoptProjects(e.newValue);
+    if (e.key && e.key.startsWith(CHANGES_KEY)) changeLogs.delete(e.key.slice(CHANGES_KEY.length)); // read again when it is needed
     if (e.key !== 'novacut_brand' || !e.newValue) return;
     readBrand();
     if (state.view === 'editor' && state.activeShelf === 'brand') renderShelf();
