@@ -22,6 +22,9 @@ function renderShelf() {
   document.getElementById('shelfTitle').textContent = document.querySelector(`[data-shelf="${state.activeShelf}"]`).textContent.trim();
   const body = document.getElementById('shelfBody');
   const p = activeProject();
+  if (state.activeShelf !== 'text') captionList = null;
+  else if (captionList && captionList.root && captionList.root.isConnected && body.dataset.lang === state.lang) { updateCaptionList(); return; }
+  body.dataset.lang = state.lang;
   keepFocus(body, () => {
     body.innerHTML = '';
     if (p) fillShelf(body, p);
@@ -64,6 +67,7 @@ function fillShelf(body, p) {
     });
     body.appendChild(grid);
   } else if (state.activeShelf === 'text') {
+    if (captionList) { renderCaptionList(body); return; }
     const presets = [
       {
         label: t('addHeadline'),
@@ -149,7 +153,15 @@ function fillShelf(body, p) {
       <span class="list-text"><b>${t('speechTitle')}</b><small>${t('speechTitleSub')}</small></span>
     `, () => openSpeechModal());
     speechBtn.id = 'btnSpeech';
-    body.prepend(speechBtn);
+    const listBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('pencil')}</span>
+      <span class="list-text"><b>${t('captionsEdit')}</b><small>${t('captionsEditSub')}</small></span>
+    `, openCaptionList);
+    listBtn.id = 'btnEditCaptions';
+    const captionTools = document.createElement('div');
+    captionTools.className = 'stack';
+    captionTools.append(speechBtn, listBtn);
+    body.prepend(captionTools);
     const srtBtn = makeButton('btn block', `${icon('captions')}${t('importCaptions')}`, () => document.getElementById('fileInputCaptions').click());
     srtBtn.id = 'btnImportCaptions';
     const typeBtn = makeButton('btn block', `${icon('pencil')}${t('typeCaptions')}`, openCaptionsModal);

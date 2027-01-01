@@ -781,7 +781,7 @@ defineOperation('replaceInCaptions', {
   run(p, { find, replace, wholeWords = false, matchCase = false, captionIds }) {
     // \b knows only English letters: a word ends where no letter, sign or digit of any language follows.
     const edge = '[\\p{L}\\p{M}\\p{N}]';
-    const words = find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const words = (find.trim() || find).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'); // a phrase can go on in the next line
     const pattern = new RegExp(wholeWords ? `(?<!${edge})${words}(?!${edge})` : words, matchCase ? 'gu' : 'giu');
     let replaced = 0;
     const blank = new Set();

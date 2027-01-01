@@ -32,6 +32,7 @@ function refreshEditorUI() {
   renderPreviewFrame();
   renderTimeline();
   renderInspector();
+  markCurrentCaption();
 }
 
 function renderInspector() {

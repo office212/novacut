@@ -14,6 +14,16 @@ const wordsIn = (text) => String(text || '').split(/\s+/).filter(Boolean);
 /** Whether the words of a caption have their times. */
 const isTimed = (tl) => Array.isArray(tl.words) && tl.words.length > 0 && tl.words.length === wordsIn(tl.text).length;
 
+/** Measures lines of text in the style of a caption: whether all of them fit. */
+function linesFit(p, style, text) {
+  const size = previewSize(p);
+  const ctx = document.getElementById('previewCanvas').getContext('2d');
+  ctx.save();
+  const { w } = measureTextLayer(ctx, style, size.h, text);
+  ctx.restore();
+  return w <= size.w * 0.9 && text.split('\n').every(line => line.length <= CAPTION_LINE_MAX + 4);
+}
+
 /** Breaks text into lines that fit the picture, as even as possible. Null if it takes more than `maxLines`. */
 function breakLines(p, style, text, maxLines = Infinity) {
   const size = previewSize(p);
@@ -136,10 +146,10 @@ function cutCaption(tl, from, to) {
 /********************************************************************
  * STAYING WITH WHAT IS SAID
  ********************************************************************/
-/** What has to be remembered of a project before an operation, so that its captions can follow. Null if there are none to care for. */
+/** What has to be remembered of a project before an operation, so that its captions can follow. Null if there are none. */
 function beforeStep(p) {
-  const timed = (p.textLayers || []).filter(tl => tl.caption && Array.isArray(tl.words));
-  return timed.length ? { heard: heardPlaces(p), captions: new Map(timed.map(({ id, text, startMs, durationMs, words }) => [id, { text, startMs, durationMs, words }])) } : null;
+  const captions = (p.textLayers || []).filter(tl => tl.caption);
+  return captions.length ? { heard: heardPlaces(p), captions: new Map(captions.map(({ id, text, startMs, durationMs, words }) => [id, { text, startMs, durationMs, words }])) } : null;
 }
 
 /** Where each recording that has a transcript is heard: [{ id, key, startMs, endMs, from, speed }]. */
@@ -149,21 +159,43 @@ function heardPlaces(p) {
   }));
 }
 
-/** Called after every operation: captions whose words moved go with them, and a text that was corrected gets its times. */
+/** Called after every operation: captions whose words moved go with them, and a text that was corrected gets its times and fits in the picture. */
 function afterStep(p, before) {
   if (!before) return;
   const untouched = (tl, was) => tl.startMs === was.startMs && tl.durationMs === was.durationMs && tl.words === was.words && tl.text === was.text;
   p.textLayers.forEach((tl) => {
     const was = before.captions.get(tl.id);
-    if (!was || tl.words !== was.words || tl.text === was.text) return;
-    if (wordsIn(tl.text).length) tl.words = retimeWords(was.text, tl.text, was.words, tl.durationMs);
+    if (!was || tl.text === was.text || tl.words !== was.words) return;
+    if (!linesFit(p, tl, tl.text) && linesFit(p, tl, was.text)) tl.text = breakLines(p, tl, tl.text);
+    if (!was.words) return;
+    if (!wordsIn(tl.text).length || was.words.length !== wordsIn(was.text).length) return;
+    tl.words = retimeWords(was.text, tl.text, was.words, tl.durationMs);
+    correctTranscript(p, tl, was, before.heard);
   });
   const heard = heardPlaces(p);
   if (JSON.stringify(heard) === JSON.stringify(before.heard)) return;
   p.textLayers = p.textLayers.flatMap((tl) => {
     const was = before.captions.get(tl.id);
-    return was && untouched(tl, was) && isTimed(tl) ? followSpeech(tl, before.heard, heard) : [tl];
+    return was && was.words && untouched(tl, was) && isTimed(tl) ? followSpeech(tl, before.heard, heard) : [tl];
   });
+}
+
+/** A correction in a caption is one in the transcript too, so it is not lost when the captions are made again. */
+function correctTranscript(p, tl, was, heard) {
+  const at = tl.startMs + was.words[0][0];
+  const place = heard.find(x => at >= x.startMs && at < x.endMs);
+  const transcript = place && p.transcripts[place.key];
+  if (!transcript) return;
+  const source = (ms) => Math.round(place.from + (tl.startMs + ms - place.startMs) * place.speed);
+  const old = wordsIn(was.text);
+  const used = new Set();
+  const found = was.words.every(([from], i) => {
+    const index = transcript.words.findIndex((w, n) => !used.has(n) && w[2] === old[i] && Math.abs(w[0] - source(from)) <= 60);
+    return index >= 0 && used.add(index);
+  });
+  if (!found) return; // it says something else already
+  const fresh = wordsIn(tl.text).map((text, i) => [source(tl.words[i][0]), source(tl.words[i][1]), text]);
+  p.transcripts = { ...p.transcripts, [place.key]: { ...transcript, words: transcript.words.filter((_, n) => !used.has(n)).concat(fresh).sort((a, b) => a[0] - b[0]) } };
 }
 
 /** A caption where its words are now. It can come back in parts when its words went to different places, or not at all. */

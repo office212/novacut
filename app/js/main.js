@@ -13,12 +13,14 @@ window.addEventListener('DOMContentLoaded', () => {
   // Shelf Category Tabs
   document.querySelectorAll('.shelf-tab').forEach(btn => {
     btn.addEventListener('click', () => {
+      captionList = null;
       state.activeShelf = btn.getAttribute('data-shelf');
       renderShelf();
     });
   });
 
   const activateShelf = (name) => {
+    captionList = null;
     state.activeShelf = name;
     renderShelf();
     document.getElementById('shelfPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -307,7 +309,10 @@ window.addEventListener('DOMContentLoaded', () => {
       state.timeMs += dt;
       tunePreview(dt);
       triggerPlaybackAudioTick(p, state.timeMs);
-      if (state.timeMs >= dur) {
+      if (state.playUntilMs !== null && state.timeMs >= state.playUntilMs) { // only one caption was asked for
+        state.timeMs = Math.max(0, state.playUntilMs - 1);
+        pausePlayback();
+      } else if (state.timeMs >= dur) {
         stopActiveAudioSources();
         if (voiceRecording) {
           state.timeMs = dur;
@@ -327,6 +332,7 @@ window.addEventListener('DOMContentLoaded', () => {
         followPlayhead();
         renderTimeline();
         document.getElementById('tcCurrent').textContent = fmtTimeShort(state.timeMs);
+        markCurrentCaption();
       } else {
         refreshEditorUI();
       }

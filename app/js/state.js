@@ -13,6 +13,7 @@ const state = {
   selectedId: null,
   activeClipTab: 'filter', // 'trim' | 'transform' | 'filter' | 'adjust' | 'transition' | 'speed' | 'effects'
   playing: false,
+  playUntilMs: null, // where playing stops by itself, when a part was asked for
   loopPlayback: true,
   showSafeGrid: false,
   splitCompareMode: false,

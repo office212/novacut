@@ -510,6 +510,21 @@ button.list-row:hover { background: var(--chip-hover); }
 .spin { display: inline-flex; animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* ---------- The list of captions ---------- */
+.caption-tools { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem; align-items: center; }
+.caption-tools #btnCaptionsBack { justify-self: start; }
+.caption-tools #captionCount { order: -1; text-align: end; }
+.caption-tools #btnCaptionsBack { order: -2; }
+.caption-tools #btnReplaceAll { grid-column: 1 / -1; }
+.caption-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.caption-row { padding: 0.25rem 0.5rem 0.5rem; border-radius: var(--r-md); background: var(--chip); content-visibility: auto; contain-intrinsic-size: auto 6rem; }
+.caption-row.current { box-shadow: inset 0 0 0 2px var(--accent); }
+.caption-head { display: flex; align-items: center; }
+.caption-time { margin-inline-end: auto; padding-inline: 0.5rem; font-size: 0.75rem; }
+.caption-time svg { width: 0.875rem; height: 0.875rem; }
+.caption-row textarea { display: block; line-height: 1.45; }
+.caption-more { height: 1px; }
+
 /* ---------- Magic Edit ---------- */
 .magic-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
 .magic-card {
