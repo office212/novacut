@@ -55,7 +55,7 @@ jobs:
           mkdir -p apks
           cp android-native/app/build/outputs/apk/release/app-release.apk apks/NovaCut-Pro.apk
           cp android-web/app/build/outputs/apk/release/app-release.apk apks/NovaCut-Web.apk
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: android-apks
           path: apks/*.apk
@@ -91,7 +91,7 @@ jobs:
           script: |
             bash tools/android-smoke-test.sh apks
             python3 tools/android-screens.py apks/screens
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-screenshots-${{ matrix.api-level }}
