@@ -136,3 +136,31 @@ test('everything the library adds is an operation that can be undone', async ({ 
     expect(edited, `${shelf}: something was changed`).toBeGreaterThan(0);
   });
 });
+
+test('a project saved by an earlier version, with parts of a millisecond in it, can be edited', async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const p = activeProject();
+    p.clips.filter((c) => !c.pip).forEach((c) => { c.durationMs += 0.4; });
+    relayoutMainClips(p);
+    p.clips.find((c) => c.id === 'video').srcStartMs = 2000.7;
+    [...p.textLayers, ...p.shapes, ...p.audioTracks].forEach((x) => { x.startMs += 0.45; x.durationMs += 0.3; });
+    p.markers = [1000.5];
+    sessionStorage.old = JSON.stringify(state.projects);
+  });
+  // open() clears the storage when a page starts, so the old project is put there after that.
+  await page.addInitScript(() => localStorage.setItem('novacut_projects_v96', sessionStorage.old));
+  await page.reload();
+  const result = await page.evaluate(() => {
+    const p = activeProject();
+    const main = mainClips(p);
+    const touch = main.every((c, i) => c.startMs === (i ? main[i - 1].startMs + main[i - 1].durationMs : 0));
+    const parts = (JSON.stringify(p).match(/"(startMs|durationMs|srcStartMs|markers)":\[?\d+\.\d/g) || []);
+    Object.assign(state, { selectedType: 'clip', selectedId: 'photo', timeMs: 1e6, activeClipTab: 'transform' });
+    refreshEditorUI();
+    document.querySelector('#inspectorBody [data-key]').click(); // a keyframe at the end of the clip
+    state.brand.name = 'Brand';
+    return { touch, parts, keyframes: (getSelectedObject().keyframes || []).length, cards: !!edit('addBrandCards', {}), split: !!edit('splitItem', { itemId: 'video', atMs: 6000 }) };
+  });
+  expect(result).toEqual({ touch: true, parts: [], keyframes: 1, cards: true, split: true });
+});

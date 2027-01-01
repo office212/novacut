@@ -199,10 +199,12 @@ function normalizeProject(raw) {
   const number = (v, fallback, min) => (typeof v === 'number' && isFinite(v) ? Math.max(min, v) : fallback);
   const id = (v) => (typeof v === 'string' && /^[\w-]{1,64}$/.test(v) ? v : uid());
   const items = (list) => (Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object' && !Array.isArray(x)).map((x) => {
-    const item = Object.assign({}, x, {
-      id: id(x.id), startMs: number(x.startMs, 0, 0), durationMs: number(x.durationMs, 4000, 100)
-    });
+    // Times are whole milliseconds. Earlier versions could save parts of one; the start and the end are rounded, so clips still touch.
+    const from = number(x.startMs, 0, 0);
+    const startMs = Math.round(from);
+    const item = Object.assign({}, x, { id: id(x.id), startMs, durationMs: Math.max(100, Math.round(from + number(x.durationMs, 4000, 100)) - startMs) });
     NUMBER_FIELDS.forEach((k) => { if (k in item && !(typeof item[k] === 'number' && isFinite(item[k]))) delete item[k]; });
+    ['srcStartMs', 'sourceDurationMs', 'transitionMs', 'fadeInMs', 'fadeOutMs'].forEach((k) => { if (k in item) item[k] = Math.round(item[k]); });
     TEXT_FIELDS.forEach((k) => { if (k in item && typeof item[k] !== 'string') delete item[k]; });
     if ('imgData' in item && !/^data:image\/[\w+.-]+;base64,/.test(item.imgData)) delete item.imgData;
     if (!(item.speed > 0)) delete item.speed;
@@ -219,7 +221,7 @@ function normalizeProject(raw) {
     name: String(p.name || 'Project').slice(0, 120),
     clips: items(p.clips), textLayers: items(p.textLayers), audioTracks: items(p.audioTracks),
     shapes: items(p.shapes).map(s => Object.assign({ shape: 'arrow' }, s)),
-    markers: (Array.isArray(p.markers) ? p.markers : []).filter(m => typeof m === 'number' && isFinite(m)),
+    markers: (Array.isArray(p.markers) ? p.markers : []).filter(m => typeof m === 'number' && isFinite(m)).map(Math.round),
     outW: number(p.outW, 1080, 16), outH: number(p.outH, 1920, 16), fps: number(p.fps, 30, 1)
   });
 }
