@@ -106,7 +106,9 @@ function srtTime(ms) {
 function buildSrt(p) {
   const layers = (p.textLayers || []).filter(tl => (tl.text || '').trim()).sort((a, b) => a.startMs - b.startMs);
   if (!layers.length) return null;
+  // A player lets the first letter decide where a line begins. This sign says it for a Hebrew line that begins with an English name.
+  const lines = (tl) => tl.text.trim().replace(/\n{2,}/g, '\n').split('\n').map(line => (lineDirection(line, tl.lang) === 'rtl' && lineDirection(line) === 'ltr' ? '\u200F' : '') + line).join('\n');
   return layers.map((tl, i) =>
-    `${i + 1}\n${srtTime(Math.round(tl.startMs))} --> ${srtTime(Math.round(tl.startMs + tl.durationMs))}\n${tl.text.trim().replace(/\n{2,}/g, '\n')}\n`
+    `${i + 1}\n${srtTime(Math.round(tl.startMs))} --> ${srtTime(Math.round(tl.startMs + tl.durationMs))}\n${lines(tl)}\n`
   ).join('\n');
 }

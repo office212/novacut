@@ -94,6 +94,14 @@ const CASES = {
     expect(byId(p, 'cap2')).toBeUndefined();
   }],
   replaceInCaptions: [{ find: 'WORD', replace: 'world', wholeWords: true }, (p) => expect(byId(p, 'cap1').text).toBe('Hello world')],
+  splitCaption: [{ captionId: 'cap2', atWord: 1 }, (p) => {
+    const made = p.textLayers.filter((l) => l.caption).slice(1, 3);
+    expect(made.map((l) => [l.text, l.startMs, l.durationMs])).toEqual([['שלום', 1000, 500], ['עולם', 1500, 500]]);
+  }],
+  captionSpeech: [{ color: '#FFD60A' }, (p) => {
+    expect(p.textLayers.filter((l) => l.words)).toMatchObject([{ text: 'שלום לכולם.', startMs: 2000, lang: 'he', color: '#FFD60A', caption: true, words: [[0, 400], [500, 1000]] }]);
+    expect(byId(p, 'cap1').text).toBe('Hello word'); // what was typed stays
+  }, [{ operation: 'setTranscript', args: { mediaKey: 'speech', language: 'he', words: [{ text: 'אה,', startMs: 700, endMs: 900 }, { text: 'שלום', startMs: 1500, endMs: 1900 }, { text: 'לכולם.', startMs: 2000, endMs: 2500 }] } }]],
   removeTranscript: [{ mediaKey: 'speech' }, (p) => expect(p.transcripts).toEqual({}), [{ operation: 'setTranscript', args: { mediaKey: 'speech', language: 'en', words: [] } }]],
   setTranscript: [{ mediaKey: 'speech', language: 'he', words: [{ text: 'שלום', startMs: 900, endMs: 1300 }, { text: 'אז', startMs: 600, endMs: 800 }] }, (p) => {
     expect(p.transcripts).toEqual({ speech: { language: 'he', engine: '', words: [[600, 800, 'אז'], [900, 1300, 'שלום']] } });

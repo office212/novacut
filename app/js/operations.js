@@ -10,6 +10,7 @@
  ********************************************************************/
 const OPERATIONS = new Map();      // name -> { name, about, args, run }
 const UNDO_STEPS = 40;
+const UNDO_MAX_CHARS = 60e6; // of all steps together
 const CHANGES_KEPT = 200;          // changes remembered for each project
 const CHANGES_MAX_CHARS = 200000;  // and how much of the browser's storage they may take
 const CHANGES_KEY = 'novacut_changes_';
@@ -116,6 +117,14 @@ function inputSchema(op) {
 /********************************************************************
  * DOING THEM
  ********************************************************************/
+/** Runs one operation on a project, and lets the captions follow what it did to what is said (see caption-words.js). */
+function runWhole(p, step, i, count) {
+  const before = beforeStep(p);
+  const done = runStep(p, step, i, count);
+  afterStep(p, before);
+  return done;
+}
+
 /** Runs one operation on a project, without undo or saving. */
 function runStep(p, { operation, args = {} }, step, count) {
   const op = OPERATIONS.get(operation);
@@ -196,10 +205,10 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
   if (goesOn) restoreProject(p, JSON.parse(before));
   let done;
   try {
-    done = steps.map((step, i) => runStep(p, step || {}, i, steps.length));
+    done = steps.map((step, i) => runWhole(p, step || {}, i, steps.length));
   } catch (e) {
     restoreProject(p, JSON.parse(before));
-    if (goesOn) gesture.steps.forEach((step, i) => runStep(p, step, i, steps.length)); // back to where the drag was
+    if (goesOn) gesture.steps.forEach((step, i) => runWhole(p, step, i, steps.length)); // back to where the drag was
     throw e;
   }
   const results = done.map(d => d.result || {});
@@ -213,8 +222,8 @@ function performEdit(steps, { source = 'user', label = null, gesture: token = nu
     // Undo belongs to the project that is open.
     if (p === activeProject()) {
       state.undoStack.push({ json: before, change: change.id });
-      if (state.undoStack.length > UNDO_STEPS) state.undoStack.shift();
       state.redoStack = [];
+      trimUndo();
       showUndo();
     }
   }
@@ -286,6 +295,12 @@ function editTogether(steps, opts) {
 function showUndo() {
   document.getElementById('btnUndo').setAttribute('aria-disabled', String(!state.undoStack.length));
   document.getElementById('btnRedo').setAttribute('aria-disabled', String(!state.redoStack.length));
+}
+
+/** A project with hours of transcript is big: fewer steps back are kept then, so that they don't fill the memory. */
+function trimUndo() {
+  let size = state.undoStack.reduce((sum, step) => sum + step.json.length, 0);
+  while (state.undoStack.length > UNDO_STEPS || (size > UNDO_MAX_CHARS && state.undoStack.length > 5)) size -= state.undoStack.shift().json.length;
 }
 
 /** Forgets what could be undone: another project is opened, or this one is gone. */

@@ -144,6 +144,12 @@ function fillShelf(body, p) {
     });
     body.appendChild(list);
 
+    const speechBtn = makeButton('list-row', `
+      <span class="list-icon">${icon('captions')}</span>
+      <span class="list-text"><b>${t('speechTitle')}</b><small>${t('speechTitleSub')}</small></span>
+    `, () => openSpeechModal());
+    speechBtn.id = 'btnSpeech';
+    body.prepend(speechBtn);
     const srtBtn = makeButton('btn block', `${icon('captions')}${t('importCaptions')}`, () => document.getElementById('fileInputCaptions').click());
     srtBtn.id = 'btnImportCaptions';
     const typeBtn = makeButton('btn block', `${icon('pencil')}${t('typeCaptions')}`, openCaptionsModal);

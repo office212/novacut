@@ -188,7 +188,7 @@ const NUMBER_FIELDS = ['srcStartMs', 'sourceDurationMs', 'speed', 'volume', 'sca
   'saturation', 'warmth', 'opacity', 'transitionMs', 'pipCorner', 'sizeSp', 'size', 'strokeWidth', 'hue', 'blur', 'vignette', 'grain', 'stroke',
   'fadeInMs', 'fadeOutMs'];
 const TEXT_FIELDS = ['name', 'type', 'text', 'filter', 'shape', 'mood', 'src', 'scenePreset', 'transitionIn', 'animIn', 'animOut', 'splitMode', 'color',
-  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx'];
+  'bgColor', 'strokeColor', 'imgKey', 'mediaKey', 'fit', 'font', 'fx', 'keyEase', 'genre', 'sfx', 'lang'];
 const COLOR_FIELDS = ['color', 'bgColor', 'strokeColor'];
 
 /**
@@ -212,6 +212,11 @@ function normalizeProject(raw) {
     if ('keyframes' in item) {
       item.keyframes = cleanKeyframes(item.keyframes);
       if (!item.keyframes) delete item.keyframes;
+    }
+    if ('words' in item) { // when each word of a caption is said
+      const words = Array.isArray(item.words) ? item.words.filter(w => Array.isArray(w) && w.length === 2 && w.every(ms => typeof ms === 'number' && isFinite(ms) && ms >= 0)).map(w => w.map(Math.round)) : [];
+      if (words.length && words.length === item.words.length) item.words = words;
+      else delete item.words;
     }
     return item;
   });

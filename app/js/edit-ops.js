@@ -266,6 +266,7 @@ defineOperation('trimItem', {
     }
     if (playsFile(item, type)) trimSource(item, edge, was - durationMs);
     if (edge === 'start' && !isMain) item.startMs = Math.max(0, item.startMs + was - durationMs);
+    if (edge === 'start' && type === 'text' && item.words) item.words = item.words.map(times => times.map(ms => Math.max(0, ms - (was - durationMs)))); // they are said when they were
     item.durationMs = durationMs;
     if (isMain) relayoutMainClips(p);
     return {
@@ -404,6 +405,10 @@ function cutItem(item, type, fromMs, toMs) {
   }
   const from = Math.max(0, fromMs - start);
   const to = Math.min(length, toMs - start);
+  if (type === 'text' && isTimed(item)) { // the words that are said then go, and the rest stays
+    if (!from) item.startMs = fromMs;
+    return cutCaption(item, from, to) ? [item] : [];
+  }
   if (from > 0 && to < length && !playsFile(item, type)) {
     // A title, a photo or music goes on over the cut: it is only shorter.
     if (item.keyframes) item.keyframes = item.keyframes.filter(k => k.t <= from || k.t >= to).map(k => (k.t >= to ? Object.assign({}, k, { t: k.t - gone }) : k));
@@ -731,10 +736,37 @@ defineOperation('mergeCaptions', {
     }
     const [first] = some;
     const endMs = Math.max(...some.map(tl => tl.startMs + tl.durationMs));
+    if (some.every(isTimed)) first.words = some.flatMap(tl => tl.words.map(times => times.map(ms => tl.startMs + ms - first.startMs)));
+    else delete first.words;
     first.text = some.map(tl => tl.text.trim()).filter(Boolean).join(' ');
     first.durationMs = endMs - first.startMs;
     p.textLayers = p.textLayers.filter(tl => tl === first || !some.includes(tl));
     return { say: [`Merged ${some.length} captions: ${nameOf(first)}`, `מיזוג ${some.length} כתוביות: ${nameOf(first)}`], result: { captionId: first.id }, select: ['text', first.id] };
+  }
+});
+
+defineOperation('splitCaption', {
+  about: 'Makes two captions of one. The second begins with word number `atWord`, when it is said if that is known.',
+  args: { captionId: ARG.id('The caption'), atWord: ARG.whole(1, 1000, 'The first word of the second caption, counted from 0') },
+  run(p, { captionId, atWord }) {
+    const [first] = captionsOf(p, [captionId]);
+    const words = wordsIn(first.text);
+    if (atWord >= words.length) fail('badIndex', `"atWord" must be less than ${words.length}, the number of words`, `"atWord" צריך להיות קטן מ־${words.length}, מספר המילים`, 'atWord');
+    const timed = isTimed(first);
+    const letters = (list) => list.join('').length;
+    const at = Math.round(timed ? first.words[atWord][0] : first.durationMs * letters(words.slice(0, atWord)) / letters(words));
+    if (at < MIN_PART_MS || first.durationMs - at < MIN_PART_MS) fail('tooShort', 'one of the parts would be too short to see', 'אחד החלקים יהיה קצר מכדי לראות אותו', 'atWord');
+    const second = Object.assign(JSON.parse(JSON.stringify(first)), { id: uid(), startMs: first.startMs + at, durationMs: first.durationMs - at });
+    if (timed) {
+      keepWords(second, (_, i) => i >= atWord).words = second.words.map(times => times.map(ms => Math.max(0, ms - at)));
+      keepWords(first, (_, i) => i < atWord).words = first.words.map(times => times.map(ms => Math.min(ms, at)));
+    } else {
+      second.text = words.slice(atWord).join(' ');
+      first.text = words.slice(0, atWord).join(' ');
+    }
+    first.durationMs = at;
+    p.textLayers.splice(p.textLayers.indexOf(first) + 1, 0, second);
+    return { say: [`Split a caption: ${nameOf(first)} and ${nameOf(second)}`, `פיצול כתובית: ${nameOf(first)} ו${nameOf(second)}`], result: { captionIds: [first.id, second.id] } };
   }
 });
 
@@ -806,6 +838,27 @@ defineOperation('setTranscript', {
     p.transcripts = { ...p.transcripts, [mediaKey]: { language, engine, words: words.map(w => [w.startMs, w.endMs, w.text.trim()]).filter(w => w[2]).sort((a, b) => a[0] - b[0]) } };
     const [en, he] = countOf(words.length, 'word', 'words', 'מילה אחת', 'מילים');
     return { say: [`Transcript of ${quoted(asset.name)}: ${en}`, `תמלול של ${quoted(asset.name)}: ${he}`], result: { words: p.transcripts[mediaKey].words.length } };
+  }
+});
+
+defineOperation('captionSpeech', {
+  about: 'Makes captions of what is said, from the transcripts, with the time of every word. They take the place of the captions it made before. Hesitations are left out of them, but stay in the transcript.',
+  args: {
+    maxLines: optional(ARG.whole(1, 3, 'The most lines in one caption. 2 if not given')), maxWords: optional(ARG.whole(1, 30, 'The most words in one caption, for short ones that change fast')),
+    hesitations: optional(ARG.flag('Write "um" and the like too. False if not given')), ...allOptional(TEXT_LOOK_FIELDS)
+  },
+  run(p, { maxLines = 2, maxWords = 30, hesitations = false, ...style }) {
+    const spoken = spokenWords(p).filter(w => hesitations || !w.hesitation);
+    if (!spoken.length) fail('noTranscript', 'nothing that is heard has a transcript: listen to it first, or give one with setTranscript', 'אין תמלול למה שנשמע בסרטון: צריך קודם להאזין לו, או לתת תמלול עם setTranscript');
+    const look = Object.assign(captionLayer(0, 1000, ''), style);
+    const layers = groupIntoCaptions(p, spoken, look, { maxLines, maxWords }).map(c => Object.assign({}, look, c, { id: uid() }));
+    layers.forEach((tl) => {
+      const first = spoken.find(w => w.startMs === tl.startMs);
+      tl.lang = p.transcripts[first.mediaKey].language;
+    });
+    p.textLayers = p.textLayers.filter(tl => !(tl.caption && tl.words)).concat(layers);
+    const [en, he] = countOf(layers.length, 'caption', 'captions', 'כתובית אחת', 'כתוביות');
+    return { say: [`Made ${en} from what is said`, `יצירת ${he} ממה שנאמר`], result: { captionIds: layers.map(l => l.id) } };
   }
 });
 

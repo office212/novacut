@@ -36,6 +36,7 @@ window.addEventListener('DOMContentLoaded', () => {
     applyThemeAndLocale();
   });
   document.getElementById('btnLangOpen').addEventListener('click', openLanguageModal);
+  document.getElementById('btnListening').addEventListener('click', () => openSpeechModal());
   document.getElementById('btnSettingsOpen').addEventListener('click', openSettingsModal);
   document.getElementById('btnExportOpen').addEventListener('click', openExportModal);
   document.getElementById('btnModalClose').addEventListener('click', closeModal);
