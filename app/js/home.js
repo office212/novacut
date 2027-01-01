@@ -60,9 +60,10 @@ function deleteProjects(ids, question) {
   }
   if (!confirm(question)) return false;
   const gone = state.projects.filter(p => ids.includes(p.id));
-  if (ids.includes(state.activeProjectId)) { state.undoStack = []; state.redoStack = []; }
+  if (ids.includes(state.activeProjectId)) clearUndo();
   state.projects = state.projects.filter(p => !ids.includes(p.id));
   gone.flatMap(p => (p.clips || []).concat(p.audioTracks || [])).map(mediaKeyOf).forEach(deleteUnusedMediaKey);
+  ids.forEach(forgetChanges);
   saveProjects();
   renderHomeProjects();
   showToast(t('delete') + ' ✓');
@@ -196,10 +197,7 @@ function drawProjectCover(canvas, p) {
 }
 
 function openProjectInEditor(projectId) {
-  if (state.activeProjectId !== projectId) {
-    state.undoStack = [];
-    state.redoStack = [];
-  }
+  if (state.activeProjectId !== projectId) clearUndo();
   state.activeProjectId = projectId;
   state.timeMs = Math.min(state.timeMs, videoDurationMs(activeProject()));
   releaseOtherVideos(activeProject());
@@ -224,6 +222,7 @@ function openProjectInEditor(projectId) {
 }
 
 function returnToHome() {
+  endGesture();
   pausePlayback();
   state.view = 'home';
   document.body.classList.remove('in-editor');

@@ -26,7 +26,7 @@ const state = {
   snapEnabled: true,
   activeSnapMs: -1,
   trackMuted: { video: false, text: false, shape: false, audio: false },
-  undoStack: [],
+  undoStack: [], // { json: the project before a change, change: its id in the change log }
   redoStack: [],
   brand: {
     name: 'NovaCut Studio',
@@ -291,61 +291,13 @@ function relayoutMainClips(p) {
   });
 }
 
+/** Saves an undo step for an edit that isn't an operation yet. */
 function pushUndo() {
   const p = activeProject();
   if (!p) return;
-  state.undoStack.push(JSON.stringify(p));
-  if (state.undoStack.length > 40) state.undoStack.shift();
+  endGesture();
+  state.undoStack.push({ json: JSON.stringify(p), change: null });
+  if (state.undoStack.length > UNDO_STEPS) state.undoStack.shift();
   state.redoStack = [];
   showUndo();
-}
-
-/** Undo and redo are dim while there is nothing to bring back. */
-function showUndo() {
-  document.getElementById('btnUndo').setAttribute('aria-disabled', String(!state.undoStack.length));
-  document.getElementById('btnRedo').setAttribute('aria-disabled', String(!state.redoStack.length));
-}
-
-function undo() {
-  if (state.undoStack.length === 0) {
-    showToast(t('nothingToUndo'));
-    return;
-  }
-  const p = activeProject();
-  const prev = JSON.parse(state.undoStack.pop());
-  if (!p || prev.id !== p.id) {
-    state.undoStack = [];
-    state.redoStack = [];
-    showToast(t('nothingToUndo'));
-    return;
-  }
-  state.redoStack.push(JSON.stringify(p));
-  const idx = state.projects.findIndex(x => x.id === p.id);
-  if (idx >= 0) state.projects[idx] = prev;
-  saveProjects();
-  refreshEditorUI();
-  renderShelf();
-  showToast(t('undone'));
-}
-
-function redo() {
-  if (state.redoStack.length === 0) {
-    showToast(t('nothingToRedo'));
-    return;
-  }
-  const p = activeProject();
-  const next = JSON.parse(state.redoStack.pop());
-  if (!p || next.id !== p.id) {
-    state.undoStack = [];
-    state.redoStack = [];
-    showToast(t('nothingToRedo'));
-    return;
-  }
-  state.undoStack.push(JSON.stringify(p));
-  const idx = state.projects.findIndex(x => x.id === p.id);
-  if (idx >= 0) state.projects[idx] = next;
-  saveProjects();
-  refreshEditorUI();
-  renderShelf();
-  showToast(t('redone'));
 }

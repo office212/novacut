@@ -5,6 +5,7 @@ const uploadedImages = {};        // media key -> Image
 const clipVideos = new Map();     // clip id -> { key, el, target }. One player per clip, so two parts of the same file never fight over it.
 const mediaUrls = new Map();      // media key -> Promise of an object URL
 const sessionBlobs = new Map();   // media key -> File imported in this session (works even if saving it failed)
+const sessionAssets = new Map();  // media key -> { kind, name, durationMs } of a file imported in this session, and { imgData } of one the browser wouldn't store
 const missingMedia = new Set();   // media keys we looked for and did not find
 const pendingImages = new Set();
 let _chromaCanvas = null;
@@ -14,8 +15,9 @@ function mediaKeyOf(item) {
   return (item && (item.mediaKey || item.imgKey)) || null;
 }
 
-function registerMedia(key, blob) {
+function registerMedia(key, blob, facts) {
   sessionBlobs.set(key, blob);
+  if (facts) sessionAssets.set(key, facts);
   missingMedia.delete(key);
 }
 
@@ -48,7 +50,7 @@ function isMediaKeyUsed(key) {
     (proj.clips || []).some(c => c.imgKey === key || c.mediaKey === key) ||
     (proj.audioTracks || []).some(a => a.mediaKey === key)
   );
-  return inProject || state.brand.logoKey === key || state.undoStack.concat(state.redoStack).some(json => json.includes(`"${key}"`));
+  return inProject || state.brand.logoKey === key || state.undoStack.concat(state.redoStack).some(step => step.json.includes(`"${key}"`));
 }
 
 function deleteUnusedMediaKey(key) {
@@ -62,6 +64,7 @@ function deleteUnusedMediaKey(key) {
   delete uploadedAudioBuffers[key];
   delete audioPeaks[key];
   sessionBlobs.delete(key);
+  sessionAssets.delete(key);
   MediaDB.del(key);
 }
 
@@ -314,8 +317,10 @@ function pickFiles(accept, multiple, then) {
 /** Opens a picture and keeps its file. Returns the fields with which a clip shows it. */
 async function keepImage(key, file, url) {
   const img = await loadElement(new Image(), 'load', url);
-  registerMedia(key, file);
-  return await saveMediaBlob(key, file) ? { imgKey: key } : { imgKey: key, imgData: imageFallbackData(img) };
+  const facts = { kind: 'image', name: file.name, durationMs: 0 };
+  registerMedia(key, file, facts);
+  if (!await saveMediaBlob(key, file)) facts.imgData = imageFallbackData(img);
+  return facts.imgData ? { imgKey: key, imgData: facts.imgData } : { imgKey: key };
 }
 
 /** The scene a new project starts with, so that there is something to see. */
@@ -330,13 +335,13 @@ function starterScene() {
   };
 }
 
-/** The first own picture takes the place of that scene, unless it was edited or something was added to it. */
+/** The first own picture takes the place of that scene, unless it was edited or something was added to it. Returns whether it did. */
 function dropStarterScene(p) {
-  if (p.clips.length !== 1 || !p.clips[0].starter) return;
+  if (p.clips.length !== 1 || !p.clips[0].starter) return false;
   const plain = (c) => JSON.stringify(Object.assign({}, c, { id: '' }));
-  if (plain(p.clips[0]) !== plain(starterScene())) return;
+  if (plain(p.clips[0]) !== plain(starterScene())) return false;
   p.clips = [];
-  if (p === activeProject()) state.timeMs = 0; // what comes instead can be shorter
+  return true;
 }
 
 /** Adds files to the open project, as one undo step. Returns how many were added. */
@@ -385,7 +390,7 @@ async function importMediaFiles(files, placed) {
       const target = state.projects.find(x => x.id === p.id);
       if (!target) { deleteUnusedMediaKey(key); return added; }
       if (!undoSaved && target === activeProject()) { pushUndo(); undoSaved = true; }
-      if (kind !== 'audio') dropStarterScene(target);
+      if (kind !== 'audio' && dropStarterScene(target) && target === activeProject()) state.timeMs = 0; // what comes instead can be shorter
       (kind === 'audio' ? target.audioTracks : target.clips).push(item);
       added++;
       relayoutMainClips(target);

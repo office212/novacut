@@ -66,7 +66,7 @@ function openCaptionsModal() {
 
 function captionLayer(startMs, durationMs, text) {
   return {
-    id: uid(), text, startMs, durationMs: Math.max(MIN_ITEM_MS, durationMs), caption: true,
+    id: uid(), text, startMs, durationMs, caption: true,
     posX: 0.5, posY: 0.86, sizeSp: 24, color: '#FFFFFF', bgColor: 'transparent', font: 'sans',
     stroke: 2.5, fx: 'shadow', animIn: 'none', animOut: 'none'
   };
@@ -78,7 +78,7 @@ async function importCaptionFile(file) {
   const captions = parseCaptions(await file.text());
   if (!captions.length || !p) return 0;
   pushUndo();
-  captions.forEach(c => p.textLayers.push(captionLayer(c.startMs, c.endMs - c.startMs, c.text)));
+  captions.forEach(c => p.textLayers.push(captionLayer(c.startMs, Math.max(MIN_ITEM_MS, c.endMs - c.startMs), c.text)));
   saveProjects();
   refreshEditorUI();
   return captions.length;

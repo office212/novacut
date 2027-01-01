@@ -386,10 +386,8 @@ function beatsOfTrack(a) {
   return detectBeats(buffer).map(ms => ms - from + a.startMs).filter(ms => ms >= a.startMs && ms < end);
 }
 
-/** Adds markers on the beats of a sound. Returns how many were added, or -1 if the sound isn't loaded yet. */
-function markBeats(p, a) {
-  const beats = beatsOfTrack(a);
-  if (!beats) return -1;
+/** Adds markers on beats, where there are none yet. Returns how many were added. */
+function markBeats(p, beats) {
   const markers = (p.markers || []).slice();
   let added = 0;
   beats.forEach((ms) => {

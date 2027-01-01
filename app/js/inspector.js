@@ -195,6 +195,10 @@ function addSegmented(parent, choices, current, onPick) {
   return row;
 }
 
+function setPose(c, pose) {
+  Object.assign(c.keyframes && c.keyframes.length ? addKeyframe(c, clipLocalMs(c)) : c, pose);
+}
+
 /** Applies a change as one undo step, saves, and draws everything again. */
 function commitEdit(change) {
   pushUndo();
@@ -371,10 +375,10 @@ function renderClipInspectorTab(body, c, p) {
 
     const pose = clipPose(c, clipLocalMs(c));
     const moved = () => { redraw(); renderTimeline(); };
-    addSliderControl(body, t('zoomScale'), c.pip ? 10 : 50, 250, 5, Math.round(pose.scale * 100), 100, '%', (v) => { setPoseValue(c, 'scale', v / 100); moved(); });
-    addSliderControl(body, t('posX'), -100, 100, 1, Math.round(pose.posX * 100), 0, '', (v) => { setPoseValue(c, 'posX', v / 100); moved(); });
-    addSliderControl(body, t('posY'), -100, 100, 1, Math.round(pose.posY * 100), 0, '', (v) => { setPoseValue(c, 'posY', v / 100); moved(); });
-    addSliderControl(body, t('rotation'), -180, 180, 1, Math.round(pose.rotation > 180 ? pose.rotation - 360 : pose.rotation), 0, '°', (v) => { setPoseValue(c, 'rotation', v); moved(); });
+    addSliderControl(body, t('zoomScale'), c.pip ? 10 : 50, 250, 5, Math.round(pose.scale * 100), 100, '%', (v) => { setPose(c, { scale: v / 100 }); moved(); });
+    addSliderControl(body, t('posX'), -100, 100, 1, Math.round(pose.posX * 100), 0, '', (v) => { setPose(c, { posX: v / 100 }); moved(); });
+    addSliderControl(body, t('posY'), -100, 100, 1, Math.round(pose.posY * 100), 0, '', (v) => { setPose(c, { posY: v / 100 }); moved(); });
+    addSliderControl(body, t('rotation'), -180, 180, 1, Math.round(pose.rotation > 180 ? pose.rotation - 360 : pose.rotation), 0, '°', (v) => { setPose(c, { rotation: v }); moved(); });
 
     // Keyframes
     addSectionLabel(body, t('motionLabel'));
@@ -383,7 +387,7 @@ function renderClipInspectorTab(body, c, p) {
     const keyRow = document.createElement('div');
     keyRow.className = 'btn-row';
     const keyBtn = makeButton(`btn ${here ? 'active' : ''}`, icon('diamond') + t(here ? 'removeKeyframe' : 'addKeyframe'), () => commitEdit(() => {
-      if (here) removeKeyframe(c, here); else addKeyframe(c);
+      if (here) removeKeyframe(c, here); else addKeyframe(c, clipLocalMs(c));
     }));
     keyBtn.dataset.key = '';
     const easeBtn = setOn(makeButton('btn', icon('spline') + t('smoothMotion'), () => commitEdit(() => { c.keyEase = c.keyEase === 'smooth' ? 'linear' : 'smooth'; })), c.keyEase === 'smooth');
@@ -444,7 +448,7 @@ function renderClipInspectorTab(body, c, p) {
     slider('grainAmount', 'grain', 0, 100, 100, 0, '%');
     const pose = clipPose(c, clipLocalMs(c));
     addSliderControl(body, t('opacity'), 0, 100, 2, Math.round(pose.opacity * 100), 100, '%', (v) => {
-      setPoseValue(c, 'opacity', v / 100);
+      setPose(c, { opacity: v / 100 });
       redraw();
       renderTimeline();
     });
@@ -680,7 +684,7 @@ function renderAudioInspector(body, a, p) {
   const beats = makeButton('btn block', icon('activity') + t('markBeats'), () => {
     if (!beatsOfTrack(a)) { showToast(t('stillLoading')); return; }
     let added = 0;
-    commitEdit(() => { added = markBeats(p, a); });
+    commitEdit(() => { added = markBeats(p, beatsOfTrack(a)); });
     showToast(t('beatsMarked').replace('{n}', added));
   });
   beats.dataset.beats = '';

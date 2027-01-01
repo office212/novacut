@@ -303,8 +303,10 @@ window.addEventListener('DOMContentLoaded', () => {
     measurePreview();
     if (state.view === 'editor' && !state.playing) renderPreviewFrame();
   }).observe(prevCanvas.parentElement);
+  window.addEventListener('pagehide', endGesture);
   window.addEventListener('storage', (e) => {
     if (e.key === 'novacut_projects_v96' && e.newValue) adoptProjects(e.newValue);
+    if (e.key && e.key.startsWith(CHANGES_KEY)) changeLogs.delete(e.key.slice(CHANGES_KEY.length)); // read again when it is needed
     if (e.key !== 'novacut_brand' || !e.newValue) return;
     readBrand();
     if (state.view === 'editor' && state.activeShelf === 'brand') renderShelf();
