@@ -146,6 +146,25 @@ const AGENT_TOOLS = {
       return { ok: true, project: { id: made.id, name: made.name, durationMs: videoDurationMs(made) }, note: 'It is a new project in the list of projects. The open project did not change.' };
     }
   },
+  followSpeaker: {
+    about: 'Changes the shape of the picture and moves every clip so that the speaker stays in it, like a camera operator: still while they are still, gliding when they move, jumping where the camera was changed. It looks for faces on this device, which takes a while for a long recording. It is one change that can be undone, made of ordinary keyframes.',
+    args: {
+      format: optional(ARG.choice(FORMATS.map(([w, h]) => ratioString(w, h)), 'The new shape. As it is if not given')),
+      follow: optional(ARG.choice(['main', 'left', 'right'], 'Whom: the largest face that is there the longest, or the one on the left or on the right. main if not given')),
+      zoom: optional(ARG.number(1, 3, 'How much closer than filling the frame. 1 if not given')), clipIds: optional(ARG.list(ARG.id('A clip'), 2000, 'Only these clips', 1))
+    },
+    async run(how) {
+      if (longWorkNow) fail('busy', 'the editor is listening or looking at a video. Try again when it is done', 'העורך באמצע עבודה אחרת. נסו שוב כשתסתיים');
+      const p = activeProject();
+      if (!followable(p).length) fail('noClips', 'the main track has no photos or videos', 'אין ברצועה הראשית תמונות או סרטונים');
+      try {
+        await loadVision('faces');
+        const { steps, clips, without } = await followSteps(p, how);
+        if (state.projects.find(x => x.id === p.id) !== p || activeProject() !== p) fail('closed', 'another project was opened meanwhile', 'נפתח בינתיים פרויקט אחר');
+        return { ...window.novacut.batch(steps, { en: 'Followed the speaker', he: 'מעקב אחרי הדובר' }), clips, clipsWithoutAFace: without };
+      } finally { VisionEngine.stop(); }
+    }
+  },
   styles: {
     about: 'The looks that the person saved from videos they liked. `steps` give the open project that look, ready for the tool batch. `house` marks their house style: use it unless they say otherwise.', reads: true,
     run() {

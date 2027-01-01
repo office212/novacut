@@ -97,6 +97,9 @@ function openRatioModal() {
     });
     row.id = 'fitAll';
     hint(body, t('fitAllHint'));
+    const follow = makeButton('btn block', `${icon('crosshair')}${t('reframeTitle')}`, () => openReframeModal());
+    follow.id = 'btnRatioFollow';
+    body.appendChild(follow);
   } : null);
 }
 

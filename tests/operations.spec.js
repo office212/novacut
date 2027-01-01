@@ -152,6 +152,11 @@ const CASES = {
   setFormat: [{ format: '16:9' }, (p) => expect([p.outW, p.outH]).toEqual([1920, 1080])],
   renameProject: [{ name: ' שיעור 5 ' }, (p) => expect(p.name).toBe('שיעור 5')],
   removeAsset: [{ mediaKey: 'film' }, (p) => expect(p.clips.map((c) => c.id)).toEqual(['scene', 'photo', 'small'])],
+  followFace: [{ clipId: 'video', shape: 1, points: [{ offsetMs: 0, x: 0.2, y: 0.5 }, { offsetMs: 2000, x: 0.8, y: 0.5 }] }, (p) => {
+    const c = p.clips.find((x) => x.id === 'video');
+    expect(c.fit).toBe('fill');
+    expect(c.keyframes.map((k) => [k.t, Math.sign(k.posX)])).toEqual([[0, 1], [2000, 1], [2700, -1]]);
+  }],
   useTemplate: [{ template: 'podcast', title: 'על מה מדברים' }, (p) => {
     expect([p.outW, p.outH, p.template]).toEqual([1080, 1080, 'podcast']);
     expect(p.textLayers.find((l) => l.part === 'title')).toMatchObject({ text: 'על מה מדברים', startMs: 0, whole: true });

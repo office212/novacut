@@ -421,9 +421,11 @@ function renderClipInspectorTab(body, c, p) {
     body.appendChild(row);
 
     const pose = clipPose(c, clipLocalMs(c));
+    const far = clipReach(activeProject(), c, pose.scale);
+    const reach = { x: Math.ceil(Math.max(far.x, Math.abs(pose.posX)) * 100), y: Math.ceil(Math.max(far.y, Math.abs(pose.posY)) * 100) };
     addSliderControl(body, t('zoomScale'), c.pip ? 10 : 50, 250, 5, Math.round(pose.scale * 100), 100, '%', (v, how) => setPose({ scale: v / 100 }, how));
-    addSliderControl(body, t('posX'), -100, 100, 1, Math.round(pose.posX * 100), 0, '', (v, how) => setPose({ posX: v / 100 }, how));
-    addSliderControl(body, t('posY'), -100, 100, 1, Math.round(pose.posY * 100), 0, '', (v, how) => setPose({ posY: v / 100 }, how));
+    addSliderControl(body, t('posX'), -reach.x, reach.x, 1, Math.round(pose.posX * 100), 0, '', (v, how) => setPose({ posX: v / 100 }, how));
+    addSliderControl(body, t('posY'), -reach.y, reach.y, 1, Math.round(pose.posY * 100), 0, '', (v, how) => setPose({ posY: v / 100 }, how));
     addSliderControl(body, t('rotation'), -180, 180, 1, Math.round(pose.rotation > 180 ? pose.rotation - 360 : pose.rotation), 0, '°', (v, how) => setPose({ rotation: v }, how));
 
     addKeyframeRow(body, c);

@@ -33,8 +33,8 @@ const allOptional = (fields) => Object.fromEntries(Object.entries(fields).map(([
  ********************************************************************/
 const EASE_ABOUT = 'How it moves from this keyframe to the next: linear is even, smooth starts and ends softly, in starts slowly, out ends slowly, back goes a little too far and returns, hold stays and then jumps';
 const POSE_FIELDS = {
-  posX: ARG.number(-1, 1, 'Moves the picture sideways: 0 is the center, 1 a whole frame to the right'),
-  posY: ARG.number(-1, 1, 'Moves the picture up or down: 0 is the center, 1 a whole frame down'),
+  posX: ARG.number(-8, 8, 'Moves the picture sideways: 0 is the center, 1 half a frame to the right. More than 1 is for a picture that is wider than the frame'),
+  posY: ARG.number(-8, 8, 'Moves the picture up or down: 0 is the center, 1 half a frame down'),
   scale: ARG.number(0.05, 4, 'Size of the picture: 1 is its usual size'),
   rotation: ARG.number(-360, 360, 'Turns the picture, in degrees'),
   opacity: ARG.number(0, 1, '0 cannot be seen, 1 is solid')
@@ -814,10 +814,77 @@ defineOperation('addZoom', {
     const ease = Math.max(1, easeMs);
     if (toMs - fromMs < ease * 2 + 1) fail('tooShort', `the zoom needs more than ${ease * 2} ms to get there and back`, `הזום צריך יותר מ־${ease * 2} מילישניות כדי להגיע ולחזור`, 'toMs');
     const at = (ms, change) => Object.assign({}, basePose(c), clipPose(c, ms), change, { t: ms });
-    const close = { ...place, scale };
+    // What is in the middle of the frame stays there, also when the clip was moved to follow somebody.
+    const was = clipPose(c, fromMs + ease);
+    const close = { posX: was.posX * scale / was.scale, posY: was.posY * scale / was.scale, ...place, scale };
     const zoom = [at(fromMs), at(fromMs + ease, close), at(toMs - ease, close), at(toMs)];
     c.keyframes = (c.keyframes || []).filter(k => k.t < fromMs || k.t > toMs).concat(zoom).sort((a, b) => a.t - b.t);
     return { say: [`Zoom in ${nameOf(c)}, ${moment(fromMs)} to ${moment(toMs)}`, `זום ב${nameOf(c)}, ${moment(fromMs)} עד ${moment(toMs)}`], result: { keyframes: c.keyframes.length } };
+  }
+});
+
+defineOperation('followFace', {
+  about: 'Moves a clip so that a person in it stays in the frame, with keyframes that can be changed afterwards. `points` say where the person is from each moment on. Between points the picture glides, or jumps where the camera was changed. Zooms that the clip has already stay. The tool followSpeaker finds the points by itself.',
+  args: {
+    clipId: ARG.id('The clip: a photo or a video of the main track'), shape: ARG.number(0.05, 20, 'Width of the picture of the file divided by its height'),
+    points: ARG.list({
+      type: 'object', description: 'Where the person is', properties: {
+        offsetMs: ARG.ms('The moment inside the clip'), x: ARG.number(0, 1, 'The middle of the face, 0 left to 1 right of the whole picture'), y: ARG.number(0, 1, 'And 0 top to 1 bottom'),
+        jump: optional(ARG.flag('The camera was changed here: no glide. False if not given')), glideMs: optional(ARG.whole(1, 10000, `How long it takes to get there. ${GLIDE_MS} if not given`))
+      }
+    }, KEYFRAMES_MAX / 4, 'In the order of time', 1),
+    zoom: optional(ARG.number(1, 3, 'How much closer than filling the frame. 1 if not given'))
+  },
+  run(p, { clipId, shape, points, zoom = 1 }) {
+    const c = clipOf(p, { clipId });
+    if (c.pip || (c.type !== 'image' && c.type !== 'video')) fail('wrongType', `${nameOf(c)} is not a photo or a video of the main track`, `${nameOf(c)} אינו תמונה או וידאו של הרצועה הראשית`, 'clipId');
+    points.forEach(({ offsetMs }, i) => {
+      momentInside(c, offsetMs, 'points');
+      if (i && offsetMs < points[i - 1].offsetMs) fail('badArgument', `"points[${i}]" is before the one before it`, `"points[${i}]" מוקדמת מזו שלפניה`, 'points');
+    });
+    const frame = p.outW / p.outH;
+    const size = frame < shape ? { w: shape / frame, h: 1 } : { w: 1, h: frame / shape }; // of the picture, in frames, when it fills the frame
+    const poseAt = (x, y, scale) => {
+      const move = (at, whole, middle) => { // the middle of the face to this place in the frame, but never so far that an edge shows
+        const most = Math.max(0, whole * scale - 1);
+        return Math.round(Math.max(-most, Math.min(most, ((0.5 - at) * whole * scale + middle - 0.5) * 2)) * 1000) / 1000 + 0;
+      };
+      return { posX: move(x, size.w, 0.5), posY: move(y, size.h, 0.42), scale: Math.round(scale * 1000) / 1000 };
+    };
+    // Zooms that are there go on, each as close as it was.
+    const old = c.keyframes ? c.keyframes.map(k => ({ ...k })) : [];
+    const before = { ...c, keyframes: old.length ? old : undefined };
+    const base = basePose({ ...c, scale: 1 });
+    const closer = (ms) => zoom * (old.length ? clipPose(before, ms).scale / Math.min(...old.map(k => k.scale)) : 1);
+    const marks = []; // { t, x, y, ease }
+    points.forEach((pt, i) => {
+      const last = marks.at(-1);
+      const here = { t: pt.offsetMs, x: pt.x, y: pt.y };
+      if (!i) { marks.push({ ...here, t: 0 }); return; }
+      if (Math.abs(last.x - pt.x) < 0.002 && Math.abs(last.y - pt.y) < 0.002) return;
+      if (pt.jump) { last.ease = 'hold'; marks.push({ ...here, t: Math.max(last.t + 1, pt.offsetMs) }); return; }
+      const nextMs = i + 1 < points.length ? points[i + 1].offsetMs : c.durationMs;
+      const from = Math.max(last.t, pt.offsetMs);
+      const to = Math.min(c.durationMs, Math.max(from + 1, Math.min(nextMs, from + (pt.glideMs || GLIDE_MS))));
+      if (to <= from) return;
+      if (from > last.t) marks.push({ x: last.x, y: last.y, t: from, ease: 'smooth' }); else last.ease = 'smooth';
+      marks.push({ ...here, t: to });
+    });
+    const way = { keyframes: marks.map(m => ({ t: m.t, posX: m.x, posY: m.y, scale: 1, rotation: 0, opacity: 1, ...(m.ease ? { ease: m.ease } : {}) })) };
+    const moments = new Map(way.keyframes.map(k => [k.t, k.ease]));
+    old.forEach((k) => { if (!moments.has(k.t)) moments.set(k.t, k.ease); });
+    const keys = [...moments].sort((a, b) => a[0] - b[0]).slice(0, KEYFRAMES_MAX).map(([ms, ease]) => {
+      const { posX: x, posY: y } = clipPose(way, ms);
+      const was = old.length ? clipPose(before, ms) : base;
+      return { t: ms, ...poseAt(x, y, closer(ms)), rotation: was.rotation, opacity: was.opacity, ...(ease ? { ease } : {}) };
+    });
+    c.fit = 'fill';
+    const { posX, posY, scale } = keys[0];
+    if (keys.every(k => k.posX === posX && k.posY === posY && k.scale === scale && k.rotation === keys[0].rotation && k.opacity === keys[0].opacity)) {
+      delete c.keyframes;
+      Object.assign(c, { posX, posY, scale });
+    } else c.keyframes = keys;
+    return { say: [`${nameOf(c)} follows the speaker`, `${nameOf(c)}: מעקב אחרי הדובר`], result: { keyframes: (c.keyframes || []).length } };
   }
 });
 

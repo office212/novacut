@@ -15,6 +15,13 @@ function pictureSize(c, W, H) {
   return k ? { w: mw * k, h: mh * k } : { w: W, h: H };
 }
 
+/** How far a clip can be moved each way: until its edge is at the edge of the frame, or its middle is, if that is farther. */
+function clipReach(p, c, scale) {
+  const { w: W, h: H } = previewSize(p);
+  const size = c.pip ? { w: W, h: H } : pictureSize(c, W, H);
+  return { x: Math.min(8, Math.max(1, size.w * scale / W - 1)), y: Math.min(8, Math.max(1, size.h * scale / H - 1)) };
+}
+
 const canBeHeld = (c) => c.pip || (state.activeClipTab === 'transform' && state.selectedType === 'clip' && state.selectedId === c.id); // the main picture only while its place is worked on
 
 /** The box around something on the stage, in the renderer's units: { type, item, cx, cy, w, h, angle, pose }, or null if it can't be held. */
@@ -140,8 +147,9 @@ function stageKey(e) {
   const far = (type === 'clip' ? 2 : 1) * (e.shiftKey ? 0.05 : 0.01);
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (arrows[e.key]) {
-    const keep = (v) => (type === 'clip' ? Math.max(-1, Math.min(1, v)) : Math.max(0.02, Math.min(0.98, v)));
-    Object.assign(change, { posX: keep(pose.posX + arrows[e.key][0] * far), posY: keep(pose.posY + arrows[e.key][1] * far) });
+    const reach = type === 'clip' ? clipReach(p, item, pose.scale) : null;
+    const keep = (v, most) => (reach ? Math.max(-most, Math.min(most, v)) : Math.max(0.02, Math.min(0.98, v)));
+    Object.assign(change, { posX: keep(pose.posX + arrows[e.key][0] * far, reach && reach.x), posY: keep(pose.posY + arrows[e.key][1] * far, reach && reach.y) });
   } else if (e.key === '+' || e.key === '=' || e.key === '-') {
     const k = e.key === '-' ? 1 / 1.05 : 1.05;
     change.scale = type !== 'clip' && !item.keyframes ? (change.scale || 1) * k : Math.max(0.05, Math.min(type === 'clip' ? 4 : 10, pose.scale * k));
@@ -226,9 +234,10 @@ function initStage(togglePlay) {
       const isClip = type === 'clip';
       const at = (now, from, size, start) => start + (now - from) / (isClip ? size / 2 : size);
       const middle = isClip ? 0 : 0.5;
-      const keep = (v) => (isClip ? Math.max(-1, Math.min(1, v)) : Math.max(0.02, Math.min(0.98, v)));
-      let posX = keep(at(x, held.x, W, was.posX));
-      let posY = keep(at(y, held.y, H, was.posY));
+      const reach = isClip ? clipReach(activeProject(), held.item, was.scale) : null;
+      const keep = (v, most) => (isClip ? Math.max(-most, Math.min(most, v)) : Math.max(0.02, Math.min(0.98, v)));
+      let posX = keep(at(x, held.x, W, was.posX), reach && reach.x);
+      let posY = keep(at(y, held.y, H, was.posY), reach && reach.y);
       state.snapGuideX = Math.abs(posX - middle) < (isClip ? 0.05 : 0.025);
       state.snapGuideY = Math.abs(posY - middle) < (isClip ? 0.05 : 0.025);
       if (state.snapGuideX) posX = middle;
