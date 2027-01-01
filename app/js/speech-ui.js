@@ -81,7 +81,7 @@ async function longWork(p, title, again, work) {
   } catch (e) {
     if (e.name !== 'AbortError') {
       console.warn('NovaCut: it could not be done', e);
-      problem = message = t(e instanceof SpeechError ? e.key : 'speechEngineFailed');
+      problem = message = e instanceof SpeechError ? t(e.key).replace('{detail}', e.message) : t('speechEngineFailed');
     }
   }
   SpeechEngine.stop(); // it takes a lot of memory
@@ -96,11 +96,17 @@ async function longWork(p, title, again, work) {
 /** Downloads the model if it isn't here, listens, and makes the captions: one edit. */
 function captionFromSpeech(p, { language, model, gpu, look, recordings }) {
   return longWork(p, t('speechTitle'), openSpeechModal, async ({ signal, step }) => {
-    step('download');
-    await ModelStore.download(model, { signal, onProgress: done => step('download', done) });
-    step('load');
-    const hear = await localHearing(model, { language, gpu, signal });
-    const found = await listenToRecordings(recordings, { language, engine: SPEECH_MODELS[model].from, hear, terms: namesForListening(), signal, onProgress: done => step('listen', done) });
+    let hear;
+    if (model === 'cloud') {
+      step('listen');
+      hear = cloudHearing({ language });
+    } else {
+      await ModelStore.download(model, { signal, onProgress: done => step('download', done) });
+      step('load');
+      hear = await localHearing(model, { language, gpu, signal });
+    }
+    const engine = model === 'cloud' ? speechService.model.trim().slice(0, 80) : SPEECH_MODELS[model].from;
+    const found = await listenToRecordings(recordings, { language, engine, hear, terms: namesForListening(), signal, onProgress: done => step('listen', done) });
     await exportEnds();
     await document.fonts.load(textFont({}, 30), 'אa').catch(() => {}); // the lines are measured
     return useTranscripts(p.id, found, look);
@@ -177,7 +183,8 @@ function openSpeechModal(problem) {
       }
 
       const models = modelsFor(choice.language);
-      const model = models.includes(choice.model[choice.language]) ? choice.model[choice.language] : models[0];
+      const cloud = choice.model[choice.language] === 'cloud'; // only if the person chose it
+      const model = cloud ? 'cloud' : models.includes(choice.model[choice.language]) ? choice.model[choice.language] : models[0];
       const engines = addGroup(body, t('speechModel'));
       models.forEach((id) => {
         const b = setOn(makeButton('list-row', `
@@ -186,7 +193,13 @@ function openSpeechModal(problem) {
         b.dataset.model = id;
         engines.appendChild(b);
       });
-      engines.appendChild(modelTools(model, here[model], (now, wrong) => { here[model] = now; problem = wrong; draw(); }));
+      const other = setOn(makeButton('list-row', `
+        <span class="list-text"><b>${t('speechModel_cloud')}</b><small>${t('cloudLeaves')}</small></span>${icon(cloud ? 'check' : 'cloud-upload')}`,
+      () => { choice.model[choice.language] = 'cloud'; draw(); }), cloud);
+      other.dataset.model = 'cloud';
+      engines.appendChild(other);
+      if (cloud) addServiceFields(engines, draw);
+      else engines.appendChild(modelTools(model, here[model], (now, wrong) => { here[model] = now; problem = wrong; draw(); }));
       if (navigator.gpu && model === 'hebrew') { // the others are as fast without it
         const gpu = makeSwitch('zap', t('speechGpu'), choice.gpu, () => { choice.gpu = !choice.gpu; draw(); });
         gpu.id = 'btnSpeechGpu';
@@ -201,18 +214,21 @@ function openSpeechModal(problem) {
       looks.id = 'captionLooks';
 
       const chosen = talks.filter(r => !choice.skip.has(r.mediaKey));
-      say(`${here[model] ? t('speechPrivate') : `${t('speechSource').replace('{size}', megabytes(ModelStore.sizeOf(model)))} ${t('speechPrivate')}`}`);
+      if (!cloud) say(`${here[model] ? t('speechPrivate') : `${t('speechSource').replace('{size}', megabytes(ModelStore.sizeOf(model)))} ${t('speechPrivate')}`}`);
       if (model === 'hebrew' && !choice.gpu) say(t('speechSlow'));
       if ((p.textLayers || []).some(tl => tl.caption && tl.words)) say(t('speechReplaces'), 'notice');
       if ((p.textLayers || []).some(tl => tl.caption && !tl.words)) say(t('speechKeeps'), 'notice');
-      const go = makeButton('btn primary block large', here[model] ? t('speechStart') : `${icon('download')}<span>${t('speechDownload').replace('{size}', megabytes(ModelStore.sizeOf(model)))}</span>`, () => {
+      const go = makeButton('btn primary block large', cloud ? `${icon('cloud-upload')}<span>${t('cloudStart')}</span>` : here[model] ? t('speechStart') : `${icon('download')}<span>${t('speechDownload').replace('{size}', megabytes(ModelStore.sizeOf(model)))}</span>`, () => {
+        const missing = cloud && serviceProblem();
+        if (missing) { problem = t(missing); draw(); body.firstElementChild.scrollIntoView(); return; }
+        problem = null;
         captionFromSpeech(p, { language: choice.language, model, gpu: choice.gpu && model === 'hebrew', look: choice.look, recordings: chosen });
         showLongWork();
       });
       go.id = 'btnSpeechStart';
       go.disabled = !chosen.length;
       body.appendChild(go);
-      if (!window.crossOriginIsolated && navigator.serviceWorker && navigator.serviceWorker.controller) {
+      if (!cloud && !window.crossOriginIsolated && navigator.serviceWorker && navigator.serviceWorker.controller) {
         const faster = makeButton('btn block', `${icon('rotate-ccw')}${t('speechReload')}`, () => location.reload());
         faster.id = 'btnSpeechReload';
         body.appendChild(faster);
