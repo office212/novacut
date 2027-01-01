@@ -9,16 +9,36 @@ const SOUND_PART_MS = 24000; // the soundtrack is mixed in parts; a multiple of 
 const REVERSED_BATCH = 16;
 const CUT_FADE_MS = 6;
 
+const loadVendor = (name) => new Promise((resolve, reject) => {
+  const s = document.createElement('script');
+  s.src = `vendor/${name}.js`;
+  s.onload = resolve;
+  s.onerror = () => { s.remove(); reject(new Error(`${name} not loaded`)); };
+  document.head.appendChild(s);
+});
+
 let mediaEngine = null;
 function loadMediaEngine() {
-  mediaEngine = mediaEngine || new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'vendor/media-engine.js';
-    s.onload = () => resolve(MediaEngine);
-    s.onerror = () => { mediaEngine = null; reject(new Error('media engine not loaded')); };
-    document.head.appendChild(s);
-  });
+  mediaEngine = mediaEngine || loadVendor('media-engine').then(() => MediaEngine, (e) => { mediaEngine = null; throw e; });
   return mediaEngine;
+}
+
+const AAC = { numberOfChannels: 2, sampleRate: EXPORT_SAMPLE_RATE, bitrate: 192000 };
+let aacReady = null;
+/** Every network takes AAC in an MP4, and some not anything else. A browser that can't make it gets an encoder of ours. */
+function loadAac(ME) {
+  aacReady = aacReady || (async () => {
+    if (await ME.canEncodeAudio('aac', AAC)) return;
+    await loadVendor('aac-encoder');
+    AacEncoder.registerAacEncoder();
+  })().catch((e) => { aacReady = null; throw e; });
+  return aacReady;
+}
+
+/** Whether this browser can make an MP4 that plays everywhere: H.264, and AAC. */
+async function canMakeMp4() {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoDecoder === 'undefined' || typeof AudioEncoder === 'undefined') return false;
+  try { return await (await loadMediaEngine()).canEncodeVideo('avc', { width: 1280, height: 720, bitrate: 6e6, frameRate: 30 }); } catch (e) { return false; }
 }
 
 /** Lets clicks and painting through. Timers would do too, but they are slowed down in hidden tabs. */
@@ -295,8 +315,10 @@ async function pickCodecs(ME, wantMp4, sound, width, height, bitrate) {
     if (!video && await ME.canEncodeVideo(codec, { width, height, bitrate, frameRate: exportFps })) video = codec;
   }
   let audio = null;
-  for (const codec of sound ? (wantMp4 ? ['aac', 'opus'] : ['opus']) : []) {
-    if (!audio && await ME.canEncodeAudio(codec, { numberOfChannels: 2, sampleRate: EXPORT_SAMPLE_RATE, bitrate: 192000 })) audio = codec;
+  if (sound && video) {
+    if (wantMp4) await loadAac(ME);
+    const codec = wantMp4 ? 'aac' : 'opus';
+    if (await ME.canEncodeAudio(codec, AAC)) audio = codec;
   }
   return video && (audio || !sound) ? { video, audio } : null;
 }
@@ -475,7 +497,7 @@ async function renderProject(p, shortSide, wantMp4, { signal, onProgress, fps })
       }
       await outlinesReady(p, visibleClips(p, timeMs));
       exportPictures = now;
-      renderPreviewFrame({ canvas, clean: true, scale, timeMs });
+      renderPreviewFrame({ project: p, canvas, clean: true, scale, timeMs });
       exportPictures = null;
       await videoOut.add(timeMs / 1000, 1 / exportFps);
       for (const reader of finished) await reader.all.return();

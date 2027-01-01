@@ -122,9 +122,9 @@ async function recordProject(p, shortSide, wantMp4, { signal, onProgress, onHidd
   // that the renderer draws on directly can produce an empty file in some Chromium builds.
   const work = document.createElement('canvas');
   const scale = exportScale(p, shortSide);
-  renderPreviewFrame({ canvas: work, clean: true, scale, timeMs: 0 });
+  renderPreviewFrame({ project: p, canvas: work, clean: true, scale, timeMs: 0 });
   await loadProjectMedia(p, 3000); // the first frame may have moved a video
-  renderPreviewFrame({ canvas: work, clean: true, scale, timeMs: 0 });
+  renderPreviewFrame({ project: p, canvas: work, clean: true, scale, timeMs: 0 });
   const canvas = document.createElement('canvas');
   canvas.width = work.width;
   canvas.height = work.height;
@@ -188,7 +188,7 @@ async function recordProject(p, shortSide, wantMp4, { signal, onProgress, onHidd
         if (recorder.state === 'recording') {
           elapsed = Math.min(totalDur, elapsed + Math.max(0, now - last));
           last = now;
-          renderPreviewFrame({ canvas: work, clean: true, scale, timeMs: Math.min(elapsed, totalDur - 1) });
+          renderPreviewFrame({ project: p, canvas: work, clean: true, scale, timeMs: Math.min(elapsed, totalDur - 1) });
           recCtx.drawImage(work, 0, 0);
           triggerPlaybackAudioTick(p, elapsed);
           onProgress(elapsed / totalDur);

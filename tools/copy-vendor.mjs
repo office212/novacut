@@ -20,7 +20,24 @@ buildSync({
   legalComments: 'none', logLevel: 'warning',
   banner: { js: `/* Mediabunny ${version}, Mozilla Public License 2.0 (see MEDIABUNNY-LICENSE.txt). Source: https://github.com/Vanilagy/mediabunny */` },
 });
-copyFileSync(join(root, 'node_modules/mediabunny/LICENSE'), join(vendor, 'MEDIABUNNY-LICENSE.txt'));
+// AAC, the sound that every network takes in an MP4, for the browsers that can't make it. Loaded only by those.
+await build({
+  stdin: { contents: "export { registerAacEncoder } from '@mediabunny/aac-encoder';", resolveDir: root },
+  outfile: join(vendor, 'aac-encoder.js'),
+  bundle: true, minify: true, format: 'iife', globalName: 'AacEncoder', platform: 'browser', target: 'es2022',
+  plugins: [{
+    name: 'the media engine of the page',
+    setup: ({ onResolve, onLoad }) => {
+      onResolve({ filter: /^mediabunny$/ }, () => ({ path: 'mediabunny', namespace: 'page' }));
+      onLoad({ filter: /.*/, namespace: 'page' }, () => ({ contents: 'module.exports = globalThis.MediaEngine;' }));
+    },
+  }],
+  legalComments: 'none', logLevel: 'warning',
+  banner: { js: `/* @mediabunny/aac-encoder ${version}, Mozilla Public License 2.0, with the AAC encoder of FFmpeg, GNU LGPL 2.1 or later (see MEDIABUNNY-LICENSE.txt).
+   Sources: https://github.com/Vanilagy/mediabunny/tree/main/packages/aac-encoder and https://ffmpeg.org */` },
+});
+writeFileSync(join(vendor, 'MEDIABUNNY-LICENSE.txt'), ['Mediabunny and @mediabunny/aac-encoder', readFileSync(join(root, 'node_modules/mediabunny/LICENSE'), 'utf8'),
+  'FFmpeg (its AAC encoder, compiled into aac-encoder.js)', readFileSync(join(root, 'node_modules/@mediabunny/aac-encoder/licenses/ffmpeg/COPYING.LGPLv2.1'), 'utf8')].join('\n\n'));
 
 const versionOf = (name) => JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version;
 await build({
