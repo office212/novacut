@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [96.11.0] - 2027-01-02
+
 ### Added
 - **Web: export for the places a video goes to.** Choose YouTube, Short, Reel, TikTok, Facebook, an Instagram post or a square, one or several. One press makes a file for each shape, such as 16:9 and 9:16 together. You see each size before you export: filled, on a blurred back, whole, or following the speaker. Any size can become a project of its own.
 - **Web: MP4 with H.264 and AAC,** at 30 or 60 frames a second. It is the default now wherever the browser can make H.264. A browser that can't make AAC gets an encoder that comes with the editor.
@@ -362,7 +364,8 @@ First open-source release.
 - Deleting a project now asks for confirmation; storage-full errors are reported instead of silently losing changes.
 - Accessibility: labels for icon-only buttons, dialog semantics, focus handling and visible focus outlines.
 
-[Unreleased]: https://github.com/office212/novacut/compare/v96.10.0...HEAD
+[Unreleased]: https://github.com/office212/novacut/compare/v96.11.0...HEAD
+[96.11.0]: https://github.com/office212/novacut/compare/v96.10.0...v96.11.0
 [96.10.0]: https://github.com/office212/novacut/compare/v96.9.0...v96.10.0
 [96.9.0]: https://github.com/office212/novacut/compare/v96.8.0...v96.9.0
 [96.8.0]: https://github.com/office212/novacut/compare/v96.7.0...v96.8.0
