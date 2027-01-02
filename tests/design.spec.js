@@ -64,7 +64,7 @@ for (const theme of ['dark', 'light']) {
       await page.evaluate(([ty, li]) => { state.selectedType = ty; state.selectedId = activeProject()[li][0].id; refreshEditorUI(); }, [type, list]);
       await check(`inspector: ${type}`);
     }
-    for (const dialog of ['openSettingsModal', 'openExportModal', 'openMagicModal', 'openLanguageModal', 'openRatioModal']) {
+    for (const dialog of ['openSettingsModal', 'openExportModal', 'openMagicModal', 'openLanguageModal', 'openRatioModal', 'openPublishModal']) {
       await page.evaluate((fn) => window[fn](), dialog);
       await page.locator('.dialog').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       await check(dialog);

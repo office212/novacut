@@ -83,7 +83,7 @@ test('an export finds the people that were not found yet, and a title stands beh
     window.made = video;
     return seen;
   });
-  expect(stages).toEqual(['cutoutLooking', 'exporting']);
+  expect(stages).toEqual(['cutoutLooking', 'exporting', 'exportFinishing']);
   const shown = await page.evaluate(async (places) => {
     const v = Object.assign(document.createElement('video'), { muted: true, src: URL.createObjectURL(window.made) });
     await new Promise((resolve) => { v.onloadeddata = resolve; });

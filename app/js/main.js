@@ -5,6 +5,7 @@ window.addEventListener('DOMContentLoaded', () => {
   hydrateIcons(document);
   loadState();
   loadReviews().then(collectUnusedMedia);
+  recoverPosts();
   applyThemeAndLocale();
   if (state.projects && state.projects.length > 0) {
     openProjectInEditor(state.projects[0].id);
@@ -69,6 +70,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }, 'image/png');
   });
 
+  document.getElementById('btnPublishing').addEventListener('click', () => openPublishModal());
   document.getElementById('btnHeroNewProject').addEventListener('click', () => createNewProjectWithRatio(1080, 1920));
   renderFormatCards();
   document.getElementById('inputSearchProjects').addEventListener('input', (e) => {

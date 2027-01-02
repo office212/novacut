@@ -35,7 +35,8 @@
 - **ספריית מוזיקה:** 30 רצועות ו־12 אפקטים שהעורך מייצר בעצמו, חופשיים לשימוש בכל סרטון.
 - **15 סגנונות צבע, 12 מעברים וקיפריימים,** והשוואת לפני ואחרי, שגוררים גם בזמן הניגון.
 - **עריכה על התמונה עצמה:** גוררים כותרות ומדבקות, עם הצמדה למרכז ורשת שלישים.
-- **ייצוא לקובץ וידאו** ב־720p, ב־1080p או ב־4K, עם הפסקול ובלי סימן מים. אפשר גם לשמור פריים כתמונת PNG, ולגבות פרויקט יחד עם קובצי המדיה שלו.
+- **ייצוא ל־MP4** ב־720p, ב־1080p או ב־4K, בלי סימן מים: בוחרים לאן הסרטון הולך, ולחיצה אחת עושה קובץ לכל גודל, למשל 16:9 ו־9:16 יחד, בעוצמה אחידה. אפשר גם לשמור פריים כתמונת PNG, ולגבות פרויקט יחד עם קובצי המדיה שלו.
+- **פרסום רק אחרי אישור:** סרטונים מחכים בתור עם הכותרת והטקסט, עד שמאשרים כל אחד. אחר כך רואים איך הוא הלך מול הרגיל שלכם, לפי מספרים שנספרו.
 - **קליפים משיעור ארוך:** העורך מוצא קטעים שעומדים בפני עצמם, עם הפתיחה, הסיום והסיבה, וכל אחד נהיה פרויקט לאורך עם כתוביות, תמונת שער וטקסט לפוסט. יש גם עריכה אוטומטית בלחיצה אחת, מהירה או רגועה.
 - **עבודה עם סוכן AI, דרך MCP:** הסוכן עורך בעורך הפתוח ורואים כל צעד. לפני שינוי גדול הוא מציג תוכנית ומחכה לאישור. כל מה שעשה מחכה לבדיקה, ואפשר להחזיר כל צעד לבד. יש כללים קבועים שלכם שחלים על כל עריכה אוטומטית, ואפשר לסמן מקום בתמונה ולכתוב שם הערה. [איך מחברים](#work-with-an-ai-agent-mcp).
 - **כתוביות מהדיבור:** העורך מאזין להקלטה וכותב כל מילה ברגע שבו היא נאמרת, בעברית, באנגלית ובעוד שפות. ההאזנה נעשית במכשיר. יש רשימת שמות ומונחים שנכתבים תמיד כמו שאתם כותבים, הגהה שמראה מה היא מציעה לתקן, ותרגום קטן מתחת לכתוביות.
@@ -64,7 +65,7 @@ The promo on screen began as three screen recordings. This is the video NovaCut 
 
 1. **Bring your files.** Press *Upload Photo, Video or Audio*. Despite the name, nothing is uploaded: the files go into this browser's own storage.
 2. **Cut.** Drag the end of a clip to trim it, or press <kbd>S</kbd> to split it at the playhead. Titles, shapes and sound each get a lane of their own.
-3. **Export.** Pick 720p, 1080p or 4K. The finished file lands in your downloads, with its soundtrack and without a watermark.
+3. **Export.** Pick where it goes, and 720p, 1080p or 4K. The finished file lands in your downloads, with its soundtrack and without a watermark.
 
 An image on this page can't play sound. The real file can: it has the music and both sound effects from the audio lane.
 
@@ -191,7 +192,7 @@ Shrink a clip into the corner with *Picture-in-Picture*, then press *Green Scree
 
 ### Leave with a file, not a link
 
-<img align="left" src="docs/assets/export-dialog.webp" alt="The export dialog: 720p, 1080p or 4K, WebM or MP4 if supported, 30 or 60 frames a second, a button to render and download the video, and buttons for the sound alone, the subtitles and a project backup" width="48%">
+<img align="left" src="docs/assets/export-dialog.webp" alt="The export dialog: where the video goes, 720p, 1080p or 4K, MP4 or WebM, 30 or 60 frames a second, standard loudness, and a button to render and download the video" width="48%">
 
 The video is made in your browser, on your own computer. An [automated test](tests/editing.spec.js) exports a short project and checks that every frame is in the file, in the right order, with the sound at its own pitch.
 
@@ -359,7 +360,7 @@ It was tested with a test client that speaks the protocol, in Chromium, and not 
 | **Clips from a talk, automatic edit, work with an agent** | Yes | No |
 | **Captions from speech, names, translation** | Yes | No, but it shows captions that were made in NovaCut Web |
 | **Text-to-speech** | No: browsers don't let a page keep the voice | Yes, with the phone's voices |
-| **Video file** | WebM, or MP4 where the browser can make it | MP4 |
+| **Video file** | MP4 where the browser can make H.264, or WebM | MP4 |
 | **Sound-only file** | WAV | M4A |
 | **Offline** | After the first visit | Always |
 | **Speaks** | Hebrew, English, Spanish, French, German | The same five |
@@ -375,6 +376,36 @@ It was tested with a test client that speaks the protocol, in Chromium, and not 
 The release page lists the SHA-256 checksum of each download and the fingerprint of the signing certificate, so you can check a file before opening it.
 
 `NovaCut-Web-<version>.apk`, in the same release, is the browser editor packaged as an app, for Android 7 or later.
+
+</details>
+
+## Export and publish
+
+Press *Export Video* and choose where the video goes. Each shape is one file, and one press makes all of them.
+
+<p align="center">
+  <img src="docs/assets/export-sizes-hebrew.webp" alt="The export dialog in Hebrew. YouTube and Reel are chosen, and the video is shown in 16:9 and in 9:16. In the tall one the title and the captions have more lines, and red areas show what the app covers" width="31%">
+  &nbsp;
+  <img src="docs/assets/publishing-hebrew.webp" alt="The publishing queue in Hebrew: a video with its title, its text, who sees it and when it is published" width="31%">
+  &nbsp;
+  <img src="docs/assets/results-hebrew.webp" alt="The results in Hebrew, with example numbers: each video against the usual, and a line that says that titles with a question had a median of 1,330 views in 4 videos, against 565 in the other 4" width="31%">
+</p>
+
+<p align="center"><sub>The numbers in the last picture are an example.</sub></p>
+
+- **Every size is shown before it is made,** drawn by the same code as the video: filled, whole, on a blurred back, or following the speaker. Titles get more lines where they need them, and stay clear of the buttons of the app.
+- **MP4 that the networks take,** H.264 with AAC, at up to 60 frames a second, and all at the same loudness. You see the stage and about how long is left.
+- **Nothing is published before you approve it.** Videos wait in a queue with their title and text. Approve one for now, for the next of your weekly times, or for a time you choose. YouTube and Facebook keep it until then, so the editor can be closed. Change a word, and it asks for your approval again.
+- **With your own keys.** YouTube and Facebook pages take a video straight from your browser. Instagram and TikTok don't, so there you get the file and the text ready, and post them yourself.
+- **Results against your own usual.** Usual is the median of your other videos of the same kind, and a video younger than a week is not judged. What to post next comes from the same counted numbers. With fewer than eight videos it says that there is not enough data.
+
+<details>
+<summary>Setting up YouTube or a Facebook page</summary>
+
+Open *Publishing → Keys*. It shows the two addresses that Google asks for.
+
+1. **YouTube:** in the [Google Cloud Console](https://console.cloud.google.com/), create a project, switch on the *YouTube Data API v3*, and create an *OAuth client* of the type *Web application*. Write the two addresses there, and copy the *Client ID* into NovaCut. It is no secret. While the app is in testing, add yourself as a test user.
+2. **Facebook page:** at [Meta for Developers](https://developers.facebook.com/), create an app and make a *Page access token* for your page, with `pages_manage_posts`, `pages_read_engagement` and `pages_show_list`. This one is a secret: it is kept only if you ask, and only on your device.
 
 </details>
 
@@ -394,6 +425,8 @@ NovaCut has no server, so there is nowhere to upload to. Opening the editor load
 
 **The one way for sound or a script to leave:** in *Captions from speech* and in *Narration from text* you can name a cloud service, with your own key. It is never chosen by itself. The dialog says what leaves the device and where it goes, and you press a button that says so. The key is kept on this device only if you ask, and never in a project or a backup.
 
+**Publishing** sends a video and its text to YouTube or to your Facebook page, and only after you pressed the button that approves that one video. It goes straight from your browser to them, with a key of your own. Counting views asks YouTube for your own videos, also only when you press.
+
 NovaCut Pro goes further: it has no permission to use the internet at all.
 
 | What you make | Where it is kept |
@@ -402,6 +435,9 @@ NovaCut Pro goes further: it has no permission to use the internet at all.
 | Projects with their captions, transcripts and notes, the change history, your names, rules and saved looks, settings | Your browser's local storage |
 | Speech, translation and voice models | Your browser's cache, until you press *Delete* |
 | Your own voices | Your browser's local storage, until you delete them |
+| The publishing queue, your weekly times and the counted views | Your browser's local storage. The videos that wait are in its on-device database |
+| The sign-in at Google | Nowhere. It is in memory, and ends after about an hour |
+| The key of your Facebook page | In memory, or in your browser's local storage if you ask for it |
 | Videos, snapshots and backups | Your downloads folder |
 
 There are no analytics and no cookies. The full text is in the [privacy policy](https://office212.github.io/novacut/#privacy).
@@ -412,7 +448,9 @@ One thing is up to your phone: if Android's own backup is switched on, it may in
 
 - **It is new in public.** The first open-source release came out on December 21, 2026, and most releases since then are fixes. Keep your original files.
 - **Clearing your browser's data deletes your projects.** Save a backup of the ones that matter: *Export Video*, then *Download Project Backup*.
-- **On the web, video is exported as WebM by default,** at 30 or 60 frames a second. MP4 depends on your browser.
+- **On the web, MP4 needs a browser that can make H.264,** such as Chrome or Edge. Others get WebM. Exports have 30 or 60 frames a second.
+- **Publishing straight from the editor was tested against stand-ins,** not against the real YouTube and Facebook. Try it first with a video that only you can see. It needs an app of your own at Google or Meta, which takes some minutes to set up.
+- **What the apps cover is an estimate.** The networks publish such numbers for advertisements, and change their apps.
 - **On the web, reversed and frozen clips are silent.**
 - **The built-in music is synthesized,** not recorded: the editor makes every track in your browser. It is free to use anywhere, and it does not sound like a band in a studio. Your own music files work as before.
 - **Transcripts and translations have mistakes.** Read them before you publish, above all names, quotations and numbers.
@@ -440,7 +478,7 @@ Nothing. There is no paid version, no ads and no watermark. The code is under th
 
 <br>
 
-Bring any photos, videos and sounds that your browser can open. You get back a WebM or MP4 video, a PNG of any frame, or a `.novacut` backup. NovaCut Pro can also export the sound alone, and the titles as SRT subtitles.
+Bring any photos, videos and sounds that your browser can open. You get back an MP4 or WebM video, a PNG of any frame, or a `.novacut` backup. NovaCut Pro can also export the sound alone, and the titles as SRT subtitles.
 
 </details>
 
@@ -630,7 +668,8 @@ Bug reports, translations, fixes and ideas are welcome: start with [CONTRIBUTING
 - [x] Android app (NovaCut Pro, native) and the web editor as an APK
 - [x] Project backup and import, media included (web)
 - [x] Web: import videos and music, chroma key, MP4 export where the browser supports it
-- [x] Web: exports faster than real time
+- [x] Web: exports faster than real time, in several sizes at once, with standard loudness
+- [x] Web: a publishing queue with your approval, and results against your own usual
 - [x] Web: Magic Edit, a music library, keyframes, subtitles and voice-over recording
 - [x] Web: a teleprompter with takes, and narration from text in Hebrew and English
 - [x] The same tools in the browser and in NovaCut Pro, and projects that open in both

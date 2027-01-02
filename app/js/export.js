@@ -80,6 +80,7 @@ function exportBitrate(shortSide) {
 
 /** The fast way where the browser can do it, or else by playing the project into a recorder. */
 async function makeVideo(p, shortSide, wantMp4, options) {
+  if (!options.onStage) options = { ...options, onStage: () => {} };
   const clips = await clipsNotCutOut(p);
   if (clips.length) { // a person that isn't cut out yet
     options.onStage('cutoutLooking');
@@ -90,15 +91,90 @@ async function makeVideo(p, shortSide, wantMp4, options) {
       if (options.signal.aborted) return null;
       throw e;
     } finally { VisionEngine.stop(); }
-    options.onStage('exporting');
   }
+  options.onStage('exporting');
   try {
     return await renderProject(p, shortSide, wantMp4, options);
   } catch (e) {
     if (options.signal.aborted) return null;
     console.info('NovaCut: exporting in real time instead:', e.message);
+    if (options.loudness) options.loudness.missed = true; // what is played into a recorder keeps its own loudness
     return recordProject(p, shortSide, wantMp4, options);
   }
+}
+
+/** The files to make for some places: one for each shape. Without places, one in the shape of the project. */
+function exportJobs(p, places) {
+  const own = ratioString(p.outW, p.outH);
+  const shapes = new Map(places.length ? [] : [[own, []]]);
+  places.forEach((id) => { const { format } = PLACES[id]; shapes.set(format, [...(shapes.get(format) || []), id]); });
+  return [...shapes].map(([format, list]) => ({ format, places: list, reshaped: format !== own }));
+}
+
+/** The project as one of these files will show it. */
+async function projectOfJob(p, { format, places, reshaped }, { how = 'blur', clear = true, signal, onProgress } = {}) {
+  const { steps } = reshaped && how === 'follow' ? await followSteps(p, { format }, { signal, onProgress }) : { steps: [] };
+  return projectInShape(p, format, { how, steps, places: clear && places.length ? places : null });
+}
+
+/**
+ * Makes several videos of one project, one after the other. onState gets { stage, n, count, format, done, leftMs }: how much of all the
+ * work is done, 0 to 1, and how long the rest takes, once that is known. Gives [{ format, places, video, loudness }], or null if it was stopped.
+ */
+async function makeVideos(p, jobs, { quality, mp4, fps, how, clear, loud, signal, onState, onHidden }) {
+  // What there is to do, in the time it takes against one frame of 1080 by 1920.
+  const sizeOf = ({ format }) => { const [w, h] = FORMATS.find(([a, b]) => ratioString(a, b) === format); return (w * h) / (1080 * 1920) * (quality / 1080) ** 2; };
+  const frames = videoDurationMs(p) / 1000 * fps;
+  const following = how === 'follow' && jobs.some(job => job.reshaped);
+  const work = jobs.map(job => frames * (0.3 + 0.7 * sizeOf(job)));
+  const all = work.reduce((a, b) => a + b, 0);
+  const extra = (loud ? 0.04 : 0) + (following ? 0.3 : 0);
+  const total = all * (1 + extra);
+  let before = 0; // the work of the stages that are over
+  let drawn = 0;
+  let drawing = 0; // ms that drawing took, for as much work as `drawn`
+  const show = (stage, i, part, leftMs = 0) => onState({ stage, n: i + 1, count: jobs.length, format: jobs[i].format, done: Math.min(1, (before + part) / total), leftMs });
+  const made = [];
+  let loudness = null;
+  if (loud) {
+    show('measuring', 0, 0);
+    try { loudness = await measureMix(p, { signal, onProgress: k => show('measuring', 0, k * all * 0.04) }); } catch (e) {
+      if (signal.aborted) return null;
+      console.info('NovaCut: the loudness is not known:', e.message); // it is exported as it is
+    }
+    before += all * 0.04;
+  }
+  for (const [i, job] of jobs.entries()) {
+    let shaped;
+    const share = following && job.reshaped ? all * 0.3 / jobs.filter(x => x.reshaped).length : 0;
+    try {
+      if (share) { show('reframeLooking', i, 0); await loadVision('faces', signal); }
+      shaped = await projectOfJob(p, job, { how, clear, signal, onProgress: k => show('reframeLooking', i, k * share) });
+    } catch (e) {
+      if (signal.aborted) return null;
+      throw e;
+    } finally { if (share) VisionEngine.stop(); }
+    before += share;
+    let stage = 'exporting';
+    let since = performance.now();
+    const mine = loudness && { ...loudness };
+    const video = await makeVideo(shaped, quality, mp4, {
+      signal, fps, loudness: mine, onHidden,
+      onStage: (key) => { stage = key; since = performance.now(); show(stage, i, stage === 'exportFinishing' ? work[i] : 0); },
+      onProgress: (k) => {
+        if (stage !== 'exporting') { show(stage, i, 0); return; }
+        const spent = drawing + performance.now() - since;
+        const part = drawn + k * work[i];
+        show(stage, i, k * work[i], spent > 5000 && part > all * 0.01 ? spent / part * (all - part) : 0);
+      }
+    });
+    if (!video) return null;
+    drawing += performance.now() - since;
+    drawn += work[i];
+    before += work[i];
+    made.push({ format: job.format, places: job.places, video, loudness: mine });
+  }
+  return made;
 }
 
 function pickRecordingFormat(wantMp4, hasAudio) {
@@ -122,9 +198,9 @@ async function recordProject(p, shortSide, wantMp4, { signal, onProgress, onHidd
   // that the renderer draws on directly can produce an empty file in some Chromium builds.
   const work = document.createElement('canvas');
   const scale = exportScale(p, shortSide);
-  renderPreviewFrame({ canvas: work, clean: true, scale, timeMs: 0 });
+  renderPreviewFrame({ project: p, canvas: work, clean: true, scale, timeMs: 0 });
   await loadProjectMedia(p, 3000); // the first frame may have moved a video
-  renderPreviewFrame({ canvas: work, clean: true, scale, timeMs: 0 });
+  renderPreviewFrame({ project: p, canvas: work, clean: true, scale, timeMs: 0 });
   const canvas = document.createElement('canvas');
   canvas.width = work.width;
   canvas.height = work.height;
@@ -188,7 +264,7 @@ async function recordProject(p, shortSide, wantMp4, { signal, onProgress, onHidd
         if (recorder.state === 'recording') {
           elapsed = Math.min(totalDur, elapsed + Math.max(0, now - last));
           last = now;
-          renderPreviewFrame({ canvas: work, clean: true, scale, timeMs: Math.min(elapsed, totalDur - 1) });
+          renderPreviewFrame({ project: p, canvas: work, clean: true, scale, timeMs: Math.min(elapsed, totalDur - 1) });
           recCtx.drawImage(work, 0, 0);
           triggerPlaybackAudioTick(p, elapsed);
           onProgress(elapsed / totalDur);
@@ -238,179 +314,5 @@ function openEarlierExportsModal() {
       return `<li class="list-row"><span class="list-icon">${icon('film')}</span><span class="list-text"><b dir="auto">${esc(name)}</b><small><bdi dir="ltr">${when}</bdi> · <bdi dir="ltr">${fmtSize(size)}</bdi></small></span></li>`;
     });
     body.innerHTML = rows.length ? `<ul class="stack plain-list">${rows.join('')}</ul>` : `<p class="hint">${t('noExports')}</p>`;
-  });
-}
-
-/** What came out, and a button to share it where the browser can share files. */
-function showExportDone(box, video, fileName, lengthMs) {
-  box.innerHTML = `
-    <div class="group-label">${t('exportDone')}</div>
-    <dl class="facts">
-      <div><dt>${t('magicLength')}</dt><dd class="mono" dir="ltr">${fmtTimeShort(lengthMs)}</dd></div>
-      <div><dt>${t('fileSize')}</dt><dd class="mono" dir="ltr">${fmtSize(video.size)}</dd></div>
-    </dl>
-  `;
-  box.classList.remove('hidden');
-  const file = new File([video], fileName, { type: video.type.split(';')[0] });
-  if (isNativeApp() || !navigator.canShare || !navigator.canShare({ files: [file] })) return;
-  const share = makeButton('btn tonal block large', icon('share-2') + t('share'), () => {
-    navigator.share({ files: [file], title: fileName }).catch((e) => {
-      if (e.name !== 'AbortError') showToast(t('shareFailed')); // closing the share sheet is no error
-    });
-  });
-  share.id = 'btnShareExport';
-  box.appendChild(share);
-}
-
-/** `asked`: an agent asks for an export, which starts at once: { quality, mp4, fps, onProgress(share), onEnd(status, video, fileName) }. */
-function openExportModal(asked = null) {
-  pausePlayback();
-  refreshEditorUI();
-  openModal(t('exportModalTitle'), (body) => {
-    const p = activeProject();
-    const canRecord = typeof MediaRecorder !== 'undefined' && !!HTMLCanvasElement.prototype.captureStream;
-    const supportsMp4 = canRecord && !!pickRecordingFormat(true, true).startsWith('video/mp4');
-    const choice = (kind, label, options) => `
-      <div class="group" role="group" aria-label="${label}">
-        <div class="group-label">${label}</div>
-        <div class="seg">${options.map(([value, text, on, off]) => `<button data-${kind}="${value}" ${onAttrs(kind + '-btn', on)} ${off ? 'disabled' : ''}>${text}</button>`).join('')}</div>
-      </div>`;
-    body.innerHTML = `
-      <div id="exportOptions" class="grid gap-4">
-        ${choice('q', t('qualityLabel'), [['720p', '720p'], ['1080p', '1080p', true], ['4K', '4K']])}
-        ${choice('fmt', t('exportFormatLabel'), [['webm', t('formatAuto'), true], ['mp4', t('formatMp4'), false, !supportsMp4]])}
-        ${choice('fps', t('fpsLabel'), [['30', '<bdi dir="ltr">30 fps</bdi>', true], ['60', '<bdi dir="ltr">60 fps</bdi>']])}
-      </div>
-      <div id="exportProgWrap" class="hidden stack" role="status">
-        <div class="flex justify-between font-semibold">
-          <span id="exportStageLbl"></span>
-          <span id="exportPctLbl" class="mono">0%</span>
-        </div>
-        <div class="progress"><div id="exportBar"></div></div>
-      </div>
-      <div id="exportDone" class="hidden group" role="status"></div>
-      <button id="btnRunExport" class="btn primary block large">${icon('film')}${t('startExportVideoBtn')}</button>
-      <button id="btnCancelExport" class="hidden btn block large">${t('cancelExport')}</button>
-      <div id="exportExtras" class="group" role="group" aria-label="${t('moreExports')}">
-        <div class="group-label">${t('moreExports')}</div>
-        <div class="btn-row">
-          <button id="btnRunSoundExport" class="btn">${icon('music')}${t('exportSound')}</button>
-          <button id="btnRunSrtExport" class="btn">${icon('captions')}${t('exportSrt')}</button>
-        </div>
-        <button id="btnRunJsonExport" class="btn block">${icon('save')}${t('startExportJsonBtn')}</button>
-        <button id="btnEarlierExports" class="btn block">${icon('history')}${t('earlierExports')}</button>
-      </div>
-    `;
-    const $ = (sel) => body.querySelector(sel);
-    ['q', 'fmt', 'fps'].forEach((kind) => {
-      body.querySelectorAll(`.${kind}-btn`).forEach((b) => b.addEventListener('click', () => {
-        body.querySelectorAll(`.${kind}-btn`).forEach(x => setOn(x, x === b));
-      }));
-    });
-
-    $('#btnRunJsonExport').addEventListener('click', async (e) => {
-      e.currentTarget.disabled = true;
-      try {
-        const { blob, ext, missing } = await buildBackup(p);
-        downloadBlob(blob, `${safeFileName(p.name)}.${ext}`);
-        showToast(missing ? t('backupMissing') : t('backupSaved'));
-      } finally {
-        $('#btnRunJsonExport').disabled = false;
-      }
-    });
-
-    $('#btnEarlierExports').addEventListener('click', openEarlierExportsModal);
-    $('#btnRunSrtExport').addEventListener('click', () => {
-      const srt = buildSrt(p);
-      if (!srt) { showToast(t('noTitles')); return; }
-      const save = (text, ending) => downloadBlob(new Blob([text], { type: 'application/x-subrip' }), `${safeFileName(p.name)}${ending}.srt`);
-      save(srt, '');
-      captionLanguages(p).filter(x => !x.main).forEach(({ language }) => save(buildSrt(p, language), `.${language}`)); // a file for each translation
-      showToast(t('srtSaved'));
-    });
-    $('#btnRunSoundExport').addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      try {
-        const wav = await renderSoundOnly(p);
-        if (wav) {
-          downloadBlob(wav, `${safeFileName(p.name)}.wav`);
-          rememberExport(`${p.name} (audio)`, wav.size);
-        }
-        showToast(t(wav ? 'soundSaved' : 'noSound'));
-      } catch (err) {
-        console.warn('NovaCut: sound export failed', err);
-        showToast(t('exportFailed'));
-      } finally {
-        btn.disabled = false;
-      }
-    });
-
-    $('#btnCancelExport').addEventListener('click', () => cancelExport && cancelExport());
-    $('#btnRunExport').addEventListener('click', async () => {
-      if (exportInProgress) return;
-      const told = asked;
-      asked = null; // a second export from the same dialog is the person's
-      if (!canRecord) {
-        showToast(t('exportNotSupported'));
-        if (told) told.onEnd('failed');
-        return;
-      }
-      let status = 'failed';
-      let made = [];
-      const quality = $('.q-btn.active').dataset.q;
-      const wantMp4 = $('.fmt-btn.active').dataset.fmt === 'mp4';
-      const controller = new AbortController();
-      const setBusy = (busy) => {
-        exportInProgress = busy;
-        cancelExport = busy ? () => controller.abort() : null;
-        $('#exportProgWrap').classList.toggle('hidden', !busy);
-        $('#btnCancelExport').classList.toggle('hidden', !busy);
-        if (busy) $('#exportDone').classList.add('hidden');
-        ['#exportOptions', '#btnRunExport', '#exportExtras'].forEach(s => $(s).classList.toggle('hidden', busy));
-        document.getElementById('btnModalClose').classList.toggle('hidden', busy);
-      };
-      setBusy(true);
-      $('#exportStageLbl').textContent = t('exporting');
-      try {
-        const video = await makeVideo(p, quality === '4K' ? 2160 : quality === '720p' ? 720 : 1080, wantMp4, {
-          signal: controller.signal,
-          fps: Number($('.fps-btn.active').dataset.fps),
-          onStage: (key) => { $('#exportStageLbl').textContent = t(key); },
-          onProgress: (k) => {
-            $('#exportBar').style.width = `${k * 100}%`;
-            $('#exportPctLbl').textContent = `${Math.round(k * 100)}%`;
-            if (told) told.onProgress(k);
-          },
-          onHidden: (hidden) => { $('#exportStageLbl').textContent = t(hidden ? 'exportPaused' : 'exporting'); }
-        });
-        if (video) {
-          const fileName = `${safeFileName(p.name)}_${quality}.${video.type.includes('mp4') ? 'mp4' : 'webm'}`;
-          downloadBlob(video, fileName);
-          rememberExport(p.name, video.size);
-          showExportDone($('#exportDone'), video, fileName, videoDurationMs(p));
-          showToast(t('exportDone'));
-          status = 'done';
-          made = [video, fileName];
-        } else {
-          status = 'cancelled';
-          showToast(t('exportCancelled'));
-        }
-      } catch (e) {
-        console.warn('NovaCut: export failed', e);
-        showToast(t('exportFailed'));
-      } finally {
-        setBusy(false);
-        refreshEditorUI();
-        if (told) told.onEnd(status, ...made);
-      }
-    });
-    if (asked) {
-      const pick = (kind, value) => body.querySelectorAll(`.${kind}-btn`).forEach((x) => setOn(x, x.dataset[kind] === value));
-      pick('q', asked.quality);
-      pick('fmt', asked.mp4 && supportsMp4 ? 'mp4' : 'webm');
-      pick('fps', asked.fps);
-      $('#btnRunExport').click();
-    }
   });
 }

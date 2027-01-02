@@ -954,10 +954,13 @@ function renderPreviewFrame(opts) {
     ctx.moveTo(0, (2 * H) / 3); ctx.lineTo(W, (2 * H) / 3);
     ctx.stroke();
 
-    // Safe Margin Box
-    ctx.strokeStyle = 'rgba(255, 122, 26, 0.75)';
-    ctx.setLineDash([4, 4]);
-    ctx.strokeRect(W * 0.07, H * 0.08, W * 0.86, H * 0.78);
+    const area = safeAreaFor(p);
+    if (area) drawSafeArea(ctx, area, W, H); // what the apps cover
+    else {
+      ctx.strokeStyle = 'rgba(255, 122, 26, 0.75)';
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(W * 0.05, H * 0.05, W * 0.9, H * 0.9);
+    }
     ctx.restore();
   }
 }
