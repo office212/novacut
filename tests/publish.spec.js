@@ -140,6 +140,36 @@ test('what changed after it was seen is not sent, a refusal is told in words, an
   expect(await page.evaluate(() => googleToken.value)).toBe('');
 });
 
+test('a video that not everyone may see gets no time, because YouTube would show it to everyone then', async ({ page }) => {
+  await open(page, { posts: [post('a', { privacy: 'private' })], keys: KEY, slots: [{ day: 3, time: '10:00' }] });
+  const got = await google(page);
+  await page.evaluate(() => openPublishModal('waiting'));
+  const card = page.locator('[data-post="a"]');
+  await card.locator('[data-value="slot"]').click();
+  await card.locator('[data-approve]').click();
+  await expect(page.locator('#modalBody [role="alert"]').first()).toContainText('becomes public at that time');
+  expect([got.signIns, got.begun]).toEqual([0, []]);
+  await card.locator('[data-approve]').click(); // now, and only for them
+  await expect.poll(async () => (await saved(page))[0].status).toBe('published');
+  expect(got.begun[0].about.status).toEqual({ selfDeclaredMadeForKids: false, privacyStatus: 'private' });
+});
+
+test.describe('the installed editor', () => {
+  test.use({ serviceWorkers: 'allow' });
+  test('gets the answer of a sign-in, although it is isolated from the window of it', async ({ page, context, isMobile }) => {
+    test.skip(isMobile, 'the same code');
+    await page.goto('/app/');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    await page.reload();
+    expect(await page.evaluate(() => window.crossOriginIsolated)).toBe(true);
+    await page.evaluate(() => { const w = /** @type {any} */ (window); w.channel = new BroadcastChannel('novacut-connected'); w.channel.onmessage = (/** @type {MessageEvent} */ e) => { w.answer = e.data; }; });
+    const back = await context.newPage();
+    await back.goto('/app/connected.html#access_token=t1&state=s1&expires_in=10&scope=x').catch(() => {}); // it closes by itself
+    await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).answer)).toMatchObject({ token: 't1', state: 's1', scope: 'x' });
+  });
+});
+
 test('a Facebook page gets its video with its own key, which is kept only if that is asked for', async ({ page }) => {
   await open(page, { posts: [post('a', { network: 'facebook', place: 'facebook' })] });
   let body = '';

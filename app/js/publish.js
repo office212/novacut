@@ -190,7 +190,7 @@ function signInToGoogle(signal) {
       Object.assign(googleToken, { value: data.token, until: Date.now() + (Number(data.seconds) || 3000) * 1000 });
       end(resolve, data.token);
     };
-    window.open(address.href, '_blank', 'popup,width=520,height=680');
+    if (!window.open(address.href, '_blank', 'popup,width=520,height=680')) end(reject, new SpeechError('postNoWindow'));
   });
 }
 
@@ -300,6 +300,7 @@ async function publishPost(approved, at) {
   const missing = postProblem(now);
   if (missing) throw new SpeechError(missing);
   if (at !== null && at < Date.now() + 10 * 60000) throw new SpeechError('postTooSoon');
+  if (at !== null && now.network === 'youtube' && now.privacy !== 'public') throw new SpeechError('postTimeIsPublic'); // YouTube shows it to everyone at that time
   const stop = new AbortController();
   const mine = { stop, share: 0 };
   sendingNow.set(id, mine);
